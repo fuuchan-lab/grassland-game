@@ -4626,10 +4626,6 @@ function caveFrame(c, x, z){                                           // 点 (x
   }
   return {d:Math.sqrt(best), s:bs, px:bx, pz:bz, beyond: bi === n-2 && bt > 1};                  // beyond: 行き止まりの先
 }
-function caveInside(x, z){                                             // 洞窟の中（道の上）にいるなら、その洞窟
-  for(const c of cavesNear(x,z)){ if(Math.hypot(x-c.bx, z-c.bz) > c.BR) continue; const f = caveFrame(c,x,z); if(f.s > .3 && f.d < c.hw - .2 && !f.beyond) return c; }
-  return null;
-}
 function resolveCaves(p){                                              // 洞窟の壁: 横から岩の殻には入れず、中の道は歩ける
   for(const c of cavesNear(p.x, p.z)){
     if(Math.hypot(p.x-c.bx, p.z-c.bz) > c.BR) continue;
@@ -4883,7 +4879,7 @@ function buildGrass(cx, cz){
       }
     }
     if(!im.instanceColor) im.setColorAt(0, c.setRGB(1,1,1));         // 草が1本もない区画（海の底など）でも、色の配列を必ず作っておく（無いと描画エラーになる）
-    im.count = k; im.instanceMatrix.needsUpdate = true; if(im.instanceColor) im.instanceColor.needsUpdate = true; im.frustumCulled = false;
+    im.count = k; im.userData.full = k; im.userData.mid = Math.ceil(k*.75); im.userData.far = Math.ceil(k*.4); im.instanceMatrix.needsUpdate = true; if(im.instanceColor) im.instanceColor.needsUpdate = true; im.frustumCulled = false;
     return im;
   });
 }
@@ -5965,16 +5961,21 @@ function disposeChunk(c){
   chunks.delete(c.key); treesDirty = true;
 }
 const _frus = new THREE.Frustum(), _pm = new THREE.Matrix4();
+let _ucKey = '', _ucDone = false; const _ucOff = [];
+for(let dz=-VIEW_R; dz<=VIEW_R; dz++) for(let dx=-VIEW_R; dx<=VIEW_R; dx++) _ucOff.push({dx, dz, d:dx*dx+dz*dz});
+_ucOff.sort((a,b)=> a.d - b.d);                                       // 近いチャンクから
 function updateChunks(px, pz, budget){
   const pcx = Math.floor(px/CHUNK), pcz = Math.floor(pz/CHUNK);
   let made = 0;
-  const need = [];
-  for(let dz=-VIEW_R; dz<=VIEW_R; dz++) for(let dx=-VIEW_R; dx<=VIEW_R; dx++) need.push({cx:pcx+dx, cz:pcz+dz, d:dx*dx+dz*dz});
-  need.sort((a,b)=> a.d - b.d);                                       // 近いチャンクから
-  for(const n of need){ if(made >= budget) break; if(!chunks.has(n.cx+','+n.cz)){ generateChunk(n.cx, n.cz); made++; } }
+  if(_ucKey !== pcx + ',' + pcz || !_ucDone){
+    _ucDone = true;
+    for(const o of _ucOff){ const cx = pcx + o.dx, cz = pcz + o.dz; if(chunks.has(cx + ',' + cz)) continue; if(made >= budget){ _ucDone = false; break; } generateChunk(cx, cz); made++; }
+    _ucKey = pcx + ',' + pcz;
+  }
   for(const c of [...chunks.values()]){
     const dd = Math.max(Math.abs(c.cx-pcx), Math.abs(c.cz-pcz));
     if(dd > VIEW_R+1){ disposeChunk(c); continue; }
+    if(c.grass) c.grass.count = dd >= 2 ? c.grass.userData.far : dd === 1 ? c.grass.userData.mid : c.grass.userData.full;
     if(dd <= GRASS_R){ if(!c.grass && made < budget){ c.grass = buildGrass(c.cx, c.cz); c.group.add(c.grass); c.flowers = buildFlowers(c.cx, c.cz); for(const f of c.flowers) c.group.add(f); made++; } }
     else if(c.grass){ c.group.remove(c.grass); c.grass.dispose(); c.grass = null; for(const f of (c.flowers||[])){ c.group.remove(f); f.dispose(); } c.flowers = null; }
   }
@@ -5989,7 +5990,11 @@ function updateChunks(px, pz, budget){
   camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
   _pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); _frus.setFromProjectionMatrix(_pm);
   const sph = new THREE.Sphere(new THREE.Vector3(), CHUNK*1.35);
-  for(const c of chunks.values()){ sph.center.copy(c.center); c.group.visible = Math.hypot(c.center.x-px, c.center.z-pz) < CHUNK*1.2 || _frus.intersectsSphere(sph); }
+  for(const c of chunks.values()){
+    sph.center.copy(c.center); const dc = Math.hypot(c.center.x-px, c.center.z-pz); c.group.visible = dc < CHUNK*1.2 || (dc - CHUNK*.75 < scene.fog.far && _frus.intersectsSphere(sph));
+    const near = dc < CHUNK*1.9;
+    if(c.shNear !== near){ c.shNear = near; for(const o of c.group.children){ if(o.userData.cast === undefined) o.userData.cast = o.castShadow; o.castShadow = near && o.userData.cast; } }
+  }
 }
 updateChunks(SPAWN.x, SPAWN.z, 1e9);                                   // 最初はスタート地点のまわりを一気に作る
 
@@ -6547,12 +6552,6 @@ function buildChest(opt){
   return chest;
 }
 const promptEl = document.getElementById('prompt'), gearEl = document.getElementById('gear');
-function renderGearOld(){
-  gearEl.innerHTML = `<div>${inv.equipped ? `🗡 剣（攻撃力${atkPower()}・リーチ長）` : `✊ 素手（攻撃力${atkPower()}）`}</div>
-    ${inv.equipped ? '<div class="spm"><i id="spfill"></i><span>必殺技「広範囲斬撃」 右クリック / R</span></div>' : ''}
-    <div class="food"><span class="${inv.meat ? '' : 'none'}">🍖 干し肉 <b>${inv.meat}</b> <kbd>1</kbd></span><span class="${inv.fish ? '' : 'none'}">🐟 魚肉 <b>${inv.fish}</b> <kbd>2</kbd></span><span class="${inv.potion ? '' : 'none'}">🧪 回復薬 <b>${inv.potion}</b> <kbd>3</kbd></span><span class="${inv.string ? '' : 'none'}">🧵 糸 <b>${inv.string}</b></span></div>
-    <div class="food"><span class="${inv.stick ? '' : 'none'}">🪵 木の棒 <b>${inv.stick}</b>/5 <kbd>G</kbd>薪を置く</span></div><div class="hint">B: バッグ</div>`;
-}
 const ruinInsts = ()=>{ const out = []; for(const c of chunks.values()) for(const r of (c.ruins || [])) out.push(r); return out; };
 const chestWorldOf = inst => { const u = inst.u, c = Math.cos(u.yaw), s = Math.sin(u.yaw); return {x:u.x + (-3.9)*s, z:u.z + (-3.9)*c}; };
 function allChests(){                                                  // 遺跡の宝箱と、民家の宝箱
@@ -6724,7 +6723,6 @@ const boneTex = (()=>{                                                 // 乾い
   const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
 })();
 const boneMat = new THREE.MeshPhongMaterial({map:boneTex, bumpMap:boneTex, bumpScale:.18, shininess:16, specular:0x4a4430, emissive:0x14110a});
-const rustMat = new THREE.MeshStandardMaterial({color:0x7d6a58, metalness:.7, roughness:.62, envMap:swordEnv});
 const socketMat = new THREE.MeshBasicMaterial({color:0x050405}), glowMat = new THREE.MeshBasicMaterial({color:0xff4a22});
 const SKSPH = new THREE.SphereGeometry(1,14,10);
 const bonE = (par, rx,ry,rz, x,y,z, mat=boneMat)=>{ const m = new THREE.Mesh(SKSPH, mat); m.scale.set(rx,ry,rz); m.position.set(x,y,z); par.add(m); return m; };
@@ -6765,7 +6763,7 @@ function buildSkeleton(){
     bonE(hp,.03,.03,.03,0,0,0); bonC(hp,.021,.43,0,0,0);
     const kn = new THREE.Group(); kn.position.y = -.43; hp.add(kn); P['knee'+sg] = kn;
     bonE(kn,.03,.03,.032,0,0,.005); bonC(kn,.017,.41,0,0,0); bonC(kn,.009,.4,.02,0,0);
-    const ft = bonE(kn,.03,.018,.1,0,-.42,.05);
+    bonE(kn,.03,.018,.1,0,-.42,.05);
   }
   g.traverse(o=>{ if(o.isMesh) o.castShadow = true; });
   return {g, P};
@@ -7993,7 +7991,6 @@ function makeGoblin(cave, s){
              atkCd:rndS(.4,1), atkT:-1, atkHit:false, v:0, gph:rndS(0,6), aggro:false, alert:0, provoked:false, lat, ps:s, idle:0, tx:p.x, tz:p.z, tt:0, voiceT:rndS(3,9), slot:Math.random()*6.283};
   g.scale.setScalar(sc); g.position.set(o.x, o.y, o.z); goblins.push(o); return o;
 }
-let gobT = 0;
 function spawnGoblins(dt){
   for(const ob of caveObjs.values()){
     const c = ob.c; ob.respT -= dt; if(ob.respT > 0) continue;
@@ -8628,7 +8625,7 @@ function buildTarantula(){
     seg(L1, .042, .032, up);
     const kg = new THREE.Group(); kg.position.x = L1; up.add(kg);
     mesh(SKSPH, spM.knee, 0,0,0, kg).scale.setScalar(.03*k);                                        // 膝
-    const kband = mesh(new THREE.CylinderGeometry(.03*k,.03*k,.05,7).rotateZ(-Math.PI/2).translate(.025,0,0), spM.knee, 0,0,0, kg);
+    mesh(new THREE.CylinderGeometry(.03*k,.03*k,.05,7).rotateZ(-Math.PI/2).translate(.025,0,0), spM.knee, 0,0,0, kg);
     seg(L2, .031, .022, kg);
     const fg = new THREE.Group(); fg.position.x = L2; kg.add(fg);
     mesh(SKSPH, spM.knee, 0,0,0, fg).scale.setScalar(.017*k);
@@ -9320,7 +9317,6 @@ function gymPrep(rig){
   const th = D.bones.find(b=>b.n === 'thighR'), cx = th ? Math.abs(th.o[0]) : .06, mat = rig.mats[bi];
   return rig._gy = {top:tmat, topO:tmat ? {map:tmat.map, em:tmat.emissiveMap} : null, body:bmat, bodyO:bmat ? {map:bmat.map, em:bmat.emissiveMap} : null, oy, tg, tys, torig:tg ? idx.array.slice(tg[0], tg[0]+tg[1]) : null, m, g, p, idx, s, c, orig:idx.array.slice(s, s+c), ys, ox, oz, ring:[...ring].sort((a,b)=>a-b), cx, mat, o:{map:mat.map, em:mat.emissiveMap, col:mat.color.getHex(), emc:mat.emissive.getHex(), emi:mat.emissiveIntensity}};
 }
-var _gymBodyTex = null;
 function applyGym(rig){
   if(!rig || !rig.D) return; const G = gymPrep(rig); if(!G) return;
   const fem = !!rig.D.nb, kind = outfitId === 'bloomers' ? (fem ? 'bloomers' : 'gym') : outfitId === 'gym' ? 'gym' : '';
@@ -9393,14 +9389,6 @@ function applyPhones(rig){
 }
 
 // ---------- 道着 ----------
-function headRing(rig, y){                                                                         // 高さ y での、頭(髪・顔)の横断面の広がり
-  const D = rig.D, m = rig.root.children.find(c=>c.isSkinnedMesh), g = m.geometry, P = g.attributes.position, si = g.attributes.skinIndex.array, sw = g.attributes.skinWeight.array, idx = g.index.array, names = D.bones.map(b=>b.n);
-  let x0 = 9, x1 = -9, z0 = 9, z1 = -9, n = 0;
-  D.mats.forEach((mt, mi)=>{ if(!/HAIR|_Face_|SKIN/.test(mt.n) || /PONY|Body/.test(mt.n)) return; const gr = D.groups[mi]; for(let q=gr[0]; q<gr[0]+gr[1]; q++){ const v = idx[q]; if(Math.abs(P.getY(v) - y) > .022) continue; let b = 0, w = 0; for(let k=0;k<4;k++) if(sw[v*4+k] > w){ w = sw[v*4+k]; b = si[v*4+k]; } if(names[b] !== 'head') continue;
-    x0 = Math.min(x0, P.getX(v)); x1 = Math.max(x1, P.getX(v)); z0 = Math.min(z0, P.getZ(v)); z1 = Math.max(z1, P.getZ(v)); n++; } });
-  if(n < 12){ const hm = headMeasure(rig); return {rx:hm.hx*1.04, rz:hm.hd*1.05, zc:hm.zc}; }
-  return {rx:(x1 - x0)/2, rz:(z1 - z0)/2, zc:(z1 + z0)/2};
-}
 function limbEnd(rig, name){                                                                       // ひじ→手の向きと手首・手の位置（骨のローカル座標）を、その骨に付いた肌の頂点から調べる
   const key = '_le_' + name; if(rig[key]) return rig[key];
   const D = rig.D, m = rig.root.children.find(c=>c.isSkinnedMesh); if(!m) return null; const g = m.geometry, P = g.attributes.position, si = g.attributes.skinIndex.array, sw = g.attributes.skinWeight.array, names = D.bones.map(b=>b.n), bi = names.indexOf(name);
@@ -10826,7 +10814,7 @@ function _villageWell(v){
   M(new THREE.BoxGeometry(.05,.3,.05), dark, 0,2.82,0);
   const bucket = (yy, zz)=>{ const b = new THREE.Group(); b.position.set(0,yy,zz); g.add(b); M(new THREE.CylinderGeometry(.19,.15,.32,12), wood, 0,0,0,b); for(const hy of [-.1,.1]){ const h = M(new THREE.TorusGeometry(.17 - (hy < 0 ? .02 : 0),.012,5,14), dark, 0,hy,0,b); h.rotation.x = Math.PI/2; } const lid = M(new THREE.CircleGeometry(.17,12), new THREE.MeshLambertMaterial({color:0x1a1008}), 0,.161,0,b); lid.rotation.x = -Math.PI/2; return b; };
   bucket(1.4, .2); const rope1 = M(new THREE.CylinderGeometry(.012,.012,1.0,5), new THREE.MeshLambertMaterial({color:0xb09a68}), 0,2.12,.2);
-  const rope2 = M(new THREE.CylinderGeometry(.012,.012,1.9,5), new THREE.MeshLambertMaterial({color:0xb09a68}), 0,1.67,-.2); bucket(.58, -.2);
+  M(new THREE.CylinderGeometry(.012,.012,1.9,5), new THREE.MeshLambertMaterial({color:0xb09a68}), 0,1.67,-.2); bucket(.58, -.2);
   M(new THREE.CylinderGeometry(.012,.012,.55,5).rotateX(Math.PI/2), new THREE.MeshLambertMaterial({color:0xb09a68}), 0,2.62,0).scale.set(1,1,.9);
   scene.add(g); _wells.push({x, z, g}); v._well = true;
 }
@@ -11269,7 +11257,7 @@ let skinId = 'male'; try{ skinId = localStorage.getItem('grass_skin') === 'femal
 const skinRigs = {};
 let eyeHex = 'default', bustS = 1;
 try{ eyeHex = localStorage.getItem('grass_eye') || 'default'; bustS = Math.max(0, Math.min(2.6, +localStorage.getItem('grass_bust'))); if(!(bustS >= 0) || localStorage.getItem('grass_bust') === null) bustS = 1; }catch(e){}
-const GAME_VERSION = '3.2';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
+const GAME_VERSION = '3.3';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
 let outfitId = 'default', accHP = false, accGL = false;
 const DESIGN_DEFAULT = {
   blazer:{jacket:'#131317', ribbon:'#c7141f', button:'#d9b333', pattern:'check', skirtBase:'#292930', skirtLine:'#454550', skirtAccent:'#611c2b'},
