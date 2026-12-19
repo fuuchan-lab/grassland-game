@@ -1,0 +1,289 @@
+// ---- 村人（NPC）: 集落に住み、道を歩いて暮らす。ダメージは与えられず、攻撃の対象にもならない ----
+const villagers = [], _vilPop = new Map();                               // 集落ID → その村人たち
+const _vlMat = {};
+function _vlM(c){ return _vlMat[c] || (_vlMat[c] = new THREE.MeshLambertMaterial({color:c})); }
+const _VL_SKIN = [0xf0cfae, 0xe6bd98, 0xd9a77e, 0xc48f68];
+const _VL_HAIR = [0x2a1c14, 0x3b2a1c, 0x5a3b22, 0x1a1a1c, 0x7a5a32, 0x8a8a86];
+const _VL_TOP_M = [0x6a4a30, 0x4a5a3a, 0x5a6a80, 0x8a7a58, 0x7a3a2a, 0x3e5a6a];
+const _VL_TOP_F = [0xa85a4a, 0x6a7a4a, 0x7a6a9a, 0xb89a58, 0x4a7a7a, 0x9a5a6a];
+const _VL_PANT = [0x4a3a2a, 0x3a3a44, 0x5a4a38, 0x35402e];
+function _vlPick(a){ return a[Math.floor(Math.random()*a.length)]; }
+function buildVillager(female, elder){
+  const skin = _vlM(_vlPick(_VL_SKIN)), hairM = _vlM(elder ? 0xcfcfca : _vlPick(_VL_HAIR)), top = _vlM(_vlPick(female ? _VL_TOP_F : _VL_TOP_M)), pant = _vlM(_vlPick(_VL_PANT));
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const sph = (par, mat, rx,ry,rz, x,y,z)=>{ const m = new THREE.Mesh(SKSPH, mat); m.scale.set(rx,ry,rz); m.position.set(x,y,z); par.add(m); return m; };
+  const cyl = (par, mat, r0, r1, len, x,y,z)=>{ const m = new THREE.Mesh(new THREE.CylinderGeometry(r0,r1,len,10).translate(0,-len/2,0), mat); m.position.set(x,y,z); par.add(m); return m; };
+  const legs = [], arms = [];
+  for(const sg of [-1,1]){                                              // 脚
+    const hp = new THREE.Group(); hp.position.set(sg*.09,.86,0); body.add(hp);
+    if(female){ cyl(hp, skin, .06,.045,.8, 0,0,0); } else { cyl(hp, pant, .075,.055,.8, 0,0,0); }
+    sph(hp, _vlM(0x3a2a1e), .06,.045,.11, 0,-.8,.03);                   // 靴
+    legs.push({hp, sg});
+  }
+  const torso = new THREE.Group(); torso.position.y = .86; body.add(torso);
+  const tw = female ? .16 : .2;
+  cyl(torso, top, tw*.95, tw, .1, 0,.12,0).scale.set(1,1,.62);          // 腰
+  sph(torso, top, tw, .3, tw*.62, 0,.4,0);                              // 胴
+  if(female){ const sk = new THREE.Mesh(new THREE.CylinderGeometry(.13,.3,.5,14,1,true).translate(0,-.25,0), top); sk.material = new THREE.MeshLambertMaterial({color:top.color, side:THREE.DoubleSide}); sk.position.y = .1; torso.add(sk); }
+  const belt = new THREE.Mesh(new THREE.CylinderGeometry(tw*.98,tw*.98,.05,14).translate(0,.1,0), _vlM(0x3a2a1c)); belt.scale.set(1,1,.64); torso.add(belt);
+  cyl(torso, skin, .045,.05,.1, 0,.78,0);                               // 首
+  const head = new THREE.Group(); head.position.y = .86; torso.add(head);
+  sph(head, skin, .105,.125,.11, 0,.07,0);                              // 頭
+  sph(head, hairM, .115,.1,.12, 0,.12,-.012);                           // 髪の上
+  sph(head, hairM, .11,.12,.07, 0,.05,-.07);                            // 後ろ髪
+  if(female){ sph(head, hairM, .06,.2,.05, -.1,-.03,-.03); sph(head, hairM, .06,.2,.05, .1,-.03,-.03); }
+  const eyes = [];
+  for(const sg of [-1,1]){ sph(head, _vlM(0xf4f0e8), .02,.022,.012, sg*.04,.08,.098); const e = sph(head, _vlM(0x2a2018), .011,.014,.008, sg*.04,.08,.107); eyes.push(e); }
+  sph(head, skin, .014,.018,.016, 0,.045,.112);                         // 鼻
+  sph(head, _vlM(0xa05a54), .026,.007,.01, 0,.0,.1);                    // 口
+  if(elder){ sph(head, hairM, .02,.006,.012, -.04,.105,.103); sph(head, hairM, .02,.006,.012, .04,.105,.103); const bd = sph(head, hairM, .06,.05,.04, 0,-.04,.07); }
+  for(const sg of [-1,1]){                                              // 腕
+    const sh = new THREE.Group(); sh.position.set(sg*(tw + .045),.66,0); torso.add(sh); sh.rotation.z = sg*.06;
+    cyl(sh, top, .05,.042,.3, 0,0,0);
+    const elb = new THREE.Group(); elb.position.y = -.3; sh.add(elb);
+    cyl(elb, female ? skin : top, .042,.034,.28, 0,0,0); sph(elb, skin, .04,.05,.035, 0,-.3,0);
+    arms.push({sh, elb, sg});
+  }
+  g.traverse(o=>{ if(o.isMesh) o.castShadow = false; });
+  return {g, body, legs, arms, head, torso};
+}
+function _vlSpot(v){                                                    // 集落の道のどこか（中心〜家の入口）。道が無ければ中心
+  const s = v.paths[Math.floor(Math.random()*v.paths.length)], t = Math.random()*.95, px = s.ax + (s.bx - s.ax)*t, pz = s.az + (s.bz - s.az)*t, a = Math.random()*6.283, d = Math.random()*.9;
+  return {x:px + Math.cos(a)*d, z:pz + Math.sin(a)*d};
+}
+function makeVillager(v, i){
+  const female = Math.random() < .5, vm = _vrmClone(female), elder = !vm && Math.random() < .18, m = vm || buildVillager(female, elder), sc = vm ? 1 : (elder ? .94 : .97 + Math.random()*.1) * (female ? .95 : 1), h = v.houses[i % v.houses.length];
+  const d = (HOUSE_DIM[h.type].hz + 2.4)*h.s, p = _vlSpot(v);
+  const o = Object.assign(m, {v, x:p.x, z:p.z, tx:p.x, tz:p.z, yaw:Math.random()*6.283, wait:Math.random()*4, ph:Math.random()*6, spd:elder ? .75 : 1.05 + Math.random()*.25, wave:0, sc, moving:false, gone:false, idx:i, hp:10, maxHp:10, dead:false, deadT:0, scared:0, eatP:0, eater:null, mode:'day', stage:0, nt1:.73 + Math.random()*.05, nt2:.22 + Math.random()*.04, door:{x:h.x + (HOUSE_DIM[h.type].hz - .2)*h.s*Math.sin(h.yaw), z:h.z + (HOUSE_DIM[h.type].hz - .2)*h.s*Math.cos(h.yaw)}, home:{x:h.x + d*Math.sin(h.yaw), z:h.z + d*Math.cos(h.yaw)}});
+  if(tod > o.nt1 || tod < o.nt2){ o.mode = 'inside'; o.x = o.door.x; o.z = o.door.z; o.g.visible = false; }      // 夜に近づいたときは、すでに家の中にいる
+  o.g.scale.setScalar(sc); o.g.rotation.order = 'YXZ'; o.g.position.set(o.x, heightAt(o.x, o.z), o.z); scene.add(o.g); villagers.push(o); return o;
+}
+function removeVillager(o){ scene.remove(o.g); o.gone = true; }
+function _vilHurt(o, dmg){                                                 // 村人の体力は、モンスターに対してだけ10
+  if(o.dead || o.gone) return; o.hp -= dmg; const p = new THREE.Vector3(o.x, heightAt(o.x, o.z) + 1.7, o.z); popText(p, `-${dmg}`, '#ff9a8a'); burst(p, 0xaa2a1a, 8, 2.5); Snd.sfx('hit');
+  if(o.hp <= 0){ o.dead = true; o.deadT = 0; o.moving = false; o.mode = 'day'; o.g.visible = true; (o.v._rs = o.v._rs || []).push({t:90, i:o.idx}); }
+}
+let _vlT = 0;
+function updateVillagers(dt){
+  _vlT -= dt;
+  if(_vlT <= 0){                                                        // 近くの集落に村人を住まわせる／遠くなったら片づける
+    _vlT = 1.5;
+    for(const v of villagesNear(player.pos.x, player.pos.z)){
+      const d = Math.hypot(player.pos.x - v.x, player.pos.z - v.z);
+      if(d < v.r + 100 && !v._well){ try{ _villageWell(v); }catch(e){ v._well = true; console.warn('village well', e); } }
+      if(d < v.r + 100 && !v._fires){ v._fires = true; try{ _villageFires(v); }catch(e){ console.warn('village fires', e); } }
+      if(d < v.r + 70 && !_vilPop.has(v.id) && _vrm.done){ const list = [], n = Math.min(7, Math.max(2, v.houses.length)); for(let i=0;i<n;i++) list.push(makeVillager(v, i)); _vilPop.set(v.id, list); }
+    }
+    for(const [id, list] of _vilPop){
+      const v = list[0].v;
+      if(Math.hypot(player.pos.x - v.x, player.pos.z - v.z) > v.r + 150){ for(const o of list) removeVillager(o); _vilPop.delete(id); v._rs = []; }
+      else if(v._rs && v._rs.length){ for(let k=v._rs.length-1;k>=0;k--){ v._rs[k].t -= 1.5; if(v._rs[k].t <= 0 && _vrm.done){ list.push(makeVillager(v, v._rs[k].i)); v._rs.splice(k,1); } } }      // たおれた村人の代わりに、しばらくしてから新しい村人が来る
+    }
+    for(let i=villagers.length-1;i>=0;i--) if(villagers[i].gone) villagers.splice(i,1);
+  }
+  for(const w of _wells){ const dx = player.pos.x - w.x, dz = player.pos.z - w.z, d = Math.hypot(dx, dz); if(d < 1.3 && d > .01 && Math.abs(player.pos.y - EYE - heightAt(w.x, w.z)) < 1.2){ player.pos.x = w.x + dx/d*1.3; player.pos.z = w.z + dz/d*1.3; } }      // 井戸の中には入れない
+  for(const o of villagers){
+    if(o.dead){ o.deadT += dt; const k = Math.min(1, o.deadT/.7); o.g.rotation.set(-Math.PI/2*k, o.yaw, 0); o.g.position.set(o.x, heightAt(o.x, o.z) + .12*k, o.z); o.g.visible = Math.hypot(player.pos.x - o.x, player.pos.z - o.z) < 120; if(o.deadT > 150 && !o.eater) removeVillager(o); continue; }
+    if(o.scared > 0) o.scared -= dt;
+    const night = tod > o.nt1 || tod < o.nt2 || o.scared > 0;                           // 夜は自分の家（決まっている）へ帰る。入口まで歩いて、中に入る
+    if(night && o.mode === 'day'){ o.mode = 'goHome'; o.stage = 0; o.tx = o.home.x; o.tz = o.home.z; o.moving = true; o.wait = 0; }
+    else if(!night && o.mode === 'goHome') o.mode = 'day';
+    else if(!night && o.mode === 'inside'){ o.mode = 'day'; o.x = o.door.x; o.z = o.door.z; o.g.visible = true; o.tx = o.home.x; o.tz = o.home.z; o.yaw = Math.atan2(o.home.x - o.door.x, o.home.z - o.door.z); o.moving = true; o.wait = 0; }
+    if(o.mode === 'inside'){ o.g.visible = false; continue; }
+    const px = player.pos.x - o.x, pz = player.pos.z - o.z, pd = Math.hypot(px, pz);
+    let want = 0;
+    if(o.scared > 0 && o.mode === 'goHome' && typeof onis !== 'undefined'){                       // 鬼が近いときは、家が鬼の側にあれば、鬼から遠ざかるほうへ走って逃げる
+      let nr = null, nd = 15; for(const q of onis){ if(q.dead || q.gone) continue; const d = Math.hypot(q.x - o.x, q.z - o.z); if(d < nd){ nd = d; nr = q; } }
+      const gx = o.stage === 0 ? o.home.x : o.door.x, gz = o.stage === 0 ? o.home.z : o.door.z;
+      if(nr){ const ax = o.x - nr.x, az = o.z - nr.z, al = Math.hypot(ax, az) || 1, hx = gx - o.x, hz = gz - o.z, hl = Math.hypot(hx, hz) || 1, toward = (hx/hl)*(-ax/al) + (hz/hl)*(-az/al);
+        if(toward > .25 && hl > 3){ o._fl = true; o.tx = o.x + ax/al*14; o.tz = o.z + az/al*14; o.moving = true; o.wait = 0; } else if(o._fl){ o._fl = false; o.tx = gx; o.tz = gz; } }
+      else if(o._fl){ o._fl = false; o.tx = gx; o.tz = gz; } }
+    if(o.mode === 'day' && pd < 3.6){                                   // 近づくと立ち止まって、こちらを向く（時々手を振る）
+      o.moving = false; const ty = Math.atan2(px, pz); let dy = ty - o.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); o.yaw += dy*Math.min(1, dt*4);
+      o.wave -= dt; if(o.wave < -5) o.wave = 1.6; o.wait = Math.max(o.wait, .5);
+    } else if(o.wait > 0){ o.wait -= dt; o.moving = false;
+      if(o.wait <= 0){ const r = Math.random(), p = r < .25 ? {x:o.home.x + (Math.random()-.5)*1.2, z:o.home.z + (Math.random()-.5)*1.2} : _vlSpot(o.v); o.tx = p.x; o.tz = p.z; o.moving = true; }
+    } else if(o.moving){
+      const dx = o.tx - o.x, dz = o.tz - o.z, dd = Math.hypot(dx, dz);
+      if(dd < .35){ if(o.mode === 'goHome'){ if(o.stage === 0){ o.stage = 1; o.tx = o.door.x; o.tz = o.door.z; } else { o.mode = 'inside'; o.g.visible = false; o.moving = false; } } else { o.moving = false; o.wait = 2 + Math.random()*8; } }
+      else { const ty = Math.atan2(dx, dz); let dy = ty - o.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); o.yaw += dy*Math.min(1, dt*5); const st = Math.min(dd, (o.scared > 0 ? 3.6 : o.spd)*dt); o.x += dx/dd*st; o.z += dz/dd*st; want = 1; }
+    }
+    if(pd < .6){ const k = (.6 - pd)/Math.max(pd, .01); player.pos.x += -px*k*.5; player.pos.z += -pz*k*.5; }      // プレイヤーと重ならない（村人は押される側ではない）
+    o.ph += dt*(want ? (o.scared > 0 ? 3.6 : o.spd)*5.2 : 0); const sw = want ? Math.sin(o.ph)*.55 : 0;
+    if(o.vrm){ o.g.position.set(o.x, heightAt(o.x, o.z), o.z); o.g.rotation.y = o.yaw; o.g.visible = pd < 120; if(o.g.visible){ o.g.updateMatrixWorld(true); _vrmPose(o, sw, o.wave > 0, want); } continue; }
+    o.legs[0].hp.rotation.x = sw; o.legs[1].hp.rotation.x = -sw;
+    const wv = o.wave > 0 ? 1 : 0;
+    o.arms[0].sh.rotation.x = -sw*.7; o.arms[1].sh.rotation.x = wv ? -2.5 + Math.sin(performance.now()*.012)*.25 : sw*.7;
+    o.arms[0].elb.rotation.x = -.15 - want*.2; o.arms[1].elb.rotation.x = wv ? -.4 : -.15 - want*.2;
+    o.body.position.y = want ? Math.abs(Math.sin(o.ph))*.025 : 0; o.torso.rotation.x = want ? .04 : 0;
+    o.head.rotation.y = pd < 3.6 ? 0 : Math.sin(o.ph*.1 + o.x)*.15;
+    o.g.position.set(o.x, heightAt(o.x, o.z), o.z); o.g.rotation.y = o.yaw;
+    o.g.visible = pd < 120;
+  }
+}
+
+// ---- VRMモデル（男性: man / 女性: wom）。埋め込んだGLBを読み込み、ボーン名（J_Bip_*）でポーズを付ける ----
+const _vrm = {man:null, wom:null, pend:0, done:false, P:{fi:.5}};
+function _vrmPrep(scene3, key){
+  scene3.traverse(n=>{
+    if(!n.isMesh) return; n.frustumCulled = false; n.castShadow = false;
+    const mats = Array.isArray(n.material) ? n.material : [n.material];
+    const out = mats.map(m=>{
+      if(m.isMeshBasicMaterial){ if(m.map) m.map.encoding = THREE.LinearEncoding; return m; }
+      const l = new THREE.MeshLambertMaterial({color:m.color ? m.color.clone() : 0xffffff, map:m.map || null, side:m.side, emissive:0x2a2622});
+      l.name = m.name || '';
+      if(l.map) l.map.encoding = THREE.LinearEncoding;
+      if(m.transparent) l.alphaTest = .12; else if(m.alphaTest > 0) l.alphaTest = m.alphaTest;
+      
+      l.skinning = !!n.isSkinnedMesh; return l;
+    });
+    n.material = Array.isArray(n.material) ? out.map(m=> /HAIR|FaceBrow/.test(m.name || '') ? _vrmVarMat(m, '#25252a') : m) : (/HAIR|FaceBrow/.test(out[0].name || '') ? _vrmVarMat(out[0], '#25252a') : out[0]);
+  });
+  const bb = new THREE.Box3().setFromObject(scene3), h = bb.max.y - bb.min.y;
+  scene3.position.y -= bb.min.y; scene3.userData.k = (key === 'man' ? 1.7 : 1.58)/h; scene3.userData.rest = {};
+  scene3.traverse(n=>{ if(n.isBone) scene3.userData.rest[n.name] = n.quaternion.clone(); });
+  try{ _vrmAcc(scene3, key); _vrmEyes(scene3); }catch(e){ console.warn('VRM acc', e); }
+}
+function _vrmLoad(id, key){
+  const s = document.getElementById(id); if(!s || !THREE.GLTFLoader){ return; }
+  _vrm.pend++;
+  try{
+    const bin = atob(s.textContent.trim()), u = new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i] = bin.charCodeAt(i); s.textContent = '';
+    new THREE.GLTFLoader().parse(u.buffer, '', gltf=>{ _vrmPrep(gltf.scene, key); _vrm[key] = gltf.scene; if(--_vrm.pend <= 0) _vrm.done = true; }, e=>{ console.warn('VRM', e); if(--_vrm.pend <= 0) _vrm.done = true; });
+  }catch(e){ console.warn('VRM', e); if(--_vrm.pend <= 0) _vrm.done = true; }
+}
+_vrmLoad('vrm_man', 'man'); _vrmLoad('vrm_wom', 'wom'); if(!_vrm.pend) _vrm.done = true;
+function _vrmClone(female){
+  const src = female ? _vrm.wom : _vrm.man; if(!src) return null;
+  const root = THREE.SkeletonUtils.clone(src), g = new THREE.Group(); root.scale.setScalar(src.userData.k); g.add(root);
+  const bones = {}; root.traverse(n=>{ if(n.isBone) bones[n.name] = n; });
+  const vs = _VRM_VAR[female ? 'wom' : 'man'], vr = vs[Math.floor(Math.random()*vs.length)];
+  if(vr) root.traverse(n=>{ if(!n.isMesh) return; const ms = Array.isArray(n.material) ? n.material : [n.material]; const out = ms.map(m=>{ const mm = /Tops_01_CLOTH(_0\d)/.exec(m.name || ''); return (mm && vr[mm[1]]) ? _vrmVarMat(m, vr[mm[1]]) : m; }); n.material = Array.isArray(n.material) ? out : out[0]; });
+  for(const a of (src.userData.acc || [])){ const b = bones[a.bone]; if(b){ const m = new THREE.Mesh(a.geo, a.mat); m.frustumCulled = false; b.add(m); } }
+  return {g, vrm:true, bones, rest:src.userData.rest, female};
+}
+const _vq = new THREE.Quaternion(), _ve = new THREE.Euler();
+function _vset(o, name, x, y, z){ const b = o.bones[name]; if(!b) return; _ve.set(x, y, z, 'XYZ'); b.quaternion.copy(_vq.setFromEuler(_ve)).multiply(o.rest[name]); }
+const _va1 = new THREE.Vector3(), _va2 = new THREE.Vector3(), _va3 = new THREE.Quaternion(), _va4 = new THREE.Quaternion(), _va5 = new THREE.Quaternion(), _va6 = new THREE.Quaternion();
+function _vaim(o, name, child, dx, dy, dz){                                // ボーン name の先（child）が、体の向きから見て (dx,dy,dz) の方を向くように回す
+  const b = o.bones[name], c = o.bones[child]; if(!b || !c) return;
+  b.quaternion.copy(o.rest[name]); b.updateMatrixWorld(true);
+  b.getWorldPosition(_va1); c.getWorldPosition(_va2); _va2.sub(_va1).normalize();
+  o.g.getWorldQuaternion(_va3); const tgt = new THREE.Vector3(dx, dy, dz).normalize().applyQuaternion(_va3);
+  _va4.setFromUnitVectors(_va2, tgt); b.getWorldQuaternion(_va5); _va4.multiply(_va5);
+  b.parent.getWorldQuaternion(_va6); b.quaternion.copy(_va6.invert().multiply(_va4)); b.updateMatrixWorld(true);
+}function _vrmPose(o, sw, wave, want){                                      // 両手を体の前で重ねた立ち姿（歩くときは脚だけ振る）
+  const P = _vrm.P, t = performance.now()*.001;
+  _vset(o, 'J_Bip_L_UpperLeg', sw, 0, 0); _vset(o, 'J_Bip_R_UpperLeg', -sw, 0, 0);
+  _vset(o, 'J_Bip_L_LowerLeg', Math.max(0, -sw)*.9, 0, 0); _vset(o, 'J_Bip_R_LowerLeg', Math.max(0, sw)*.9, 0, 0);
+  const W = wave;                                                         // 腕は「向きたい方向」を直接指定する（体の向きに合わせて回す）
+  _vaim(o, 'J_Bip_L_UpperArm', 'J_Bip_L_LowerArm', .14, -1, .22);  _vaim(o, 'J_Bip_R_UpperArm', 'J_Bip_R_LowerArm', -.14, -1, .22);
+  _vaim(o, 'J_Bip_L_LowerArm', 'J_Bip_L_Hand', -P.fi, -.62, .72);   _vaim(o, 'J_Bip_R_LowerArm', 'J_Bip_R_Hand', P.fi, -.62, .72);
+  if(W){ const s9 = Math.sin(t*9); _vaim(o, 'J_Bip_R_UpperArm', 'J_Bip_R_LowerArm', -.75, .55, .1); _vaim(o, 'J_Bip_R_LowerArm', 'J_Bip_R_Hand', -.25 + s9*.35, 1, .1); }  _vset(o, 'J_Bip_C_Head', 0, want ? 0 : Math.sin(t*.4 + o.x)*.12, 0);
+  const hip = o.bones['J_Bip_C_Hips']; if(hip){ if(o.hy0 === undefined) o.hy0 = hip.position.y; hip.position.y = o.hy0 + (want ? Math.abs(Math.sin(o.ph))*.02 : 0); }
+}
+// 色のバリエーション: 着物の布パーツ（_01/_02/_03…）ごとに目標の色を決め、元の柄の濃淡を残したまま色を塗り替える
+const _VRM_VAR = {man:[null, {'_02':'#9fc98d'}],                                      // 男性: 元の色／薄緑
+                  wom:[null, {'_01':'#f2e18c', '_02':'#f2e18c', '_03':'#8a3a5a'}, {'_01':'#cc3b3b', '_02':'#b02e2e'}]};   // 女性: 元の色／薄黄色／赤
+const _vvCache = {};
+function _vrmVarMat(m, hex){
+  const key = m.uuid + hex; if(_vvCache[key]) return _vvCache[key];
+  const l = m.clone(), img = m.map && m.map.image;
+  if(img){
+    const w = img.width, h = img.height, cv = document.createElement('canvas'); cv.width = w; cv.height = h; const c = cv.getContext('2d'); c.drawImage(img, 0, 0);
+    const d = c.getImageData(0, 0, w, h), p = d.data, tr = parseInt(hex.slice(1,3), 16), tg = parseInt(hex.slice(3,5), 16), tb = parseInt(hex.slice(5,7), 16);
+    let sum = 0, n = 0; for(let i=0;i<p.length;i+=4){ if(p[i+3] > 128){ sum += .3*p[i] + .59*p[i+1] + .11*p[i+2]; n++; } }
+    const mean = n ? sum/n : 128;
+    for(let i=0;i<p.length;i+=4){ const k = Math.max(.35, Math.min(1.6, (.3*p[i] + .59*p[i+1] + .11*p[i+2])/mean)); p[i] = Math.min(255, tr*k); p[i+1] = Math.min(255, tg*k); p[i+2] = Math.min(255, tb*k); }
+    c.putImageData(d, 0, 0);
+    const t = new THREE.CanvasTexture(cv); t.encoding = THREE.LinearEncoding; t.flipY = m.map.flipY; t.wrapS = m.map.wrapS; t.wrapT = m.map.wrapT; t.anisotropy = 4; l.map = t;
+  }
+  l.needsUpdate = true; return _vvCache[key] = l;
+}
+// ---- 衿（えり）と、男性の帯（おび）: モデルの着物の表面を光線で測って、その表面に沿わせた細い布を作り、胴の骨につける ----
+function _vrmAcc(scene3, key){
+  scene3.updateMatrixWorld(true);
+  const meshes = []; scene3.traverse(n=>{ if(n.isMesh) meshes.push(n); });
+  const rc = new THREE.Raycaster(), V = THREE.Vector3;
+  const isTop = (h)=>{ const m = Array.isArray(h.object.material) ? h.object.material[h.face.materialIndex] : h.object.material; return m && /Tops/.test(m.name || ''); };
+  const hit = (o, d)=>{ rc.set(o, d.clone().normalize()); rc.far = 6; const hs = rc.intersectObjects(meshes, false); for(const h of hs) if(isTop(h)) return {p:h.point.clone(), n:h.face.normal.clone().transformDirection(h.object.matrixWorld)}; return null; };
+  const bone = n=>{ let r = null; scene3.traverse(o=>{ if(o.isBone && o.name === n) r = o; }); return r; };
+  const wp = n=>{ const p = new V(); bone(n).getWorldPosition(p); return p; };
+  const hipsY = wp('J_Bip_C_Hips').y, neckY = wp('J_Bip_C_Neck').y, s = (neckY - hipsY)/.448, acc = [];
+  const ribbon = (pts, nrm, w, b)=>{                                         // 点列に沿った帯（幅 w）を、骨 b のローカル座標で作る
+    const bn = bone(b), pos = [], idx = [];
+    for(let i=0;i<pts.length;i++){
+      const t = new V().subVectors(pts[Math.min(i+1, pts.length-1)], pts[Math.max(i-1, 0)]).normalize(), bi = new V().crossVectors(t, nrm[i]).normalize();
+      for(const k of [-1, 1]){ const q = pts[i].clone().addScaledVector(bi, k*w/2).addScaledVector(nrm[i], .011); bn.worldToLocal(q); pos.push(q.x, q.y, q.z); }
+    }
+    for(let i=0;i<pts.length-1;i++){ const o = i*2; idx.push(o, o+1, o+2, o+1, o+3, o+2); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+  };
+  const white = new THREE.MeshLambertMaterial({color:0xf3efe6, side:THREE.DoubleSide, emissive:0x2e2c28});
+  white.polygonOffset = true; white.polygonOffsetFactor = -3; white.polygonOffsetUnits = -3;
+  // 首のまわり（背中側〜肩）
+  const cy = neckY - .02*s, ring = [], rn = [];
+  for(let a=-2.7; a<=2.7; a+=.2){ const o = new V(Math.sin(a)*.085*s, cy + .25, -.035*s + Math.cos(a)*.075*s), h = hit(o, new V(0, -1, 0)); if(h && Math.abs(h.p.y - cy) < .07*s){ ring.push(h.p); rn.push(h.n); } }
+  if(ring.length > 4) acc.push({bone:'J_Bip_C_UpperChest', geo:ribbon(ring, rn, .03*s, 'J_Bip_C_UpperChest'), mat:white});
+  // 前の合わせ（V字）: 左前（向かって右が上）
+  const yb = hipsY + .12*s;
+  for(const sg of [1, -1]){
+    const pts = [], nn = [];
+    for(let i=0;i<=14;i++){ const t = i/14, x = sg*.05*s*(1 - t) - sg*.03*s*t, y = cy - (cy - yb)*t, h = hit(new V(x, y, 2), new V(0, 0, -1)); if(h){ pts.push(h.p.addScaledVector(h.n, sg > 0 ? .004 : 0)); nn.push(h.n); } }
+    if(pts.length > 4) acc.push({bone:'J_Bip_C_UpperChest', geo:ribbon(pts, nn, .032*s, 'J_Bip_C_UpperChest'), mat:white});
+  }
+  // 男性の帯
+  if(key === 'man'){
+    const y = hipsY + .085*s, xr = hit(new V(3, y, 0), new V(-1, 0, 0)), xl = hit(new V(-3, y, 0), new V(1, 0, 0)), zf = hit(new V(0, y, 3), new V(0, 0, -1)), zb = hit(new V(0, y, -3), new V(0, 0, 1));
+    if(xr && xl && zf && zb){
+      const a = Math.max(Math.abs(xr.p.x), Math.abs(xl.p.x)) + .03, cz = (zf.p.z + zb.p.z)/2, b = (zf.p.z - zb.p.z)/2 + .035, hh = .085, N = 40, pos = [], idx = [];
+      const sp = bone('J_Bip_C_Spine');
+      for(let i=0;i<=N;i++){ const f = i/N*Math.PI*2; for(const yy of [y - hh, y + hh]){ const q = new V(Math.sin(f)*a, yy, cz + Math.cos(f)*b); sp.worldToLocal(q); pos.push(q.x, q.y, q.z); } }
+      for(let i=0;i<N;i++){ const o = i*2; idx.push(o, o+1, o+2, o+1, o+3, o+2); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+      const om = new THREE.MeshLambertMaterial({color:0x3d4c5e, side:THREE.DoubleSide, emissive:0x10151c}); om.polygonOffset = true; om.polygonOffsetFactor = -3; om.polygonOffsetUnits = -3;
+      acc.push({bone:'J_Bip_C_Spine', geo:g, mat:om});
+      const kn = new THREE.BoxGeometry(.13, .11, .05); const kq = new V(0, y, cz - b - .02); sp.worldToLocal(kq); kn.translate(kq.x, kq.y, kq.z);           // 背中の結び目
+      acc.push({bone:'J_Bip_C_Spine', geo:kn, mat:om});
+    }
+  }
+  scene3.userData.acc = acc;
+}
+// ---- 目のハイライト: 黒目の手前に、大小2つの白い光を置く（頭の骨につける） ----
+function _vrmEyes(scene3){
+  scene3.updateMatrixWorld(true);
+  const meshes = []; scene3.traverse(n=>{ if(n.isMesh) meshes.push(n); });
+  const rc = new THREE.Raycaster(), V = THREE.Vector3, bones = {}; scene3.traverse(n=>{ if(n.isBone) bones[n.name] = n; });
+  const head = bones['J_Bip_C_Head'], acc = scene3.userData.acc || (scene3.userData.acc = []);
+  const mat = new THREE.MeshBasicMaterial({color:0xffffff}); mat.polygonOffset = true; mat.polygonOffsetFactor = -6; mat.polygonOffsetUnits = -6;
+  for(const [nm, sg] of [['J_Adj_L_FaceEye', 1], ['J_Adj_R_FaceEye', -1]]){
+    const b = bones[nm]; if(!b) continue; const p = new V(); b.getWorldPosition(p);
+    rc.set(new V(p.x, p.y, p.z + 1), new V(0, 0, -1)); rc.far = 3;
+    let hp = null; for(const h of rc.intersectObjects(meshes, false)){ const m = Array.isArray(h.object.material) ? h.object.material[h.face.materialIndex] : h.object.material; if(m && /EyeIris|EyeHighlight|EyeWhite/.test(m.name || '')){ hp = h.point; break; } }
+    if(!hp) hp = new V(p.x, p.y, p.z + .02);
+    const geo = new THREE.BufferGeometry(), parts = [[sg*-.0035, .0065, .0085], [sg*.0048, -.0048, .0045]];
+    const sph = new THREE.SphereGeometry(1, 10, 8), pos = [], idx = [];
+    parts.forEach(([dx, dy, r], i)=>{ const q = new V(hp.x + dx, hp.y + dy, hp.z + .004); head.worldToLocal(q); const sp = sph.clone().scale(r, r, r*.6).translate(q.x, q.y, q.z); const P = sp.attributes.position, base = pos.length/3; for(let k=0;k<P.count;k++) pos.push(P.getX(k), P.getY(k), P.getZ(k)); const ix = sp.index.array; for(let k=0;k<ix.length;k++) idx.push(base + ix[k]); });
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx);
+    acc.push({bone:'J_Bip_C_Head', geo, mat});
+  }
+}
+// ---- 村の四隅の焚き火（はじめから火がついている。まわりにはモンスターが湧かない） ----
+function _villageFires(v){
+  const spots = [[.8,.8],[.8,-.8],[-.8,.8],[-.8,-.8],[1.05,0],[-1.05,0],[0,1.05],[0,-1.05],[.38,.38],[.38,-.38],[-.38,.38],[-.38,-.38]];       // 村のまわり8か所と内側4か所（どこにいても焚き火の光が届き、モンスターが湧かない）
+  for(const [sx, sz] of spots){
+    let x = v.x + sx*v.r, z = v.z + sz*v.r; const gx = Math.sign(sx) || 1, gz = Math.sign(sz) || 1;
+    for(let k=0;k<10 && houseDist(x,z) < 5;k++){ x += gx*1.5; z += gz*1.5; }          // 家にかぶらないよう外へずらす
+    const y = heightAt(x,z); if(y < WATER + .2) continue;
+    const g = new THREE.Group(); g.position.set(x, y, z); scene.add(g);
+    for(let i=0;i<8;i++){ const a = i/8*Math.PI*2, s = new THREE.Mesh(new THREE.DodecahedronGeometry(.16 + Math.random()*.05, 0), stoneMatC); s.position.set(Math.cos(a)*.62, .09, Math.sin(a)*.62); s.rotation.set(Math.random()*3, Math.random()*3, 0); s.scale.y = .7; s.castShadow = true; g.add(s); }
+    const logs = new THREE.Group(); g.add(logs);
+    for(let i=0;i<7;i++){ const a = i/7*Math.PI*2 + .2, m = new THREE.Mesh(new THREE.CylinderGeometry(.075,.085,1.0,8), logCharMat); m.position.set(Math.cos(a)*.2, .46, Math.sin(a)*.2); m.rotation.set(Math.sin(a)*.5, 0, -Math.cos(a)*.5); m.castShadow = true; logs.add(m); }
+    const flame = new THREE.Group(); g.add(flame); const fl = [];
+    for(let i=0;i<7;i++){ const m = new THREE.Mesh(FLAME_GEO, flameMats[i < 3 ? 0 : i < 6 ? 1 : 2]); const a = i/7*6.283; m.position.set(i<6 ? Math.cos(a)*.14*(i<3?1.4:.8) : 0, .3, i<6 ? Math.sin(a)*.14*(i<3?1.4:.8) : 0); flame.add(m); fl.push({m, ph:Math.random()*6, s:(i<3?1:i<6?.75:.5)}); }
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(14,14).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({map:glowTex, transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false})); glow.position.y = .08; g.add(glow);
+    const em = [], emG = new THREE.Group(); g.add(emG);
+    for(let i=0;i<14;i++){ const m = new THREE.Mesh(new THREE.SphereGeometry(.025,5,4), new THREE.MeshBasicMaterial({color:0xff9a3a, transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false})); emG.add(m); em.push({m, t:Math.random()*2, vx:(Math.random()-.5)*.5, vz:(Math.random()-.5)*.5}); }
+    camps.push({x, z, y, g, logs, flame, fl, glow, em, lit:true, t:0, village:true});
+  }
+}

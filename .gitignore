@@ -1,0 +1,13 @@
+# 生成物（patch10〜を順に当てて作る。build.ps1 で再生成）
+index.html
+# 過去版の自動バックアップ（ビルドの土台 index_before_v1_6.html だけ残す）
+index_before_*.html
+!index_before_v1_6.html
+# 大きい元データ・インストーラ
+VRoidStudio*.exe
+*.blend
+*.blend1
+horse_v[2-5].glb
+horse_v4_body.obj
+# 一時ファイル
+*.tmp
