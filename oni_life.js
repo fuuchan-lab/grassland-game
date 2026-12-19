@@ -418,7 +418,7 @@ function _oniBgm(dt, active){
   _bgm.level += ((_bgm.on ? 1 : 0) - _bgm.level)*Math.min(1, dt*(_bgm.on ? .9 : .7));
   if(_bgm.level < .01 && !_bgm.on){ if(_bgm.out && _bgm.out.gain.value > 0) _bgm.out.gain.value = 0; _bgm.T = 0; return; }
   if(!_bgInit()) return;
-  _bgm.out.gain.value = _bgm.level*.8;
+  _bgm.out.gain.value = _bgm.level*2.0;
   const c = _bgm.ctx; if(c.state === 'suspended') return;
   if(!_bgm.T || _bgm.T < c.currentTime - .4){ _bgm.T = c.currentTime + .08; _bgm.idx = 0; }
   while(_bgm.T < c.currentTime + .3){ _bgBeat(_bgm.idx, _bgm.T); _bgm.T += _BEAT; _bgm.idx++; }
