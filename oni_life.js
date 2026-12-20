@@ -180,8 +180,8 @@ function buildOni(){
 function _kf(t, k){ if(t <= k[0][0]) return k[0][1]; for(let i=1;i<k.length;i++){ if(t <= k[i][0]){ const a = k[i-1], b = k[i], u = (t - a[0])/(b[0] - a[0]), s = u*u*(3 - 2*u); return a[1] + (b[1] - a[1])*s; } } return k[k.length-1][1]; }
 const _ONI_SLAM = {len:2.3, hit:1.3, sh:[[0,-.35],[1.0,-2.75],[1.12,-2.75],[1.3,-1.15],[1.6,-1.15],[2.3,-.35]], el:[[0,-.5],[1.0,-.35],[1.3,-.2],[2.3,-.5]], cl:[[0,.45],[1.0,-.6],[1.12,-.6],[1.3,2.2],[1.6,2.2],[2.3,.45]],
   lean:[[0,0],[1.0,-.32],[1.12,-.32],[1.3,.5],[1.6,.42],[2.3,0]], yaw:[[0,0],[2.3,0]], shL:[[0,-.2],[1.0,-1.7],[1.3,-.9],[2.3,-.2]]};
-const _ONI_SWEEP = {len:2.4, hit:1.12, sh:[[0,-.35],[.9,-1.5],[1.6,-1.4],[2.4,-.35]], el:[[0,-.5],[.9,-.15],[1.6,-.15],[2.4,-.5]], cl:[[0,.45],[.9,1.55],[1.6,1.55],[2.4,.45]],
-  lean:[[0,0],[.9,-.1],[1.2,.12],[2.4,0]], yaw:[[0,0],[.9,-1.15],[1.0,-1.15],[1.25,1.1],[1.6,1.1],[2.4,0]], shL:[[0,-.2],[.9,-1.3],[1.6,-1.3],[2.4,-.2]]};
+const _ONI_SWEEP = {len:1.44, hit:.67, sh:[[0,-.35],[.54,-1.5],[.96,-1.4],[1.44,-.35]], el:[[0,-.5],[.54,-.15],[.96,-.15],[1.44,-.5]], cl:[[0,.45],[.54,1.55],[.96,1.55],[1.44,.45]],
+  lean:[[0,0],[.54,-.1],[.72,.12],[1.44,0]], yaw:[[0,0],[.54,-1.15],[.6,-1.15],[.75,1.1],[.96,1.1],[1.44,0]], shL:[[0,-.2],[.54,-1.3],[.96,-1.3],[1.44,-.2]]};      // 横なぎは速め（以前の約0.6倍の時間）
 const _oq1 = new THREE.Quaternion(), _oq2 = new THREE.Quaternion(), _oq3 = new THREE.Quaternion(), _oe = new THREE.Euler(), _oUp = new THREE.Vector3(0,1,0);
 function makeOni(x, z, v){
   const {g, body, torso, head, jaw, aL, aR, legs, club} = buildOni(), sc = rndS(1.2,1.32); scene.add(g); g.rotation.order = 'YXZ';
@@ -248,9 +248,9 @@ function updateOni(o, dt, t){
   // 標的さがし（プレイヤー・外にいる村人・たおれた村人）
   o.scan -= dt;
   if(o.scan <= 0){
-    o.scan = .35; let best = null, bd = 1e9, rP = o.provoked ? 40 : night ? 24 : 15, rV = night ? 30 : 16;
-    if(!pstat.dead){ const d = Math.hypot(px - o.x, pz - o.z); if(d < rP){ best = {p:true}; bd = d; } }
-    for(const vl of villagers){ if(vl.dead || vl.gone || vl.mode === 'inside') continue; const d = Math.hypot(vl.x - o.x, vl.z - o.z); if(d < rV && d < bd){ best = {vl}; bd = d; } }
+    o.scan = .35; let best = null, bd = 1e9, rP = o.provoked ? 40 : night ? 24 : 15, rV = night ? 38 : 26;
+    for(const vl of villagers){ if(vl.dead || vl.gone || vl.mode === 'inside') continue; const d = Math.hypot(vl.x - o.x, vl.z - o.z); if(d < rV && d < bd){ best = {vl}; bd = d; } }      // 村人を優先して襲う
+    if(!pstat.dead){ const d = Math.hypot(px - o.x, pz - o.z); if(d < rP && (!best || (o.provoked && d < 7))){ best = {p:true}; bd = d; } }      // 村人がいないとき（または殴られて、すぐそばにいるとき）だけプレイヤーを狙う
     if(!best){ for(const vl of villagers){ if(!vl.dead || vl.gone || (vl.eater && vl.eater !== o)) continue; const d = Math.hypot(vl.x - o.x, vl.z - o.z); if(d < 36 && d < bd){ best = {corpse:vl}; bd = d; } } }
     if(o.tgt && o.tgt.corpse && (!best || best.corpse !== o.tgt.corpse)){ if(o.tgt.corpse.eater === o) o.tgt.corpse.eater = null; }
     o.tgt = best; if(best && best.corpse) best.corpse.eater = o;
@@ -260,30 +260,30 @@ function updateOni(o, dt, t){
   const T = o.tgt; if(T && T.p && pstat.dead) o.tgt = null; if(T && T.vl && (T.vl.dead || T.vl.gone || T.vl.mode === 'inside')) o.tgt = null;
   if(o.att){                                                                                                // 攻撃中は足を止める（ふりおろし／横なぎ）
     const A = o.att; A.t += dt;
-    if(T){ const gx = T.p ? px : (T.vl ? T.vl.x : o.x), gz = T.p ? pz : (T.vl ? T.vl.z : o.z); if(A.t < (A.type === 'slam' ? .9 : .6)){ let da = Math.atan2(gx - o.x, gz - o.z) - o.h; da = Math.atan2(Math.sin(da), Math.cos(da)); o.h += da*Math.min(1, dt*3); } }
+    if(T){ const gx = T.p ? px : (T.vl ? T.vl.x : o.x), gz = T.p ? pz : (T.vl ? T.vl.z : o.z); if(A.t < (A.type === 'slam' ? .9 : .36)){ let da = Math.atan2(gx - o.x, gz - o.z) - o.h; da = Math.atan2(Math.sin(da), Math.cos(da)); o.h += da*Math.min(1, dt*3); } }
     if(!A.done && A.t >= A.def.hit){ A.done = true; _oniStrike(o, A.type); }
     if(A.t >= A.def.len){ o.att = null; o.cd = 2.4; }
   } else if(o.tgt && o.tgt.corpse){
     const c = o.tgt.corpse; tx = c.x; tz = c.z; const d = Math.hypot(tx - o.x, tz - o.z);
-    if(d > 1.7*bs){ speed = 3.8; o.state = 'chase'; }
+    if(d > 1.7*bs){ speed = 6.6; o.state = 'chase'; }
     else { o.state = 'eat'; o.eatT += dt; c.eatP = (c.eatP || 0) + dt; o.bite -= dt; if(o.bite <= 0){ o.bite = .7; burst(new THREE.Vector3(c.x, o.y + .5, c.z), 0x9a1a14, 6, 2.2); Snd.sfx('squish', .5); }
       if(c.eatP > 10){ o.state = 'wander'; popText(new THREE.Vector3(c.x, o.y + 1.2, c.z), '食べられてしまった…', '#ff9a8a'); removeVillager(c); c.eater = null; o.tgt = null; } }
     if(o.state === 'eat'){ tx = null; const ty = Math.atan2(c.x - o.x, c.z - o.z); let da = ty - o.h; da = Math.atan2(Math.sin(da), Math.cos(da)); o.h += da*Math.min(1, dt*3); }
   } else if(o.tgt){
     const gx = T.p ? px : T.vl.x, gz = T.p ? pz : T.vl.z, d = Math.hypot(gx - o.x, gz - o.z); tx = gx; tz = gz; o.state = 'chase'; o.eatT = 0;
     if(d < 3.3*bs && o.cd <= 0){ o.att = {type: d < 2.5*bs && Math.random() < .55 ? 'sweep' : 'slam', t:0, done:false}; o.att.def = o.att.type === 'slam' ? _ONI_SLAM : _ONI_SWEEP; Snd.sfx('swing'); }
-    else if(d > 2.4*bs) speed = 4.9; else speed = 0;
+    else if(d > 2.4*bs) speed = 7.6; else speed = 0;
   } else {
     o.state = 'wander';
     const vv = o.v;
     if(night && vv){                                                                                        // 夜は森を出て、集落を目ざす
       const d = Math.hypot(vv.x - o.x, vv.z - o.z);
-      if(d > vv.r*.55){ tx = vv.x; tz = vv.z; speed = 3.9; o.state = 'march'; }
-      else { o.wwait -= dt; if(o.wwait <= 0){ const a = rndS(0,6.283), r = rndS(4, vv.r*.5); o.wx = vv.x + Math.cos(a)*r; o.wz = vv.z + Math.sin(a)*r; o.wwait = rndS(2,5); } tx = o.wx; tz = o.wz; speed = Math.hypot(tx - o.x, tz - o.z) > 1.5 ? 1.9 : 0; }
+      if(d > vv.r*.55){ tx = vv.x; tz = vv.z; speed = 5.8; o.state = 'march'; }
+      else { o.wwait -= dt; if(o.wwait <= 0){ const a = rndS(0,6.283), r = rndS(4, vv.r*.5); o.wx = vv.x + Math.cos(a)*r; o.wz = vv.z + Math.sin(a)*r; o.wwait = rndS(2,5); } tx = o.wx; tz = o.wz; speed = Math.hypot(tx - o.x, tz - o.z) > 1.5 ? 2.6 : 0; }
     } else {                                                                                                // 昼は森のなか（生まれた場所のまわり）にいる
       const dh = Math.hypot(o.hx - o.x, o.hz - o.z);
-      if(dh > 32){ tx = o.hx; tz = o.hz; speed = 3.3; o.state = 'back'; }
-      else { o.wwait -= dt; if(o.wwait <= 0){ const a = rndS(0,6.283), r = rndS(3,22); o.wx = o.hx + Math.cos(a)*r; o.wz = o.hz + Math.sin(a)*r; o.wwait = rndS(3,9); } tx = o.wx; tz = o.wz; speed = Math.hypot(tx - o.x, tz - o.z) > 1.5 ? 1.7 : 0; }
+      if(dh > 32){ tx = o.hx; tz = o.hz; speed = 5.0; o.state = 'back'; }
+      else { o.wwait -= dt; if(o.wwait <= 0){ const a = rndS(0,6.283), r = rndS(3,22); o.wx = o.hx + Math.cos(a)*r; o.wz = o.hz + Math.sin(a)*r; o.wwait = rndS(3,9); } tx = o.wx; tz = o.wz; speed = Math.hypot(tx - o.x, tz - o.z) > 1.5 ? 2.3 : 0; }
     }
   }
   if(speed > 0 && tx !== null){
@@ -361,24 +361,25 @@ function _oniSense(o){                                                          
     for(const v of villagesNear(x,z)){ const d = Math.hypot(v.x - o.x, v.z - o.z); if(d < bd){ bd = d; best = v; } } }
   return best;
 }
-// ---- 鬼が近いときの戦闘BGM（Web Audio。オーケストラ風: Dマイナー・約124BPM。ティンパニ・低弦と金管のうねり・弦のオスティナート・ホルンの主題・合唱風パッド・シンバル。残響つき）----
-const _bgm = {on:false, level:0, T:0, idx:0, ctx:null, out:null, bus:null, noise:null};
+// ---- 鬼が近いときの戦闘BGM（Web Audio。和楽器のみ・管楽器なし: Dマイナー・約124BPM。太鼓・拍子木・三味線（主題とくり返し）・箏。残響つき）----
+const _bgm = {on:false, level:0, T:0, idx:0, ctx:null, out:null, bus:null, noise:null, bufs:new Map(), need:new Map(), warm:null, dry:false};
 const _BG_ROOT = [73.42, 58.27, 65.41, 55.0], _BG_THIRD = [1.189, 1.26, 1.26, 1.26], _BEAT = 60/124;
 const _BG_MEL = [
   [[0,440,2],[2,587.3,1],[3,523.3,.5],[3.5,466.2,.5]], [[0,440,2],[2,349.2,1],[3,392,1]],
   [[0,466.2,2],[2,587.3,1],[3,698.5,1]], [[0,659.3,1.5],[1.5,587.3,.5],[2,440,2]]];
 function _bgInit(){
   const s = Snd.ctxGet && Snd.ctxGet(); if(!s) return false;
-  if(_bgm.ctx !== s.ctx){ const c = s.ctx; _bgm.ctx = c; _bgm.out = c.createGain(); _bgm.out.gain.value = 0; _bgm.out.connect(s.master);
+  if(_bgm.ctx !== s.ctx){ const c = s.ctx; _bgm.ctx = c; _bgm.out = c.createGain(); _bgm.out.gain.value = 0; const comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.knee.value = 12; comp.ratio.value = 5; comp.attack.value = .005; comp.release.value = .2; _bgm.comp = comp; comp.connect(_bgm.out); _bgm.out.connect(s.master);
     const n = c.createBuffer(1, c.sampleRate, c.sampleRate), d = n.getChannelData(0); for(let i=0;i<d.length;i++) d[i] = Math.random()*2 - 1; _bgm.noise = n;
-    _bgm.bus = c.createGain(); _bgm.bus.connect(_bgm.out);                                                  // 乾いた音
+    _bgm.bus = c.createGain(); _bgm.bus.connect(comp);                                                  // 乾いた音
     const L = Math.floor(c.sampleRate*2.6), ir = c.createBuffer(2, L, c.sampleRate);                         // 残響（ホールのような減衰ノイズ）
     for(let ch=0;ch<2;ch++){ const dd = ir.getChannelData(ch); for(let i=0;i<L;i++){ const u = i/L; dd[i] = (Math.random()*2 - 1)*Math.pow(1 - u, 2.6)*(u < .01 ? u*100 : 1); } }
-    const cv = c.createConvolver(); cv.buffer = ir; const wet = c.createGain(); wet.gain.value = .55; _bgm.bus.connect(cv); cv.connect(wet); wet.connect(_bgm.out); }
+    const cv = c.createConvolver(); cv.buffer = ir; const wet = c.createGain(); wet.gain.value = .55; _bgm.bus.connect(cv); cv.connect(wet); wet.connect(comp);
+    _bgm.dry = true; _bgm.need.clear(); try{ for(let i=0;i<16;i++) _bgBeat(i, 0); }catch(e){ console.warn('bgm dry', e); } _bgm.dry = false; _bgm.warm = [..._bgm.need.keys()]; }      // 先に、使う楽器の音（サンプル）を洗い出して、少しずつ作っておく
   return true;
 }
 function _bgTone(f, t, dur, vol, type, lp, att, o){                                                           // o: {lp0:開始時のフィルター, vib:ビブラート深さ(セント), det:ずらし(セント)}
-  o = o || {}; const c = _bgm.ctx, osc = c.createOscillator(), g = c.createGain(), fl = c.createBiquadFilter(); att = att || .02;
+  if(_bgm.dry) return; o = o || {}; const c = _bgm.ctx, osc = c.createOscillator(), g = c.createGain(), fl = c.createBiquadFilter(); att = att || .02;
   osc.type = type; osc.frequency.value = f; if(o.det) osc.detune.value = o.det;
   if(o.vib){ const l = c.createOscillator(), lg = c.createGain(); l.frequency.value = 5.3; lg.gain.value = o.vib; l.connect(lg); lg.connect(osc.detune); l.start(t); l.stop(t + dur + .1); }
   fl.type = 'lowpass'; fl.Q.value = .6; fl.frequency.setValueAtTime(o.lp0 || lp, t); if(o.lp0) fl.frequency.linearRampToValueAtTime(lp, t + att*1.4);
@@ -386,40 +387,62 @@ function _bgTone(f, t, dur, vol, type, lp, att, o){                             
   osc.connect(fl).connect(g).connect(_bgm.bus); osc.start(t); osc.stop(t + dur + .05);
 }
 function _bgNoise(t, dur, vol, type, freq){
+  if(_bgm.dry) return;
   const c = _bgm.ctx, s = c.createBufferSource(), g = c.createGain(), fl = c.createBiquadFilter(); s.buffer = _bgm.noise; fl.type = type; fl.frequency.value = freq;
   g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(.02, dur*.2)); g.gain.exponentialRampToValueAtTime(.0001, t + dur); s.connect(fl).connect(g).connect(_bgm.bus); s.start(t, Math.random()*.5); s.stop(t + dur + .05);
 }
-function _bgTimpani(t, vol, pitch){                                                                           // ティンパニ: 低くまるい胴鳴り + 皮を打つ短い音
-  const c = _bgm.ctx; for(const [m, v, d] of [[1, 1, .7],[1.5, .35, .45]]){ const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(pitch*m*1.35, t); o.frequency.exponentialRampToValueAtTime(pitch*m, t + .12);
-    g.gain.setValueAtTime(vol*v, t); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g).connect(_bgm.bus); o.start(t); o.stop(t + d + .05); }
-  _bgNoise(t, .07, vol*.35, 'lowpass', 700);
+function _bgPeak(d){ let m = 0; for(let i=0;i<d.length;i++){ const a = Math.abs(d[i]); if(a > m) m = a; } if(m > 0){ const k = .9/m; for(let i=0;i<d.length;i++) d[i] *= k; } }
+function _bgMake(key){                                                                                       // 音（サンプル）を1つ作る: 太鼓 / 撥弦（カープラス・ストロング法）/ 撥の当たる音
+  const c = _bgm.ctx, sr = c.sampleRate, a = key.split('_'), kind = a[0];
+  if(kind === 'taiko'){ const pitch = +a[1], len = Math.floor(sr*1.0), buf = c.createBuffer(1, len, sr), d = buf.getChannelData(0); let ph = 0, ph2 = 0, lp = 0;
+    for(let i=0;i<len;i++){ const u = i/sr, f = pitch*(1 + .6*Math.exp(-u*28)); ph += 6.2832*f/sr; ph2 += 6.2832*f*1.5/sr; lp += (Math.random()*2 - 1 - lp)*.12;
+      d[i] = Math.sin(ph)*Math.exp(-u*5.5) + .3*Math.sin(ph2)*Math.exp(-u*9) + lp*1.6*Math.exp(-u*55); } _bgPeak(d); return buf; }
+  if(kind === 'click'){ const len = Math.floor(sr*.05), buf = c.createBuffer(1, len, sr), d = buf.getChannelData(0); let lp = 0; for(let i=0;i<len;i++){ const w = Math.random()*2 - 1; lp += (w - lp)*.7; d[i] = (w - lp*.5)*Math.exp(-i/sr*90); } _bgPeak(d); return buf; }
+  const f = +a[1]/4, dk = +a[2], N = Math.max(4, Math.round(sr/f - .5)), len = Math.floor(sr*1.7), buf = c.createBuffer(1, len, sr), d = buf.getChannelData(0), line = new Float32Array(N);
+  let pv = 0; for(let i=0;i<N;i++){ const w = Math.random()*2 - 1; pv = pv*(dk ? .15 : .55) + w*(1 - (dk ? .15 : .55)); line[i] = pv; }
+  const dec = dk ? .9955 : .9974; let p = 0; for(let i=0;i<len;i++){ const n = (p + 1)%N, o = line[p]; d[i] = o; line[p] = dec*.5*(o + line[n]); p = n; }
+  _bgPeak(d); return buf;
 }
+function _bgBuf(key){ let b = _bgm.bufs.get(key); if(!b){ b = _bgMake(key); _bgm.bufs.set(key, b); } return b; }
+function _bgPlay(key, t, dur, vol){
+  const c = _bgm.ctx, s = c.createBufferSource(), g = c.createGain(); s.buffer = _bgBuf(key); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  s.connect(g).connect(_bgm.bus); s.start(t); s.stop(t + dur + .05);
+}
+function _bgTaiko(t, vol, pitch){                                                                            // 太鼓: 深い胴鳴りと、皮を打つ短い音
+  const key = 'taiko_' + pitch; if(_bgm.dry){ _bgm.need.set(key, 1); return; } _bgPlay(key, t, .8, vol);
+}
+function _bgPluck(f, t, dur, vol, bright, click){                                                            // 撥弦（箏・三味線）: 鋭い立ち上がりで、すぐ減衰する
+  const key = 'pl_' + Math.round(f*4) + '_' + (bright > 3500 ? 1 : 0); if(_bgm.dry){ _bgm.need.set(key, 1); if(click) _bgm.need.set('click_0', 1); return; }
+  _bgPlay(key, t, dur, vol*1.1); if(click) _bgPlay('click_0', t, .05, vol*click*1.4);                         // 撥（ばち）が当たる音
+}
+const _MIYAKO = [0, 1, 5, 7, 8];                                                                             // 都節音階（半音・全音のならび）。和風の響き
 function _bgBeat(idx, t){
-  const bar = Math.floor(idx/4), b = idx%4, ci = bar%4, root = _BG_ROOT[ci], third = _BG_THIRD[ci], L = _BEAT*4;
-  _bgTimpani(t, b%2 === 0 ? .6 : .32, b%2 === 0 ? 73.4 : 98);                                                 // ティンパニ（1・3拍を強く）
-  if(b === 3){ _bgTimpani(t + _BEAT*.5, .3, 98); _bgTimpani(t + _BEAT*.75, .34, 110); }
-  if(b === 0 && bar%4 === 0) _bgNoise(t, 2.2, .09, 'highpass', 4500);                                          // シンバルの鳴り
-  if(b === 1 || b === 3) _bgNoise(t, .22, .07, 'bandpass', 1500);                                              // 大太鼓の皮の響き
-  for(let h=0;h<2;h++){                                                                                         // 弦のオスティナート（8分音符・スピッカート）
-    const ar = [1, 1.498, 2, 1.498][(b*2 + h)%4]*root*4; _bgTone(ar, t + h*_BEAT*.5, _BEAT*.42, .03, 'sawtooth', 1500, .015, {lp0:3200}); _bgTone(ar*2.002, t + h*_BEAT*.5, _BEAT*.4, .012, 'triangle', 3000, .01);
+  const bar = Math.floor(idx/4), b = idx%4, ci = bar%4, root = _BG_ROOT[ci], third = _BG_THIRD[ci], L = _BEAT*4, ph = bar%4;
+  if(b === 0) _bgTaiko(t, .7, 62); if(b === 1) _bgTaiko(t + _BEAT*.5, .3, 78); if(b === 2) _bgTaiko(t + _BEAT*.5, .5, 66);                 // 太鼓: ドン・ド・ドン（拍の裏を使って、行進のようにならない）
+  if(b === 3 && ph === 3){ for(let k=0;k<6;k++) _bgTaiko(t + k*_BEAT/6, .14 + k*.05, 78 + k*2); }                                     // 4小節目の終わりに、太鼓のロール
+  if(b === 0 && ph === 0){ _bgNoise(t, .05, .16, 'bandpass', 2600); _bgNoise(t + _BEAT*.5, .05, .12, 'bandpass', 2600); }               // 拍子木（ひょうしぎ）
+  for(let h=0;h<2;h++){                                                                                        // 三味線のくり返し（8分音符）
+    const ar = [1, 1.498, 2, 1.498][(b*2 + h)%4]*root*4; _bgPluck(ar, t + h*_BEAT*.5, .26, h === 0 ? .06 : .04, 4200, .5);
   }
-  if(b === 0){
-    _bgTone(root, t, L, .26, 'triangle', 420, .12); _bgTone(root, t, L, .1, 'sawtooth', 330, .2, {lp0:160}); _bgTone(root*2, t, L, .08, 'sine', 500, .15);              // 低弦と低音
-    for(const r of [1, third, 1.498, 2]){ for(const dd of [-9, 8]) _bgTone(root*4*r, t, L, .026, 'sawtooth', 1250, .5, {lp0:500, det:dd, vib:5}); _bgTone(root*8*r, t, L, .012, 'sine', 2000, .6); }          // 弦と合唱風のパッド
-    if(ci === 0 || ci === 3) _bgTone(root*4, t, L, .07, 'sawtooth', 900, .45, {lp0:300, vib:4});              // 金管の持続音
+  if(b === 0){                                                                                                 // 低い余韻（琵琶のような低音）
+    _bgTone(root, t, L, .15, 'sine', 300, .3); _bgTone(root*2, t, L, .05, 'sine', 500, .4);
   }
-  if(bar >= 1){ for(const m of _BG_MEL[bar%4]) if(m[0] >= b && m[0] < b + 1){ const mt = t + (m[0] - b)*_BEAT, d = m[2]*_BEAT*.96;                // ホルンの主題（音の立ち上がりで明るくなる）
-    _bgTone(m[1], mt, d, .06, 'sawtooth', 2300, .09, {lp0:700, vib:9, det:-4}); _bgTone(m[1], mt, d, .045, 'sawtooth', 2100, .09, {lp0:650, vib:9, det:5}); _bgTone(m[1]*.5, mt, d, .06, 'triangle', 900, .06);
-    if(bar%4 >= 2) _bgTone(m[1]*1.26, mt, d, .03, 'sawtooth', 1800, .1, {lp0:600, vib:8}); } }
+  if(b === 0 || b === 2){                                                                                      // 箏のかき流し（和音をすばやく上へ）
+    const nt = [root*8, root*8*third, root*8*1.498, root*16]; for(let k=0;k<4;k++) _bgPluck(nt[k], t + (b === 2 ? _BEAT*.25 : 0) + k*.065, 1.2, .034, 3000, 0);
+  }
+  if(b === 3 && ph !== 3){ const sc = _MIYAKO.map(s=> root*8*Math.pow(2, s/12)); for(let k=0;k<5;k++) _bgPluck(sc[4 - k], t + _BEAT*.25 + k*.06, .9, .026, 2800, 0); }      // 箏の下降するグリッサンド
+  if(bar >= 1){ for(const m of _BG_MEL[bar%4]) if(m[0] >= b && m[0] < b + 1){ const mt = t + (m[0] - b)*_BEAT, d = m[2]*_BEAT*.96; _bgPluck(m[1], mt, Math.min(1.6, d + .5), .1, 4200, .45); _bgPluck(m[1]*2, mt, Math.min(1.2, d + .3), .03, 3200, 0);                  // 主題は三味線と箏（2小節目から）。長い音は、すばやく弾きなおして（トレモロ）のばす
+    for(let k=1; k*.15 < d - .08; k++) _bgPluck(m[1], mt + k*.15, .24, .06*Math.max(.4, 1 - k*.08), 3600, 0); } }
 }
 function _oniBgm(dt, active){
   let nd = 1e9; if(active && !pstat.dead){ for(const o of onis){ if(o.dead || o.gone) continue; const d = Math.hypot(o.x - player.pos.x, o.z - player.pos.z); if(d < nd) nd = d; } }
   if(!_bgm.on && nd < 40) _bgm.on = true; else if(_bgm.on && nd > 54) _bgm.on = false;
   _bgm.level += ((_bgm.on ? 1 : 0) - _bgm.level)*Math.min(1, dt*(_bgm.on ? .9 : .7));
-  if(_bgm.level < .01 && !_bgm.on){ if(_bgm.out && _bgm.out.gain.value > 0) _bgm.out.gain.value = 0; _bgm.T = 0; return; }
+  if(_bgm.level < .01 && !_bgm.on){ if(_bgm.out && _bgm.out.gain.value > 0) _bgm.out.gain.setValueAtTime(0, _bgm.ctx.currentTime); _bgm.T = 0; return; }
   if(!_bgInit()) return;
-  _bgm.out.gain.value = _bgm.level*2.0;
-  const c = _bgm.ctx; if(c.state === 'suspended') return;
-  if(!_bgm.T || _bgm.T < c.currentTime - .4){ _bgm.T = c.currentTime + .08; _bgm.idx = 0; }
-  while(_bgm.T < c.currentTime + .3){ _bgBeat(_bgm.idx, _bgm.T); _bgm.T += _BEAT; _bgm.idx++; }
+  const c = _bgm.ctx; _bgm.out.gain.setTargetAtTime(_bgm.level*2.0, c.currentTime, .06);
+  if(_bgm.warm && _bgm.warm.length){ for(let k=0;k<3 && _bgm.warm.length;k++) _bgBuf(_bgm.warm.pop()); return; }      // 音の用意（1フレームに3つずつ）
+  if(c.state === 'suspended') return;
+  if(!_bgm.T){ _bgm.T = c.currentTime + .08; _bgm.idx = 0; } else if(_bgm.T < c.currentTime - .4){ _bgm.T = c.currentTime + .08; }      // 描画がおくれても、曲の最初に戻らず、つづきから流す
+  while(_bgm.T < c.currentTime + .6){ _bgBeat(_bgm.idx, _bgm.T); _bgm.T += _BEAT; _bgm.idx++; }
 }

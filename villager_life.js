@@ -54,11 +54,56 @@ function _vlSpot(v){                                                    // 集�
 function makeVillager(v, i){
   const female = Math.random() < .5, vm = _vrmClone(female), elder = !vm && Math.random() < .18, m = vm || buildVillager(female, elder), sc = vm ? 1 : (elder ? .94 : .97 + Math.random()*.1) * (female ? .95 : 1), h = v.houses[i % v.houses.length];
   const d = (HOUSE_DIM[h.type].hz + 2.4)*h.s, p = _vlSpot(v);
-  const o = Object.assign(m, {v, x:p.x, z:p.z, tx:p.x, tz:p.z, yaw:Math.random()*6.283, wait:Math.random()*4, ph:Math.random()*6, spd:elder ? .75 : 1.05 + Math.random()*.25, wave:0, sc, moving:false, gone:false, idx:i, hp:10, maxHp:10, dead:false, deadT:0, scared:0, eatP:0, eater:null, mode:'day', stage:0, nt1:.73 + Math.random()*.05, nt2:.22 + Math.random()*.04, door:{x:h.x + (HOUSE_DIM[h.type].hz - .2)*h.s*Math.sin(h.yaw), z:h.z + (HOUSE_DIM[h.type].hz - .2)*h.s*Math.cos(h.yaw)}, home:{x:h.x + d*Math.sin(h.yaw), z:h.z + d*Math.cos(h.yaw)}});
-  if(tod > o.nt1 || tod < o.nt2){ o.mode = 'inside'; o.x = o.door.x; o.z = o.door.z; o.g.visible = false; }      // 夜に近づいたときは、すでに家の中にいる
+  const o = Object.assign(m, {v, x:p.x, z:p.z, tx:p.x, tz:p.z, yaw:Math.random()*6.283, wait:Math.random()*4, ph:Math.random()*6, spd:elder ? .75 : 1.05 + Math.random()*.25, wave:0, sc, moving:false, gone:false, idx:i, hp:10, maxHp:10, dead:false, deadT:0, scared:0, eatP:0, eater:null, mode:'day', stage:0, nt1:.66 + Math.random()*.05, nt2:.26 + Math.random()*.03, ght:0, house:h, cy:0, sub:null, q:null, after:null, leaving:false, sleeper:false, stayOut:false, rolled:false, door:{x:h.x + (HOUSE_DIM[h.type].hz - .2)*h.s*Math.sin(h.yaw), z:h.z + (HOUSE_DIM[h.type].hz - .2)*h.s*Math.cos(h.yaw)}, home:{x:h.x + d*Math.sin(h.yaw), z:h.z + d*Math.cos(h.yaw)}});
+  if(tod > o.nt1 || tod < o.nt2){ o.rolled = true; o.stayOut = _vlR(o) < .14; if(!o.stayOut) _vilEnter(o, true); }      // 夜に近づいたときは、すでに家の中にいる
   o.g.scale.setScalar(sc); o.g.rotation.order = 'YXZ'; o.g.position.set(o.x, heightAt(o.x, o.z), o.z); scene.add(o.g); villagers.push(o); return o;
 }
+function _vlR(o){ const x = Math.sin(o.idx*127.1 + performance.now()*.311 + o.ph*57.3 + o.x*3.7)*43758.5453; return x - Math.floor(x); }      // 世界の乱数は決まった並びなので、夜ごとの運だめしには時刻を混ぜる
 function removeVillager(o){ scene.remove(o.g); o.gone = true; }
+// ---- 家の中の暮らし: 入口から奥へ歩いて入り、布団で眠る人と、起きたまま屋内で朝まで過ごす人がいる。姿は消えない ----
+function _hw(o, lx, lz){ const h = o.house, c = Math.cos(h.yaw), s = Math.sin(h.yaw); return {x:h.x + (lx*c + lz*s)*h.s, z:h.z + (-lx*s + lz*c)*h.s}; }      // 家のローカル座標 → ワールド座標
+function _hpts(o){                                                                  // 土間の入口付近 W1、座敷のそば W2、布団の足もと FT、板の間の中ほど T
+  const D = HOUSE_DIM[o.house.type], ix0 = -D.hx + HOUSE_T, iz0 = -D.hz + HOUSE_T;
+  return {W1:_hw(o, 0, D.hz - 1.5), W2:_hw(o, ix0 + 2.9, .35), FT:_hw(o, ix0 + 1.1, iz0 + 2.35 + .95), T:_hw(o, ix0 + 2.2, -.2), B:_hw(o, -.4, D.hz - 2.3)};
+}
+function _vilEnter(o, instant){
+  const h = o.house, fy = h.y + .18*h.s, P = _hpts(o); o.mode = 'inside'; o.leaving = false; o.moving = false; o.sleeper = _vlR(o) < .6; o.idleW = 4 + Math.random()*8; o.slT = 0;
+  if(instant){ const p = o.sleeper ? P.FT : (Math.random() < .5 ? P.W2 : P.T); o.x = p.x + (o.sleeper ? 0 : (Math.random()-.5)*.8); o.z = p.z + (o.sleeper ? 0 : (Math.random()-.5)*.8); o.cy = fy; o.yaw = h.yaw + 3.14; if(o.sleeper) _vilLie(o, true); else { o.sub = 'idle'; o.q = null; } }
+  else { o.cy = heightAt(o.x, o.z); o.sub = 'walk'; o.after = o.sleeper ? 'sleep' : 'idle'; o.q = o.sleeper ? [P.W1, P.W2, P.FT] : [P.W1, P.W2]; }
+}
+function _vilLie(o, instant){ o.sub = 'sleep'; o.slT = instant ? 2 : 0; o.needPose = true; o.q = null; }
+function _vilWake(o){                                                              // 朝: 起きて、入口まで歩いて出てくる
+  const h = o.house, P = _hpts(o); o.leaving = true; if(o.sub === 'sleep'){ o.g.rotation.set(0, h.yaw, 0); o.cy = h.y + .18*h.s; o.yaw = h.yaw; }
+  o.q = o.sleeper ? [P.W2, P.W1, {x:o.door.x, z:o.door.z}] : [P.W1, {x:o.door.x, z:o.door.z}]; o.sub = 'walk'; o.after = 'leave';
+}
+function _vilArrive(o){
+  if(o.after === 'sleep') _vilLie(o, false);
+  else if(o.after === 'leave'){ o.leaving = false; o.mode = 'day'; o.sub = null; o.q = null; o.g.rotation.set(0, o.yaw, 0); o.tx = o.home.x; o.tz = o.home.z; o.yaw = Math.atan2(o.home.x - o.x, o.home.z - o.z); o.moving = true; o.wait = 0; }
+  else { o.sub = 'idle'; o.idleW = 5 + Math.random()*10; }
+}
+function _vilInside(o, dt){
+  const h = o.house, fy = h.y + .18*h.s, pd = Math.hypot(player.pos.x - o.x, player.pos.z - o.z); let want = 0;
+  o.cy += (fy - o.cy)*Math.min(1, dt*5);
+  if(o.sub === 'sleep'){
+    o.slT += dt; const k = Math.min(1, o.slT/1.4), e = k*k*(3 - 2*k);
+    o.g.rotation.set(-Math.PI/2*e, h.yaw, 0); o.g.position.set(o.x, o.cy + .24*h.s*e, o.z);
+    o.g.visible = pd < 120;
+    if(o.needPose && o.vrm && o.g.visible){ o.needPose = false; o.g.updateMatrixWorld(true); _vrmPose(o, 0, false, 0); }
+    return;
+  }
+  if(o.q && o.q.length){
+    const p = o.q[0], dx = p.x - o.x, dz = p.z - o.z, dd = Math.hypot(dx, dz);
+    if(dd < .2){ o.q.shift(); if(!o.q.length){ _vilArrive(o); if(o.mode !== 'inside') return; } }
+    else { const ty = Math.atan2(dx, dz); let dy = ty - o.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); o.yaw += dy*Math.min(1, dt*5); const st = Math.min(dd, 1.3*dt); o.x += dx/dd*st; o.z += dz/dd*st; want = 1; }
+  } else if(o.sub === 'idle'){
+    o.idleW -= dt;
+    if(o.idleW <= 0){ const P = _hpts(o), c = [P.W2, P.T, P.B, P.W1], p = c[Math.floor(Math.random()*c.length)]; o.q = [{x:p.x + (Math.random()-.5)*.8, z:p.z + (Math.random()-.5)*.8}]; o.after = 'idle'; o.sub = 'walk'; }
+  }
+  o.ph += dt*want*1.3*5.2; const sw = want ? Math.sin(o.ph)*.55 : 0;
+  o.g.rotation.set(0, o.yaw, 0); o.g.position.set(o.x, o.cy, o.z); o.g.visible = pd < 120;
+  if(o.vrm){ if(o.g.visible){ o.g.updateMatrixWorld(true); _vrmPose(o, sw, false, want); } }
+  else if(o.legs){ o.legs[0].hp.rotation.x = sw; o.legs[1].hp.rotation.x = -sw; }
+}
 function _vilHurt(o, dmg){                                                 // 村人の体力は、モンスターに対してだけ10
   if(o.dead || o.gone) return; o.hp -= dmg; const p = new THREE.Vector3(o.x, heightAt(o.x, o.z) + 1.7, o.z); popText(p, `-${dmg}`, '#ff9a8a'); burst(p, 0xaa2a1a, 8, 2.5); Snd.sfx('hit');
   if(o.hp <= 0){ o.dead = true; o.deadT = 0; o.moving = false; o.mode = 'day'; o.g.visible = true; (o.v._rs = o.v._rs || []).push({t:90, i:o.idx}); }
@@ -72,7 +117,7 @@ function updateVillagers(dt){
       const d = Math.hypot(player.pos.x - v.x, player.pos.z - v.z);
       if(d < v.r + 100 && !v._well){ try{ _villageWell(v); }catch(e){ v._well = true; console.warn('village well', e); } }
       if(d < v.r + 100 && !v._fires){ v._fires = true; try{ _villageFires(v); }catch(e){ console.warn('village fires', e); } }
-      if(d < v.r + 70 && !_vilPop.has(v.id) && _vrm.done){ const list = [], n = Math.min(7, Math.max(2, v.houses.length)); for(let i=0;i<n;i++) list.push(makeVillager(v, i)); _vilPop.set(v.id, list); }
+      if(d < v.r + 70 && !_vilPop.has(v.id) && _vrm.done){ const list = [], n = Math.min(16, Math.max(3, Math.round(v.houses.length*.75))); for(let i=0;i<n;i++) list.push(makeVillager(v, i)); _vilPop.set(v.id, list); }
     }
     for(const [id, list] of _vilPop){
       const v = list[0].v;
@@ -85,11 +130,17 @@ function updateVillagers(dt){
   for(const o of villagers){
     if(o.dead){ o.deadT += dt; const k = Math.min(1, o.deadT/.7); o.g.rotation.set(-Math.PI/2*k, o.yaw, 0); o.g.position.set(o.x, heightAt(o.x, o.z) + .12*k, o.z); o.g.visible = Math.hypot(player.pos.x - o.x, player.pos.z - o.z) < 120; if(o.deadT > 150 && !o.eater) removeVillager(o); continue; }
     if(o.scared > 0) o.scared -= dt;
-    const night = tod > o.nt1 || tod < o.nt2 || o.scared > 0;                           // 夜は自分の家（決まっている）へ帰る。入口まで歩いて、中に入る
-    if(night && o.mode === 'day'){ o.mode = 'goHome'; o.stage = 0; o.tx = o.home.x; o.tz = o.home.z; o.moving = true; o.wait = 0; }
+    const dark = tod > o.nt1 || tod < o.nt2;
+    if(!dark){ o.rolled = false; o.stayOut = false; } else if(!o.rolled){ o.rolled = true; o.stayOut = _vlR(o) < .14; }      // 夜ごとに、ときどき（約14%）家に入らず外で過ごす村人がいる（その日による）
+    const night = !o.stayOut && (dark || o.scared > 0);                          // 夜は自分の家（決まっている）へ帰る。入口まで歩いて、中に入る
+    if(night && o.mode === 'day'){ o.mode = 'goHome'; o.stage = 0; o.tx = o.home.x; o.tz = o.home.z; o.moving = true; o.wait = 0; o.ght = 0; o._fl = false; }
     else if(!night && o.mode === 'goHome') o.mode = 'day';
-    else if(!night && o.mode === 'inside'){ o.mode = 'day'; o.x = o.door.x; o.z = o.door.z; o.g.visible = true; o.tx = o.home.x; o.tz = o.home.z; o.yaw = Math.atan2(o.home.x - o.door.x, o.home.z - o.door.z); o.moving = true; o.wait = 0; }
-    if(o.mode === 'inside'){ o.g.visible = false; continue; }
+    else if(!night && o.mode === 'inside' && !o.leaving) _vilWake(o);
+    if(o.mode === 'goHome'){                                                           // 帰り道の見まわり: 立ち止まったり、迷ったりしても、必ず家に入る
+      o.ght += dt; if(o.wait > 0) o.wait = 0; if(!o.moving && !o._fl){ o.moving = true; o.tx = o.stage === 0 ? o.home.x : o.door.x; o.tz = o.stage === 0 ? o.home.z : o.door.z; }
+      if(o.ght > 100){ o.x = o.door.x; o.z = o.door.z; _vilEnter(o, false); }
+    }
+    if(o.mode === 'inside'){ _vilInside(o, dt); continue; }
     const px = player.pos.x - o.x, pz = player.pos.z - o.z, pd = Math.hypot(px, pz);
     let want = 0;
     if(o.scared > 0 && o.mode === 'goHome' && typeof onis !== 'undefined'){                       // 鬼が近いときは、家が鬼の側にあれば、鬼から遠ざかるほうへ走って逃げる
@@ -98,18 +149,22 @@ function updateVillagers(dt){
       if(nr){ const ax = o.x - nr.x, az = o.z - nr.z, al = Math.hypot(ax, az) || 1, hx = gx - o.x, hz = gz - o.z, hl = Math.hypot(hx, hz) || 1, toward = (hx/hl)*(-ax/al) + (hz/hl)*(-az/al);
         if(toward > .25 && hl > 3){ o._fl = true; o.tx = o.x + ax/al*14; o.tz = o.z + az/al*14; o.moving = true; o.wait = 0; } else if(o._fl){ o._fl = false; o.tx = gx; o.tz = gz; } }
       else if(o._fl){ o._fl = false; o.tx = gx; o.tz = gz; } }
-    if(o.mode === 'day' && pd < 3.6){                                   // 近づくと立ち止まって、こちらを向く（時々手を振る）
+    if(o.mode === 'day' && o.stayOut && o.scared > 0 && typeof onis !== 'undefined'){                    // 家に入らなかった村人は、鬼が来ても屋外を逃げ回る
+      let nr = null, nd = 24; for(const q of onis){ if(q.dead || q.gone) continue; const d = Math.hypot(q.x - o.x, q.z - o.z); if(d < nd){ nd = d; nr = q; } }
+      if(nr){ const ang = Math.atan2(o.z - nr.z, o.x - nr.x) + Math.sin(performance.now()*.0013 + o.idx*2.3)*.9; o.tx = o.x + Math.cos(ang)*14; o.tz = o.z + Math.sin(ang)*14; o.moving = true; o.wait = 0; }
+    }
+    if(o.mode === 'day' && pd < 3.6 && !(o.stayOut && o.scared > 0)){                                   // 近づくと立ち止まって、こちらを向く（時々手を振る）
       o.moving = false; const ty = Math.atan2(px, pz); let dy = ty - o.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); o.yaw += dy*Math.min(1, dt*4);
       o.wave -= dt; if(o.wave < -5) o.wave = 1.6; o.wait = Math.max(o.wait, .5);
     } else if(o.wait > 0){ o.wait -= dt; o.moving = false;
       if(o.wait <= 0){ const r = Math.random(), p = r < .25 ? {x:o.home.x + (Math.random()-.5)*1.2, z:o.home.z + (Math.random()-.5)*1.2} : _vlSpot(o.v); o.tx = p.x; o.tz = p.z; o.moving = true; }
     } else if(o.moving){
       const dx = o.tx - o.x, dz = o.tz - o.z, dd = Math.hypot(dx, dz);
-      if(dd < .35){ if(o.mode === 'goHome'){ if(o.stage === 0){ o.stage = 1; o.tx = o.door.x; o.tz = o.door.z; } else { o.mode = 'inside'; o.g.visible = false; o.moving = false; } } else { o.moving = false; o.wait = 2 + Math.random()*8; } }
-      else { const ty = Math.atan2(dx, dz); let dy = ty - o.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); o.yaw += dy*Math.min(1, dt*5); const st = Math.min(dd, (o.scared > 0 ? 3.6 : o.spd)*dt); o.x += dx/dd*st; o.z += dz/dd*st; want = 1; }
+      if(dd < .35){ if(o.mode === 'goHome'){ if(o.stage === 0){ o.stage = 1; o.tx = o.door.x; o.tz = o.door.z; } else { _vilEnter(o, false); } } else { o.moving = false; o.wait = 2 + Math.random()*8; } }
+      else { const ty = Math.atan2(dx, dz); let dy = ty - o.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); o.yaw += dy*Math.min(1, dt*5); const st = Math.min(dd, (o.scared > 0 ? 3.6 : o.mode === 'goHome' ? 2.1 : o.spd)*dt); o.x += dx/dd*st; o.z += dz/dd*st; want = 1; }
     }
     if(pd < .6){ const k = (.6 - pd)/Math.max(pd, .01); player.pos.x += -px*k*.5; player.pos.z += -pz*k*.5; }      // プレイヤーと重ならない（村人は押される側ではない）
-    o.ph += dt*(want ? (o.scared > 0 ? 3.6 : o.spd)*5.2 : 0); const sw = want ? Math.sin(o.ph)*.55 : 0;
+    o.ph += dt*(want ? (o.scared > 0 ? 3.6 : o.mode === 'goHome' ? 2.1 : o.spd)*5.2 : 0); const sw = want ? Math.sin(o.ph)*.55 : 0;
     if(o.vrm){ o.g.position.set(o.x, heightAt(o.x, o.z), o.z); o.g.rotation.y = o.yaw; o.g.visible = pd < 120; if(o.g.visible){ o.g.updateMatrixWorld(true); _vrmPose(o, sw, o.wave > 0, want); } continue; }
     o.legs[0].hp.rotation.x = sw; o.legs[1].hp.rotation.x = -sw;
     const wv = o.wave > 0 ? 1 : 0;
@@ -270,9 +325,11 @@ function _vrmEyes(scene3){
 }
 // ---- 村の四隅の焚き火（はじめから火がついている。まわりにはモンスターが湧かない） ----
 function _villageFires(v){
-  const spots = [[.8,.8],[.8,-.8],[-.8,.8],[-.8,-.8],[1.05,0],[-1.05,0],[0,1.05],[0,-1.05],[.38,.38],[.38,-.38],[-.38,.38],[-.38,-.38]];       // 村のまわり8か所と内側4か所（どこにいても焚き火の光が届き、モンスターが湧かない）
-  for(const [sx, sz] of spots){
-    let x = v.x + sx*v.r, z = v.z + sz*v.r; const gx = Math.sign(sx) || 1, gz = Math.sign(sz) || 1;
+  const S = 52, K = Math.ceil((v.r + 18)/S), spots = [];       // 52m 間隔の格子（村の大きさにあわせて増える。どこでも焚き火から40m以内で、モンスターが湧かない）
+  for(let i=-K;i<K;i++) for(let j=-K;j<K;j++){ const sx = (i + .5)*S, sz = (j + .5)*S; if(Math.hypot(sx, sz) < v.r + 18) spots.push([sx, sz]); }
+  spots.sort((a,b)=> Math.hypot(a[0],a[1]) - Math.hypot(b[0],b[1])); spots.length = Math.min(spots.length, 24);
+  for(const [ox, oz] of spots){
+    let x = v.x + ox, z = v.z + oz; const gx = Math.sign(ox) || 1, gz = Math.sign(oz) || 1;
     for(let k=0;k<10 && houseDist(x,z) < 5;k++){ x += gx*1.5; z += gz*1.5; }          // 家にかぶらないよう外へずらす
     const y = heightAt(x,z); if(y < WATER + .2) continue;
     const g = new THREE.Group(); g.position.set(x, y, z); scene.add(g);
