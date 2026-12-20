@@ -22,9 +22,9 @@ rep("if(e.code === 'KeyT' && playing && !bagOpen && inv.sword && inv.bow){ if(in
   const kat = fs.readFileSync(path.join(__dirname, 'katana.js'), 'utf8');
   rep("// バッグ用アイコン: 剣を一度だけ別のレンダラーで描いて画像にする", kat + "\n// バッグ用アイコン: 剣を一度だけ別のレンダラーで描いて画像にする");
 }
-rep("let heldSwing = 0, heldMax = .42, swingKind = 0, viewMode = 0;", "const heldKatana = buildKatana(); heldKatana.visible = false; heldKatana.scale.setScalar(.7); camera.add(heldKatana);\nheldKatana.traverse(o=>{ if(o.material){ o.material.depthTest = false; o.renderOrder = 999; } });\nlet heldSwing = 0, heldMax = .42, swingKind = 0, viewMode = 0;");
+rep("let heldSwing = 0, heldMax = .42, swingKind = 0, viewMode = 0;", "const heldKatana = buildKatana(); heldKatana.visible = false; heldKatana.scale.setScalar(.7); for(const fy of [-.1, -.26]){ const fist = new THREE.Mesh(new THREE.SphereGeometry(.036, 12, 10), new THREE.MeshLambertMaterial({color:0xe2b896})); fist.scale.set(1.1, .9, 1.1); fist.position.set(0, fy, 0); heldKatana.add(fist); }      // 両手でにぎる\ncamera.add(heldKatana);\nheldKatana.traverse(o=>{ if(o.material){ o.material.depthTest = false; o.renderOrder = 999; } });\nlet heldSwing = 0, heldMax = .42, swingKind = 0, viewMode = 0;");
 rep("heldSword.visible = inv.equipped && !bagOpen && viewMode === 0;", "heldSword.visible = inv.equipped && inv.kind !== 'katana' && !bagOpen && viewMode === 0; heldKatana.visible = inv.equipped && inv.kind === 'katana' && !bagOpen && viewMode === 0;");
-rep("heldSword.rotateY(Math.PI/2);", "heldSword.rotateY(Math.PI/2); heldKatana.position.copy(heldSword.position); heldKatana.quaternion.copy(heldSword.quaternion); heldKatana.scale.copy(heldSword.scale); heldKatana.translateY(.035);");
+rep("heldSword.rotateY(Math.PI/2);", "heldSword.rotateY(Math.PI/2); heldKatana.position.copy(heldSword.position); heldKatana.quaternion.copy(heldSword.quaternion); heldKatana.scale.copy(heldSword.scale); heldKatana.translateY(.035); if(inv.kind === 'katana') heldKatana.rotateY(window._katRoll === undefined ? .9 : window._katRoll);");
 rep("swd.position.set(0, .08, 0); hold.add(swd); hold.visible = false;", "swd.position.set(0, .08, 0); hold.add(swd); const kat = buildKatana(); kat.scale.setScalar(.8); kat.position.set(0, .13, 0); kat.visible = false; hold.add(kat); hold.visible = false;");
 rep("by.sword = hold; by.swordMesh = swd;", "by.sword = hold; by.swordMesh = swd; by.katMesh = kat;");
 rep("R.sword.visible = armed;", "R.sword.visible = armed; R.swordMesh.visible = inv.kind !== 'katana'; R.katMesh.visible = inv.kind === 'katana';");
@@ -58,4 +58,7 @@ rep("  for(const b of boars) if(b.dead) updateBoar(b, dt, t);", "  for(const b o
   const n = t.split(anchor).length - 1; if(n !== 1) throw new Error('module anchor x' + n);
   t = t.replace(anchor, () => mod + '\n' + anchor);
 }
+rep("      heldSword.position.set(.42, -.46 + bob, -.8);\n      heldSword.rotation.set(-.15, -.35, -.38);", "      if(inv.kind === 'katana'){ heldSword.position.set(.2, -.36 + bob, -.75); heldSword.rotation.set(-.3, -.12, -.1); } else {\n      heldSword.position.set(.42, -.46 + bob, -.8);\n      heldSword.rotation.set(-.15, -.35, -.38); }");
+rep("  if(armed){ const phi = R.upperArmR.rotation.x + R.foreArmR.rotation.x;", "  if(armed && inv.kind === 'katana'){ R.upperArmL.rotation.x = R.upperArmR.rotation.x; R.foreArmL.rotation.x = R.foreArmR.rotation.x; R.upperArmL.rotation.z = window._katZL === undefined ? KAT_ZL : window._katZL; R.upperArmR.rotation.z = window._katZR === undefined ? -KAT_ZL*.55 : window._katZR; }      // 刀は両手で握る\n  if(armed){ const phi = R.upperArmR.rotation.x + R.foreArmR.rotation.x;");
+rep("let swimBlend = 0, swimPh = 0;", "let swimBlend = 0, swimPh = 0; const KAT_ZL = -.9;");
 fs.writeFileSync(f, t);

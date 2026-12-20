@@ -35,5 +35,6 @@ function buildKatana(){
   const tsuka = new THREE.Mesh(new THREE.CylinderGeometry(.0185, .0165, .27, 16), new THREE.MeshStandardMaterial({map:tex, roughness:.7, metalness:.05})); tsuka.scale.set(1.15, 1, .85); tsuka.position.y = -.14; g.add(tsuka);
   const fuchi = new THREE.Mesh(new THREE.CylinderGeometry(.022, .022, .014, 16), gold); fuchi.scale.set(1.15, 1, .85); fuchi.position.y = -.016; g.add(fuchi);
   const kashira = new THREE.Mesh(new THREE.CylinderGeometry(.021, .019, .02, 16), gold); kashira.scale.set(1.15, 1, .85); kashira.position.y = -.28; g.add(kashira);
-  return g;
+  g.scale.setScalar(1.3);                                                                          // 刀身も柄も大きめに（両手で握れる長さ）
+  const out = new THREE.Group(); out.add(g); return out;
 }

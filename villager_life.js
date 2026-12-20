@@ -173,6 +173,7 @@ function updateVillagers(dt){
       if(o.work && o.forge){ const ty = Math.atan2(o.forge.ax - o.x, o.forge.az - o.z); let dy = ty - o.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); o.yaw += dy*Math.min(1, dt*4); } else o.work = false;
       if(o.wait <= 0){ const r = Math.random(), p = o.role === 'smith' && o.forge ? _smithSpot(o) : r < .25 ? {x:o.home.x + (Math.random()-.5)*1.2, z:o.home.z + (Math.random()-.5)*1.2} : _vlSpot(o.v); o.tx = p.x; o.tz = p.z; o.moving = true; }
     } else if(o.moving){
+      if(o.scared > 0 && o.v){ const vx = o.tx - o.v.x, vz = o.tz - o.v.z, vl = Math.hypot(vx, vz), lim = Math.max(8, o.v.r - 4); if(vl > lim){ o.tx = o.v.x + vx/vl*lim; o.tz = o.v.z + vz/vl*lim; } }      // 逃げても集落の外へは出ない
       const dx = o.tx - o.x, dz = o.tz - o.z, dd = Math.hypot(dx, dz);
       if(dd < .35){ if(o.mode === 'goHome'){ if(o.stage === 0){ o.stage = 1; o.tx = o.door.x; o.tz = o.door.z; } else { _vilEnter(o, false); } } else { o.moving = false; o.wait = 2 + Math.random()*8; if(o.role === 'smith' && o.forge && Math.hypot(o.x - o.forge.sx, o.z - o.forge.sz) < 2){ o.work = true; o.wait = 8 + Math.random()*12; } } }
       else { const ty = Math.atan2(dx, dz); let dy = ty - o.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); o.yaw += dy*Math.min(1, dt*5); const st = Math.min(dd, (o.scared > 0 ? 3.1 : o.mode === 'goHome' ? 1.8 : o.spd)*dt); o.x += dx/dd*st; o.z += dz/dd*st; want = 1; }
