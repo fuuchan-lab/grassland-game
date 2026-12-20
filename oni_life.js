@@ -394,13 +394,19 @@ function _bgTaiko(t, vol, pitch){                                               
     g.gain.setValueAtTime(vol*v, t); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g).connect(_bgm.bus); o.start(t); o.stop(t + d + .05); }
   _bgNoise(t, .08, vol*.45, 'bandpass', 500);
 }
+const _bgWaves = {};
+function _bgWave(kind){                                                                                      // 弦の倍音のならび: 三味線は鼻にかかった明るい音、箏はまるく澄んだ音
+  if(_bgWaves[kind]) return _bgWaves[kind]; const c = _bgm.ctx, N = 14, re = new Float32Array(N), im = new Float32Array(N);
+  for(let k=1;k<N;k++){ im[k] = kind ? (1/Math.pow(k, 1.05))*(k%2 ? 1 : .62)*(k >= 3 && k <= 5 ? 1.5 : 1) : (1/Math.pow(k, 1.9))*(k === 2 ? 1.4 : 1); }
+  return _bgWaves[kind] = c.createPeriodicWave(re, im);
+}
 function _bgPluck(f, t, dur, vol, bright, click){                                                            // 撥弦（箏・三味線）: 鋭い立ち上がりで、すぐ減衰する
-  const c = _bgm.ctx, o = c.createOscillator(), o2 = c.createOscillator(), g = c.createGain(), g2 = c.createGain(), fl = c.createBiquadFilter();
-  o.type = 'sawtooth'; o.frequency.value = f; o2.type = 'triangle'; o2.frequency.value = f*2.004; g2.gain.value = .35;
-  fl.type = 'lowpass'; fl.Q.value = 2.2; fl.frequency.setValueAtTime(bright, t); fl.frequency.exponentialRampToValueAtTime(Math.max(400, f*1.6), t + dur*.7);
-  g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(vol, t + .004); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
-  o.connect(fl); o2.connect(g2).connect(fl); fl.connect(g).connect(_bgm.bus); o.start(t); o2.start(t); o.stop(t + dur + .05); o2.stop(t + dur + .05);
-  if(click) _bgNoise(t, .035, vol*click, 'bandpass', Math.min(6000, f*4));                                      // 撥（ばち）が当たる音
+  const c = _bgm.ctx, o = c.createOscillator(), g = c.createGain(), fl = c.createBiquadFilter(), sam = bright > 3500;
+  o.setPeriodicWave(_bgWave(sam ? 1 : 0)); o.frequency.value = f; o.detune.setValueAtTime(sam ? 18 : 8, t); o.detune.exponentialRampToValueAtTime ? o.detune.linearRampToValueAtTime(0, t + .05) : 0;      // 撥のあと、音程が少し下がって落ちつく
+  fl.type = 'lowpass'; fl.Q.value = .7; fl.frequency.setValueAtTime(Math.min(bright, f*9), t); fl.frequency.exponentialRampToValueAtTime(Math.max(500, f*2.2), t + dur*.6);
+  g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(vol*1.5, t + .003); g.gain.exponentialRampToValueAtTime(vol*.5, t + .06); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  o.connect(fl).connect(g).connect(_bgm.bus); o.start(t); o.stop(t + dur + .05);
+  if(click) _bgNoise(t, .03, vol*click*.6, 'bandpass', Math.min(5000, f*5));                                    // 撥（ばち）が当たる音
 }
 const _MIYAKO = [0, 1, 5, 7, 8];                                                                             // 都節音階（半音・全音のならび）。和風の響き
 function _bgBeat(idx, t){
