@@ -51,6 +51,9 @@ rep("function toggleBag(open){\n  if(pstat.dead) return;", "function toggleBag(o
 
 {
   const mod = fs.readFileSync(path.join(__dirname, 'smith_farm.js'), 'utf8');
+
+// モンスターは家の壁を通り抜けない（毎フレーム、壁の外へ押し出す）
+rep("  for(const b of boars) if(b.dead) updateBoar(b, dt, t);", "  for(const b of boars) if(b.dead) updateBoar(b, dt, t);\n  for(const L of [slimes, rabbits, boars, goblins, skeletons, flowers, spiders]) for(const m of L){ if(m.dead || !m.g || typeof m.x !== 'number' || typeof m.z !== 'number') continue; const ox = m.x, oz = m.z; resolveHouses(m); if(m.x !== ox || m.z !== oz){ m.g.position.x = m.x; m.g.position.z = m.z; if(m.hopS >= 0){ m.fromX += m.x-ox; m.fromZ += m.z-oz; } } }");
   const anchor = "addEventListener('keydown', e=>{ if(e.code === 'Digit1' || e.code === 'Numpad1') eat('meat');";
   const n = t.split(anchor).length - 1; if(n !== 1) throw new Error('module anchor x' + n);
   t = t.replace(anchor, () => mod + '\n' + anchor);

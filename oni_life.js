@@ -182,6 +182,7 @@ const _ONI_SLAM = {len:2.3, hit:1.3, sh:[[0,-.35],[1.0,-2.75],[1.12,-2.75],[1.3,
   lean:[[0,0],[1.0,-.32],[1.12,-.32],[1.3,.5],[1.6,.42],[2.3,0]], yaw:[[0,0],[2.3,0]], shL:[[0,-.2],[1.0,-1.7],[1.3,-.9],[2.3,-.2]]};
 const _ONI_SWEEP = {len:1.44, hit:.67, sh:[[0,-.35],[.54,-1.5],[.96,-1.4],[1.44,-.35]], el:[[0,-.5],[.54,-.15],[.96,-.15],[1.44,-.5]], cl:[[0,.45],[.54,1.55],[.96,1.55],[1.44,.45]],
   lean:[[0,0],[.54,-.1],[.72,.12],[1.44,0]], yaw:[[0,0],[.54,-1.15],[.6,-1.15],[.75,1.1],[.96,1.1],[1.44,0]], shL:[[0,-.2],[.54,-1.3],[.96,-1.3],[1.44,-.2]]};      // 横なぎは速め（以前の約0.6倍の時間）
+(function(){ const k = .72; _ONI_SWEEP.len *= k; _ONI_SWEEP.hit *= k; for(const key of ['sh','el','cl','lean','yaw','shL']) for(const p of _ONI_SWEEP[key]) p[0] *= k; })();      // 金棒の横なぎをさらに速く（約0.72倍の時間）
 const _oq1 = new THREE.Quaternion(), _oq2 = new THREE.Quaternion(), _oq3 = new THREE.Quaternion(), _oe = new THREE.Euler(), _oUp = new THREE.Vector3(0,1,0);
 function makeOni(x, z, v){
   const {g, body, torso, head, jaw, aL, aR, legs, club} = buildOni(), sc = rndS(1.2,1.32); scene.add(g); g.rotation.order = 'YXZ';
