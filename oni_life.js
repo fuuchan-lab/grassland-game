@@ -255,7 +255,7 @@ function updateOni(o, dt, t){
     o.scan = .35; let best = null, bd = 1e9, rP = o.provoked ? 40 : night ? 24 : 15, rV = night ? 38 : 26;
     for(const vl of villagers){ if(vl.dead || vl.gone || vl.mode === 'inside') continue; const d = Math.hypot(vl.x - o.x, vl.z - o.z); if(d < rV && d < bd){ best = {vl}; bd = d; } }      // 村人を優先して襲う
     if(!pstat.dead){ const d = Math.hypot(px - o.x, pz - o.z); if(d < rP && (!best || (o.provoked && d < 7))){ best = {p:true}; bd = d; } }      // 村人がいないとき（または殴られて、すぐそばにいるとき）だけプレイヤーを狙う
-    if(!best){ for(const vl of villagers){ if(!vl.dead || vl.gone || (vl.eater && vl.eater !== o)) continue; const d = Math.hypot(vl.x - o.x, vl.z - o.z); if(d < 36 && d < bd){ best = {corpse:vl}; bd = d; } } }
+    if(!best || (best.p && !o.provoked && bd > 9)){ let cb = null, cd = 40; for(const vl of villagers){ if(!vl.dead || vl.gone || (vl.eater && vl.eater !== o)) continue; const d = Math.hypot(vl.x - o.x, vl.z - o.z); if(d < cd){ cb = {corpse:vl}; cd = d; } } if(cb) best = cb; }      // たおれた村人は、プレイヤーが9m以上はなれていれば、優先して食べに行く
     if(o.tgt && o.tgt.corpse && (!best || best.corpse !== o.tgt.corpse)){ if(o.tgt.corpse.eater === o) o.tgt.corpse.eater = null; }
     o.tgt = best; if(best && best.corpse) best.corpse.eater = o;
     for(const vl of villagers){ if(vl.dead || vl.gone || vl.mode === 'inside') continue; if(Math.hypot(vl.x - o.x, vl.z - o.z) < 22) vl.scared = 20; }   // 村人はおびえて家に逃げこむ
@@ -367,7 +367,7 @@ function _oniSense(o){                                                          
 }
 // ---- 鬼が近いときの戦闘BGM（Web Audio。和楽器のみ・管楽器なし: Dマイナー・約124BPM。太鼓・拍子木・三味線（主題とくり返し）・箏。残響つき）----
 const _bgm = {on:false, level:0, T:0, idx:0, ctx:null, out:null, bus:null, noise:null, bufs:new Map(), need:new Map(), warm:null, dry:false};
-const _BG_ROOT = [73.42, 69.30, 65.41, 61.74], _BG_THIRD = [1.189, 1.189, 1.189, 1.189], _BEAT = 60/84;      // 根音は半音ずつ下がっていく（D→C#→C→B）。遅めの脈打つ拍
+const _BG_ROOT = [73.42, 58.27, 65.41, 55.0], _BG_THIRD = [1.189, 1.26, 1.26, 1.26], _BEAT = 60/124;
 const _BG_MEL = [
   [[0,440,2],[2,587.3,1],[3,523.3,.5],[3.5,466.2,.5]], [[0,440,2],[2,349.2,1],[3,392,1]],
   [[0,466.2,2],[2,587.3,1],[3,698.5,1]], [[0,659.3,1.5],[1.5,587.3,.5],[2,440,2]]];
@@ -393,6 +393,10 @@ function _bgNoise(t, dur, vol, type, freq){
   const c = _bgm.ctx, s = c.createBufferSource(), g = c.createGain(), fl = c.createBiquadFilter(); s.buffer = _bgm.noise; fl.type = type; fl.frequency.value = freq;
   g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(.02, dur*.2)); g.gain.exponentialRampToValueAtTime(.0001, t + dur); s.connect(fl).connect(g).connect(_bgm.bus); s.start(t, Math.random()*.5); s.stop(t + dur + .05);
 }
+function _bgCymbal(t, vol, dur){                                                                       // シンバル: 高い金属のノイズと、にごった倍音の響き
+  const c = _bgm.ctx; _bgNoise(t, dur, vol, 'highpass', 6500); _bgNoise(t, dur*.5, vol*.6, 'bandpass', 9500);
+  for(const f of [3170, 4390, 5820, 7430]){ const o = c.createOscillator(), g = c.createGain(); o.type = 'square'; o.frequency.value = f; g.gain.setValueAtTime(vol*.05, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur*.8); const fl = c.createBiquadFilter(); fl.type = 'highpass'; fl.frequency.value = 3000; o.connect(fl).connect(g).connect(_bgm.bus); o.start(t); o.stop(t + dur); }
+}
 function _bgTaiko(t, vol, pitch){                                                                            // 太鼓: 深い胴鳴りと、皮を打つ短い音
   const c = _bgm.ctx; for(const [m, v, d] of [[1, 1, .75],[1.5, .3, .4]]){ const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(pitch*m*1.6, t); o.frequency.exponentialRampToValueAtTime(pitch*m, t + .1);
     g.gain.setValueAtTime(vol*v, t); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g).connect(_bgm.bus); o.start(t); o.stop(t + d + .05); }
@@ -413,20 +417,24 @@ function _bgPluck(f, t, dur, vol, bright, click){                               
   if(click) _bgNoise(t, .03, vol*click*.6, 'bandpass', Math.min(5000, f*5));                                    // 撥（ばち）が当たる音
 }
 const _MIYAKO = [0, 1, 5, 7, 8];                                                                             // 都節音階（半音・全音のならび）。和風の響き
-function _bgBeat(idx, t){                                                                          // 戦慄: 半音でぶつかる低い持続音、心臓のような太鼓、まれに鳴る不協和の撥弦、せまる高い笛
-  const bar = Math.floor(idx/4), b = idx%4, ph = bar%4, root = _BG_ROOT[ph], L = _BEAT*4, S = 1.0595, TT = 1.4142;
-  if(b === 0){ _bgTaiko(t, .85, 50); _bgTaiko(t + _BEAT*.36, .5, 54); }                                          // どくん、どくん（心臓の音）
-  if(b === 2 && bar%2 === 1){ _bgTaiko(t, .5, 48); }
-  if(b === 3 && ph === 3){ for(let k=0;k<9;k++) _bgTaiko(t + k*_BEAT/9, .08 + k*.055, 56 + k*1.5); }            // 4小節目の終わり: だんだん速まる太鼓のロール
-  if(b === 0){
-    _bgTone(root*.5, t, L + .6, .26, 'sine', 240, .7); _bgTone(root*.5*S, t, L + .6, .16, 'sine', 240, 1.0);      // 半音ずれた低音どうしが、うなりをつくる
-    _bgTone(root, t, L + .4, .06, 'sawtooth', 380, 1.4, {vib:22, det:-8}); _bgTone(root*S, t, L + .4, .045, 'sawtooth', 380, 1.8, {vib:30, det:9});      // ふるえる弦のような持続音（ぶつかる）
-    for(let k=0;k<5;k++) _bgNoise(t + L*(.45 + k*.11), .5, .018 + k*.012, 'bandpass', 900 + k*260);               // 風のような、せり上がる擦過音
+function _bgBeat(idx, t){
+  { const _b = idx%4, _ph = Math.floor(idx/4)%4; if(_b === 0 && _ph === 0) _bgCymbal(t, .22, 1.6); else if(_b === 0 && _ph === 2) _bgCymbal(t, .12, 1.0); else if(_b === 3 && _ph === 3) _bgCymbal(t + _BEAT*.85, .18, .8); else if(_b === 2) _bgCymbal(t + _BEAT*.5, .05, .25); }      // シンバル: 4小節の頭に大きく、ほかは軽く
+  const bar = Math.floor(idx/4), b = idx%4, ci = bar%4, root = _BG_ROOT[ci], third = _BG_THIRD[ci], L = _BEAT*4, ph = bar%4;
+  if(b === 0) _bgTaiko(t, .7, 62); if(b === 1) _bgTaiko(t + _BEAT*.5, .3, 78); if(b === 2) _bgTaiko(t + _BEAT*.5, .5, 66);                 // 太鼓: ドン・ド・ドン（拍の裏を使って、行進のようにならない）
+  if(b === 3 && ph === 3){ for(let k=0;k<6;k++) _bgTaiko(t + k*_BEAT/6, .14 + k*.05, 78 + k*2); }                                     // 4小節目の終わりに、太鼓のロール
+  if(b === 0 && ph === 0){ _bgNoise(t, .05, .16, 'bandpass', 2600); _bgNoise(t + _BEAT*.5, .05, .12, 'bandpass', 2600); }               // 拍子木（ひょうしぎ）
+  for(let h=0;h<2;h++){                                                                                        // 三味線のくり返し（8分音符）
+    const ar = [1, 1.498, 2, 1.498][(b*2 + h)%4]*root*4; _bgPluck(ar, t + h*_BEAT*.5, .26, h === 0 ? .06 : .04, 4200, .5);
   }
-  if(b === 1 && ph%2 === 0){ _bgPluck(root*4*TT, t + _BEAT*.5, 2.2, .075, 3600, .5); _bgPluck(root*4, t + _BEAT*.5, 2.0, .06, 3200, .3); }      // 三全音（悪魔の音程）の撥弦
-  if(b === 3 && ph !== 3){ const sc = [root*8*S, root*8, root*8/S, root*8/S/S]; for(let k=0;k<4;k++) _bgPluck(sc[k], t + _BEAT*.3 + k*.11, 1.4, .03, 2400, .12); }      // 半音でくだる箏
-  if(ph >= 2 && b === 2){ _bgTone(root*8*S, t, L*.9, .035, 'sine', 3000, 1.2, {vib:55}); _bgTone(root*8, t + .4, L*.8, .03, 'sine', 3000, 1.2, {vib:70}); }      // 遠くで鳴る、笛のような高い声（半音でゆらぐ）
-  if(b === 0 && ph === 1){ _bgNoise(t + _BEAT*.5, .06, .12, 'bandpass', 2400); _bgNoise(t + _BEAT*1.5, .06, .1, 'bandpass', 2400); }              // 拍子木
+  if(b === 0){                                                                                                 // 低い余韻（琵琶のような低音）
+    _bgTone(root, t, L, .15, 'sine', 300, .3); _bgTone(root*2, t, L, .05, 'sine', 500, .4);
+  }
+  if(b === 0 || b === 2){                                                                                      // 箏のかき流し（和音をすばやく上へ）
+    const nt = [root*8, root*8*third, root*8*1.498, root*16]; for(let k=0;k<4;k++) _bgPluck(nt[k], t + (b === 2 ? _BEAT*.25 : 0) + k*.065, 1.2, .034, 3000, .18);
+  }
+  if(b === 3 && ph !== 3){ const sc = _MIYAKO.map(s=> root*8*Math.pow(2, s/12)); for(let k=0;k<5;k++) _bgPluck(sc[4 - k], t + _BEAT*.25 + k*.06, .9, .026, 2800, .15); }      // 箏の下降するグリッサンド
+  if(bar >= 1){ for(const m of _BG_MEL[bar%4]) if(m[0] >= b && m[0] < b + 1){ const mt = t + (m[0] - b)*_BEAT, d = m[2]*_BEAT*.96; _bgPluck(m[1], mt, Math.min(1.6, d + .5), .1, 4200, .45); _bgPluck(m[1]*2, mt, Math.min(1.2, d + .3), .03, 3200, .1);                  // 主題は三味線と箏（2小節目から）。長い音は、すばやく弾きなおして（トレモロ）のばす
+    for(let k=1; k*.12 < d - .08; k++) _bgPluck(m[1], mt + k*.12, .22, .06*Math.max(.4, 1 - k*.08), 3600, .15); } }
 }
 function _oniBgm(dt, active){
   let nd = 1e9; if(active && !pstat.dead){ for(const o of onis){ if(o.dead || o.gone) continue; const d = Math.hypot(o.x - player.pos.x, o.z - player.pos.z); if(d < nd) nd = d; } }
