@@ -223,17 +223,26 @@ function _oniPose(o, t, moving, amp){
   o.legs[0].hp.rotation.x = sw*.65; o.legs[1].hp.rotation.x = -sw*.65;
   o.legs[0].kn.rotation.x = Math.max(0, -Math.sin(o.gph))*amp*.9; o.legs[1].kn.rotation.x = Math.max(0, Math.sin(o.gph))*amp*.9;
   let tx = lean + amp*.06, hx = 0;
-  if(eat){ tx = 1.0; hx = .25 + Math.sin(t*8)*.22; }
+  const C = eat && o.tgt && o.tgt.corpse ? o.tgt.corpse : null, lf = C ? Math.min(1, Math.max(0, ((C.eatP || 0) - 1.2)/1.2)) : 0, L3 = lf*lf*(3 - 2*lf);      // 食べる動き: 身をかがめて死体をつかみ、持ち上げて口もとへ
+  if(eat){ tx = 1.0 - .8*L3; hx = .25 - .1*L3 + Math.sin(t*8)*(.22 - .08*L3); }
   o.torso.rotation.set(tx, yaw, 0); o.head.rotation.set(hx - (k ? .0 : 0), 0, 0);
   o.body.position.y = .98 + Math.abs(Math.sin(o.gph))*.03*amp - (eat ? .1 : 0);
-  o.aR.sh.rotation.set(eat ? -1.0 + Math.sin(t*8)*.15 : sh - sw*.12*(k ? 0 : 1), 0, k ? 0 : -.1); o.aR.el.rotation.x = eat ? -1.0 : el;
-  o.aL.sh.rotation.set(eat ? -1.05 - Math.sin(t*8 + 1)*.15 : shL + sw*.35*(k ? 0 : 1), 0, k ? 0 : .1); o.aL.el.rotation.x = eat ? -1.0 : (k ? -.5 : -.3);
+  o.aR.sh.rotation.set(eat ? -.7 - .6*L3 + Math.sin(t*8)*.08 : sh - sw*.12*(k ? 0 : 1), 0, k ? 0 : -.1); o.aR.el.rotation.x = eat ? -.6 - .8*L3 : el;
+  o.aL.sh.rotation.set(eat ? -.7 - .6*L3 - Math.sin(t*8 + 1)*.08 : shL + sw*.35*(k ? 0 : 1), 0, k ? 0 : .1); o.aL.el.rotation.x = eat ? -.6 - .8*L3 : (k ? -.5 : -.3);
   if(eat) cl = 2.5;
   o.jaw.rotation.x = eat ? .12 + Math.max(0, Math.sin(t*8))*.25 : k ? (tt < (k.hit - .15) ? .55 : .15) : .1 + Math.sin(t*1.7 + o.x)*.02;       // 攻撃のときは口を大きく開けて吠える
   o.g.updateMatrixWorld(true);                                                                              // 金棒は、体に対する向き（cl: 上=0〜前=1.57）で、手の動きと関係なくふる
   o.aR.hand.getWorldQuaternion(_oq1); o.g.getWorldQuaternion(_oq2);
   _oe.set(cl, 0, 0, 'XYZ'); _oq3.setFromEuler(_oe); const qy = new THREE.Quaternion().setFromAxisAngle(_oUp, yaw); _oq2.multiply(qy).multiply(_oq3);
   o.club.quaternion.copy(_oq1.invert()).multiply(_oq2);
+  if(C && lf > 0){                                                                                          // 持ち上げた死体: 口もとで、かじられるたびに小さくなる
+    const bs = o.baseScale, hp = new THREE.Vector3(); o.head.getWorldPosition(hp); const fx = Math.sin(o.h), fz = Math.cos(o.h), ep = C.eatP || 0;
+    if(!C.held){ C.held = true; C.sc0 = C.g.scale.x; C.g.rotation.order = 'YXZ'; }
+    const gy = heightAt(C.x, C.z) + .12, hy = hp.y - .3*bs + Math.sin(t*8)*.03, hxp = hp.x + fx*.5*bs, hzp = hp.z + fz*.5*bs;
+    C.g.position.set(C.x + (hxp - C.x)*L3, gy + (hy - gy)*L3, C.z + (hzp - C.z)*L3);
+    C.g.rotation.set(-Math.PI/2 + .35*L3, (o.h + Math.PI/2)*L3 + (C.yaw || 0)*(1 - L3), 0);
+    C.g.scale.setScalar((C.sc0 || 1)*(1 - .65*Math.min(1, Math.max(0, (ep - 2.4)/8))));
+  }
 }
 let _onSp = 12;
 function updateOni(o, dt, t){
@@ -269,9 +278,9 @@ function updateOni(o, dt, t){
     if(A.t >= A.def.len){ o.att = null; o.cd = 2.4; }
   } else if(o.tgt && o.tgt.corpse){
     const c = o.tgt.corpse; tx = c.x; tz = c.z; const d = Math.hypot(tx - o.x, tz - o.z);
-    if(d > 1.7*bs){ speed = 6.6; o.state = 'chase'; }
+    if(d > 2.4*bs){ speed = 6.6; o.state = 'chase'; if(d < 7 && o.spd < .8){ o.blk = (o.blk || 0) + dt; if(o.blk > .8){ const k = Math.min(d, 3*dt)/d; c.x += (o.x - c.x)*k; c.z += (o.z - c.z)*k; } } else o.blk = 0; }      // 壁にはばまれて近づけないときは、死体を引きずり寄せる
     else { o.state = 'eat'; o.eatT += dt; c.eatP = (c.eatP || 0) + dt; o.bite -= dt; if(o.bite <= 0){ o.bite = .7; burst(new THREE.Vector3(c.x, o.y + .5, c.z), 0x9a1a14, 6, 2.2); Snd.sfx('squish', .5); }
-      if(c.eatP > 10){ o.state = 'wander'; popText(new THREE.Vector3(c.x, o.y + 1.2, c.z), '食べられてしまった…', '#ff9a8a'); removeVillager(c); c.eater = null; o.tgt = null; } }
+      if(c.eatP > 10.5){ o.state = 'wander'; popText(new THREE.Vector3(c.x, o.y + 1.2, c.z), '食べられてしまった…', '#ff9a8a'); burst(new THREE.Vector3(c.g.position.x, c.g.position.y, c.g.position.z), 0x9a1a14, 16, 3); removeVillager(c); c.eater = null; o.tgt = null; } }
     if(o.state === 'eat'){ tx = null; const ty = Math.atan2(c.x - o.x, c.z - o.z); let da = ty - o.h; da = Math.atan2(Math.sin(da), Math.cos(da)); o.h += da*Math.min(1, dt*3); }
   } else if(o.tgt){
     const gx = T.p ? px : T.vl.x, gz = T.p ? pz : T.vl.z, d = Math.hypot(gx - o.x, gz - o.z); tx = gx; tz = gz; o.state = 'chase'; o.eatT = 0;

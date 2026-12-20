@@ -141,6 +141,7 @@ function updateVillagers(dt){
   }
   for(const w of _wells){ const dx = player.pos.x - w.x, dz = player.pos.z - w.z, d = Math.hypot(dx, dz); if(d < 1.3 && d > .01 && Math.abs(player.pos.y - EYE - heightAt(w.x, w.z)) < 1.2){ player.pos.x = w.x + dx/d*1.3; player.pos.z = w.z + dz/d*1.3; } }      // 井戸の中には入れない
   for(const o of villagers){
+    if(o.dead && o.held){ if(o.eater && !o.eater.dead && !o.eater.gone && o.eater.state === 'eat') continue; o.held = false; o.g.scale.setScalar(o.sc0 || 1); o.g.rotation.order = 'XYZ'; }      // 鬼に持ち上げられている間は、鬼の側が位置を決める
     if(o.dead){ o.deadT += dt; const k = Math.min(1, o.deadT/.7); o.g.rotation.set(-Math.PI/2*k, o.yaw, 0); o.g.position.set(o.x, heightAt(o.x, o.z) + .12*k, o.z); o.g.visible = Math.hypot(player.pos.x - o.x, player.pos.z - o.z) < 120; if(o.deadT > 150 && !o.eater) removeVillager(o); continue; }
     if(o.scared > 0) o.scared -= dt;
     const dark = tod > o.nt1 || tod < o.nt2;
