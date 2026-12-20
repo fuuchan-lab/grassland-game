@@ -185,11 +185,11 @@ const _ONI_SWEEP = {len:1.44, hit:.67, sh:[[0,-.35],[.54,-1.5],[.96,-1.4],[1.44,
 (function(){ for(const [A, T] of [[_ONI_SWEEP, .5], [_ONI_SLAM, 1]]){ const k = T/A.len; A.len = T; A.hit *= k; for(const key of ['sh','el','cl','lean','yaw','shL']) if(A[key]) for(const p of A[key]) p[0] *= k; } })();      // 金棒: 横なぎは0.5秒、振り下ろしは1秒
 const _oq1 = new THREE.Quaternion(), _oq2 = new THREE.Quaternion(), _oq3 = new THREE.Quaternion(), _oe = new THREE.Euler(), _oUp = new THREE.Vector3(0,1,0);
 const _onBrown = {};
-function makeOni(x, z, v){
+function makeOni(x, z, v, forceBrown){
   const {g, body, torso, head, jaw, aL, aR, legs, club} = buildOni(), sc = rndS(1.2,1.32); scene.add(g); g.rotation.order = 'YXZ';
   const o = {g, body, torso, head, jaw, aL, aR, legs, club, name:'赤鬼', kind:'oni', hp:ONI_HP, maxHp:ONI_HP, atk:ONI_ATK, dead:false, deadT:0, x, z, y:heightAt(x,z), h:rndS(0,6.28), baseScale:sc, flash:0, kb:null, barT:0,
     v, hx:x, hz:z, state:'wander', t:0, gph:0, spd:0, att:null, cd:2, scan:0, tgt:null, wx:x, wz:z, wwait:rndS(1,4), eatT:0, provoked:false, gone:false, bite:0};
-  if(rndS(0,1) < .4){ o.name = '茶鬼'; o.brown = true; _onBrown.skin || (_onBrown.skin = _onM.skin.clone(), _onBrown.skin.color.setHex(0x8a5a30), _onBrown.skin.specular.setHex(0x332a1e), _onBrown.skinD = _onM.skinD.clone(), _onBrown.skinD.color.setHex(0x4a2c15));      // 茶色の鬼（肌だけ茶色）
+  if(forceBrown === undefined ? rndS(0,1) < .4 : forceBrown){ o.name = '茶鬼'; o.brown = true; _onBrown.skin || (_onBrown.skin = _onM.skin.clone(), _onBrown.skin.color.setHex(0x8a5a30), _onBrown.skin.specular.setHex(0x332a1e), _onBrown.skinD = _onM.skinD.clone(), _onBrown.skinD.color.setHex(0x4a2c15));      // 茶色の鬼（肌だけ茶色）
     g.traverse(m=>{ if(m.material === _onM.skin) m.material = _onBrown.skin; else if(m.material === _onM.skinD) m.material = _onBrown.skinD; }); }
   g.scale.setScalar(sc); g.position.set(x, o.y, z); onis.push(o); return o;
 }

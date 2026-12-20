@@ -1,5 +1,6 @@
 # 生成物（patch10〜を順に当てて作る。build.ps1 で再生成）
 index.html
+testworld.html
 # 過去版の自動バックアップ（ビルドの土台 index_before_v1_6.html だけ残す）
 index_before_*.html
 !index_before_v1_6.html
