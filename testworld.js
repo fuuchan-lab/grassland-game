@@ -12,6 +12,10 @@ function _twVillager(x, z){                                                     
   const v = {id:'tw' + (++_twN), x, z, r:20, houses:[{type:'minka', x, z, s:1, yaw:0, y:heightAt(x, z)}], paths:[{ax:x - 4, az:z, bx:x + 4, bz:z}], _well:true, _ex:true, _fires:true};
   const o = makeVillager(v, 0); o.nt1 = -1; o.nt2 = -2; o.rolled = true; o.stayOut = true; o.mode = 'day'; o.sub = null; o.g.visible = true; return o;
 }
+function _twSamurai(x, z){
+  const v = {id:'tw' + (++_twN), x, z, r:20, houses:[{type:'kawara', x, z, s:1, yaw:0, y:heightAt(x, z), id:'twh' + _twN}], paths:[{ax:x - 4, az:z, bx:x + 4, bz:z}], _well:true, _ex:true, _fires:true};
+  const o = makeVillager(v, 100, {idx:100, house:v.houses[0], samurai:true, female:false}); o.g.visible = true; return o;
+}
 const _twCaveHas = caveObjs.has.bind(caveObjs); caveObjs.has = id => String(id).startsWith('tw') || _twCaveHas(id);
 function _twGoblin(x, z){                                                                                      // ゴブリンは洞窟に属すので、ここだけの仮の洞窟（短い一本道）を作る
   const a = rndS(0, 6.283), ix = Math.sin(a), iz = Math.cos(a), c = {id:'tw' + (++_twN), ex:x - ix*18, ez:z - iz*18, ix, iz, A:0, lam:20, ph:0, L:40, hw:3, fl:heightAt(x, z), bx:1e9, bz:1e9, BR:1, X:[], Z:[]};
@@ -24,6 +28,7 @@ const TW_EGGS = [
   {name:'イノシシ', c:'#7a5636', mk:(x, z)=> makeBoar(x, z)},
   {name:'村人', c:'#e0b890', mk:_twVillager},
   {name:'ゴブリン', c:'#6a9a3a', mk:_twGoblin},
+  {name:'侍', c:'#2a3a5e', mk:_twSamurai},
   {name:'ウサギ', c:'#f2e8e0', mk:(x, z)=> makeRabbit(x, z)},
   {name:'花のモンスター', c:'#e85aa0', mk:(x, z)=> makeFlower(x, z)},
   {name:'タランチュラ', c:'#4a3a52', mk:(x, z)=> makeSpider(x, z)},

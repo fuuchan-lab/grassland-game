@@ -62,11 +62,19 @@ function _vlRoles(v){                                                    // 集�
 }
 function _vlRole(v, i){ const R = _vlRoles(v); return R.sm.includes(i) ? 'smith' : R.ch === i ? 'chief' : null; }
 function _smithSpot(o){ if(Math.random() < .15) return _vlSpot(o.v); return {x:o.forge.sx + (Math.random() - .5)*1.4, z:o.forge.sz + (Math.random() - .5)*1.0}; }
-function makeVillager(v, i){
-  const role = _vlRole(v, i), female = role ? false : Math.random() < .5, vm = _vrmClone(female, role), elder = role === 'chief' || (!vm && Math.random() < .18), m = vm || buildVillager(female, elder, role === 'smith' ? 0x2e5aa6 : role === 'chief' ? 0x25252a : null), sc = vm ? (role === 'chief' ? .95 : role === 'smith' ? 1.02 : 1) : (elder ? .94 : .97 + Math.random()*.1) * (female ? .95 : 1), h = v.houses[i % v.houses.length];
+function _vlHouses(v){ if(v._hs) return v._hs; const k = v.houses.filter(x=>x.type === 'kawara'), p = v.houses.filter(x=>x.type !== 'kawara'); return v._hs = {k, p:p.length ? p : v.houses, chief:k.find(x=>x.chief) || k[0] || null}; }      // 瓦屋根の屋敷と、ふつうの家
+function _vlHash(s){ let x = 17; s = String(s); for(let k=0;k<s.length;k++) x = (Math.imul(x, 31) + s.charCodeAt(k)) >>> 0; return ()=>{ x = (Math.imul(x, 1103515245) + 12345) >>> 0; return (x >>> 8)/16777216; }; }
+function _vlResidents(v){                                              // 屋敷ごとに、侍1〜3人と女性1〜4人が住む
+  const out = [], hs = _vlHouses(v);
+  hs.k.forEach((h, q)=>{ const r = _vlHash(h.id), ns = 1 + Math.floor(r()*3), nw = 1 + Math.floor(r()*4); for(let j=0;j<ns;j++) out.push({idx:100 + q*8 + j, house:h, samurai:true, female:false}); for(let j=0;j<nw;j++) out.push({idx:140 + q*8 + j, house:h, samurai:false, female:true}); });
+  return out;
+}
+function makeVillager(v, i, spec){
+  const role = spec ? null : _vlRole(v, i), female = spec ? spec.female : role ? false : Math.random() < .5, vm = _vrmClone(female, spec && spec.samurai ? 'samurai' : role), elder = role === 'chief' || (!vm && Math.random() < .18), m = vm || buildVillager(female, elder, role === 'smith' ? 0x2e5aa6 : role === 'chief' ? 0x25252a : null), sc = vm ? (role === 'chief' ? .95 : role === 'smith' ? 1.02 : spec && spec.samurai ? 1.03 : 1) : (elder ? .94 : .97 + Math.random()*.1) * (female ? .95 : 1), h = spec ? spec.house : (role === 'chief' && _vlHouses(v).chief) ? _vlHouses(v).chief : _vlHouses(v).p[i % _vlHouses(v).p.length];
   const d = (HOUSE_DIM[h.type].hz + 2.4)*h.s, p = _vlSpot(v);
-  const o = Object.assign(m, {v, x:p.x, z:p.z, tx:p.x, tz:p.z, yaw:Math.random()*6.283, wait:Math.random()*4, ph:Math.random()*6, spd:role === 'chief' ? .55 : elder ? .65 : .9 + Math.random()*.2, wave:0, sc, moving:false, gone:false, idx:i, role, forge:(v._fg && v._fg[i]) || null, work:false, hp:role === 'chief' ? 20 : 10, maxHp:role === 'chief' ? 20 : 10, dead:false, deadT:0, scared:0, eatP:0, eater:null, mode:'day', stage:0, nt1:.66 + Math.random()*.05, nt2:.26 + Math.random()*.03, ght:0, house:h, cy:0, sub:null, q:null, after:null, leaving:false, sleeper:false, stayOut:false, rolled:false, door:{x:h.x + (HOUSE_DIM[h.type].hz - .2)*h.s*Math.sin(h.yaw), z:h.z + (HOUSE_DIM[h.type].hz - .2)*h.s*Math.cos(h.yaw)}, home:{x:h.x + d*Math.sin(h.yaw), z:h.z + d*Math.cos(h.yaw)}});
-  if(tod > o.nt1 || tod < o.nt2){ o.rolled = true; o.stayOut = _vlR(o) < .14; if(!o.stayOut) _vilEnter(o, true); }      // 夜に近づいたときは、すでに家の中にいる
+  const o = Object.assign(m, {v, x:p.x, z:p.z, tx:p.x, tz:p.z, yaw:Math.random()*6.283, wait:Math.random()*4, ph:Math.random()*6, spd:role === 'chief' ? .55 : elder ? .65 : .9 + Math.random()*.2, wave:0, sc, moving:false, gone:false, idx:i, role, forge:(v._fg && v._fg[i]) || null, work:false, hp:spec && spec.samurai ? 30 : role === 'chief' ? 20 : 10, maxHp:spec && spec.samurai ? 30 : role === 'chief' ? 20 : 10, spec:spec || null, samurai:!!(spec && spec.samurai), dead:false, deadT:0, scared:0, eatP:0, eater:null, mode:'day', stage:0, nt1:.66 + Math.random()*.05, nt2:.26 + Math.random()*.03, ght:0, house:h, cy:0, sub:null, q:null, after:null, leaving:false, sleeper:false, stayOut:false, rolled:false, door:{x:h.x + (HOUSE_DIM[h.type].hz - .2)*h.s*Math.sin(h.yaw), z:h.z + (HOUSE_DIM[h.type].hz - .2)*h.s*Math.cos(h.yaw)}, home:{x:h.x + d*Math.sin(h.yaw), z:h.z + d*Math.cos(h.yaw)}});
+  if(o.samurai){ o.rolled = true; o.stayOut = true; o.nt1 = -1; o.nt2 = -2; o.kat = buildKatana(); o.g.add(o.kat); }      // 侍は夜も外で見張る（刀を持つ）
+  else if(tod > o.nt1 || tod < o.nt2){ o.rolled = true; o.stayOut = _vlR(o) < .14; if(!o.stayOut) _vilEnter(o, true); }      // 夜に近づいたときは、すでに家の中にいる
   o.g.scale.setScalar(sc); o.g.rotation.order = 'YXZ'; o.g.position.set(o.x, heightAt(o.x, o.z), o.z); scene.add(o.g); villagers.push(o); return o;
 }
 function _vlR(o){ const x = Math.sin(o.idx*127.1 + performance.now()*.311 + o.ph*57.3 + o.x*3.7)*43758.5453; return x - Math.floor(x); }      // 世界の乱数は決まった並びなので、夜ごとの運だめしには時刻を混ぜる
@@ -117,7 +125,7 @@ function _vilInside(o, dt){
 }
 function _vilHurt(o, dmg){                                                 // 村人の体力は、モンスターに対してだけ10
   if(o.dead || o.gone) return; o.hp -= dmg; const p = new THREE.Vector3(o.x, heightAt(o.x, o.z) + 1.7, o.z); popText(p, `-${dmg}`, '#ff9a8a'); burst(p, 0xaa2a1a, 8, 2.5); Snd.sfx('hit');
-  if(o.hp <= 0){ o.dead = true; o.deadT = 0; o.moving = false; o.mode = 'day'; o.g.visible = true; (o.v._rs = o.v._rs || []).push({t:90, i:o.idx}); }
+  if(o.hp <= 0){ o.dead = true; o.deadT = 0; o.moving = false; o.mode = 'day'; o.g.visible = true; (o.v._rs = o.v._rs || []).push({t:90, i:o.idx, spec:o.spec}); }
 }
 let _vlT = 0;
 function updateVillagers(dt){
@@ -130,12 +138,12 @@ function updateVillagers(dt){
       if(d < v.r + 100 && !v._well){ try{ _villageWell(v); }catch(e){ v._well = true; console.warn('village well', e); } }
       if(d < v.r + 100 && !v._ex){ v._ex = true; try{ _villageExtras(v); }catch(e){ console.warn('village extras', e); } }
       if(d < v.r + 100 && !v._fires){ v._fires = true; try{ _villageFires(v); }catch(e){ console.warn('village fires', e); } }
-      if(d < v.r + 70 && !_vilPop.has(v.id) && _vrm.done){ const list = [], n = Math.min(16, Math.max(3, Math.round(v.houses.length*.75))); for(let i=0;i<n;i++) list.push(makeVillager(v, i)); _vilPop.set(v.id, list); }
+      if(d < v.r + 70 && !_vilPop.has(v.id) && _vrm.done){ const list = [], n = Math.min(16, Math.max(3, Math.round(v.houses.length*.75))); for(let i=0;i<n;i++) list.push(makeVillager(v, i)); for(const sp of _vlResidents(v)) list.push(makeVillager(v, sp.idx, sp)); _vilPop.set(v.id, list); }
     }
     for(const [id, list] of _vilPop){
       const v = list[0].v;
       if(Math.hypot(player.pos.x - v.x, player.pos.z - v.z) > v.r + 150){ for(const o of list) removeVillager(o); _vilPop.delete(id); v._rs = []; }
-      else if(v._rs && v._rs.length){ for(let k=v._rs.length-1;k>=0;k--){ v._rs[k].t -= 1.5; if(v._rs[k].t <= 0 && _vrm.done){ list.push(makeVillager(v, v._rs[k].i)); v._rs.splice(k,1); } } }      // たおれた村人の代わりに、しばらくしてから新しい村人が来る
+      else if(v._rs && v._rs.length){ for(let k=v._rs.length-1;k>=0;k--){ v._rs[k].t -= 1.5; if(v._rs[k].t <= 0 && _vrm.done){ list.push(makeVillager(v, v._rs[k].i, v._rs[k].spec)); v._rs.splice(k,1); } } }      // たおれた村人の代わりに、しばらくしてから新しい村人が来る
     }
     for(let i=villagers.length-1;i>=0;i--) if(villagers[i].gone) villagers.splice(i,1);
   }
@@ -143,6 +151,7 @@ function updateVillagers(dt){
   for(const o of villagers){
     if(o.dead && o.held){ if(o.eater && !o.eater.dead && !o.eater.gone && o.eater.state === 'eat') continue; o.held = false; o.g.scale.setScalar(o.sc0 || 1); o.g.rotation.order = 'XYZ'; }      // 鬼に持ち上げられている間は、鬼の側が位置を決める
     if(o.dead){ o.deadT += dt; const k = Math.min(1, o.deadT/.7); o.g.rotation.set(-Math.PI/2*k, o.yaw, 0); o.g.position.set(o.x, heightAt(o.x, o.z) + .12*k, o.z); o.g.visible = Math.hypot(player.pos.x - o.x, player.pos.z - o.z) < 120; if(o.deadT > 150 && !o.eater) removeVillager(o); continue; }
+    if(o.samurai){ _samUpdate(o, dt); continue; }
     if(o.scared > 0) o.scared -= dt;
     const dark = tod > o.nt1 || tod < o.nt2;
     if(!dark){ o.rolled = false; o.stayOut = false; } else if(!o.rolled){ o.rolled = true; o.stayOut = _vlR(o) < .14; }      // 夜ごとに、ときどき（約14%）家に入らず外で過ごす村人がいる（その日による）
@@ -229,6 +238,7 @@ function _vrmClone(female, role){
   const root = THREE.SkeletonUtils.clone(src), g = new THREE.Group(); root.scale.setScalar(src.userData.k); g.add(root);
   const bones = {}; root.traverse(n=>{ if(n.isBone) bones[n.name] = n; });
   let vs = _VRM_VAR[female ? 'wom' : 'man'], vr = vs[Math.floor(Math.random()*vs.length)];
+  if(role === 'samurai') vr = {'_01':'#2a3a5e', '_02':'#2a3a5e', '_03':'#1c2438'};          // 侍: 紺の着物
   if(role === 'smith') vr = {'_01':'#2e5aa6', '_02':'#2e5aa6', '_03':'#244a8c'};          // 鍛冶屋: 青い着物
   if(role === 'chief') vr = {'_01':'#1c1c22', '_02':'#1c1c22', '_03':'#2a2a31'};          // 村長: 黒い羽織
   if(vr) root.traverse(n=>{ if(!n.isMesh) return; const ms = Array.isArray(n.material) ? n.material : [n.material]; const out = ms.map(m=>{ const mm = /Tops_01_CLOTH(_0\d)/.exec(m.name || ''); return (mm && vr[mm[1]]) ? _vrmVarMat(m, vr[mm[1]]) : m; }); n.material = Array.isArray(n.material) ? out : out[0]; });
