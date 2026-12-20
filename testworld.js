@@ -87,16 +87,17 @@ setInterval(()=>{
   pstat.hp = pstat.maxHp; pstat.dead = false; pstat.inv = Math.max(pstat.inv, .3); inv.arrow = Math.max(inv.arrow, 99);
   const sweep = (L)=>{ for(let i=L.length-1;i>=0;i--){ const m = L[i]; if(!m.tw && !m.dead){ if(m.g) scene.remove(m.g); m.gone = true; L.splice(i, 1); } } };      // ふだんの湧きは消す（出した生物だけを試す）
   for(const L of [slimes, skeletons, boars, rabbits, flowers, spiders, crayfish, goblins, onis, seaMobs]) sweep(L);
+  for(const o of villagers) if(!o.tw && !o.gone){ scene.remove(o.g); o.gone = true; }
 }, 400);
 
 // 生物にプレイヤーを認識させない: 各生物の更新のあいだだけ、プレイヤーを遠い場所にいることにする（距離で判定する処理がすべて「遠い」になる）
-function _twBlind(f, skip){
+function _twBlind(f, skip, far){
   return function(...a){
     if(skip && skip(...a)) return f.apply(this, a);
-    const p = player.pos, x = p.x, z = p.z; p.x = x + 1e6; p.z = z + 1e6;
-    try{ return f.apply(this, a); } finally { p.x = x; p.z = z; }
+    const p = player.pos, x = p.x, z = p.z; p.x = x + (far || 1e6); p.z = z;
+    try{ return f.apply(this, a); } finally { p.x = x; p.z = z; const m = a[0]; if(m && m.tw && m.g && !m.gone) m.g.visible = true; for(const o of villagers) if(o.tw && !o.gone && o.mode !== 'inside') o.g.visible = true; }       // 「遠いから描かない」を打ち消す
   };
 }
 updateSlime = _twBlind(updateSlime); updateSkeleton = _twBlind(updateSkeleton); updateBoar = _twBlind(updateBoar); updateRabbit = _twBlind(updateRabbit);
 updateFlower = _twBlind(updateFlower); updateCray = _twBlind(updateCray); updateGoblin = _twBlind(updateGoblin); updateSea = _twBlind(updateSea);
-updateSpider = _twBlind(updateSpider); updateOni = _twBlind(updateOni); updateHorse = _twBlind(updateHorse, h => h === ride.horse); updateVillagers = _twBlind(updateVillagers);
+updateSpider = _twBlind(updateSpider); updateOni = _twBlind(updateOni); updateHorse = _twBlind(updateHorse, h => h === ride.horse); updateVillagers = _twBlind(updateVillagers, null, 60);        // 村人は遠すぎると描かれず動作もしないので、60m先にいることにする
