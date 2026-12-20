@@ -276,7 +276,7 @@ function updateOni(o, dt, t){
   } else if(o.tgt){
     const gx = T.p ? px : T.vl.x, gz = T.p ? pz : T.vl.z, d = Math.hypot(gx - o.x, gz - o.z); tx = gx; tz = gz; o.state = 'chase'; o.eatT = 0;
     if(d < 3.3*bs && o.cd <= 0){ o.att = {type: d < 2.5*bs && Math.random() < .55 ? 'sweep' : 'slam', t:0, done:false}; o.att.def = o.att.type === 'slam' ? _ONI_SLAM : _ONI_SWEEP; Snd.sfx('swing'); }
-    else if(d > 2.4*bs) speed = 7.6; else speed = 0;
+    else if(d > 2.4*bs) speed = T.p ? 6.0 : 7.6; else speed = 0;      // プレイヤーを追うときは遅め（6.0）、村人を追うときは今までどおり（7.6）
   } else {
     o.state = 'wander';
     const vv = o.v;
