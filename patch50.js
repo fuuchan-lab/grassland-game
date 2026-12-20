@@ -7,8 +7,9 @@ rep("const GAME_VERSION = '3.6';", "const GAME_VERSION = '3.7';");
 rep("const HOUSE_DIM = {minka:{hx:5.2, hz:3.4, wallH:2.5, roofY:2.7},", "const HOUSE_DIM = {kawara:{hx:5.2, hz:3.4, wallH:2.5, roofY:2.7}, minka:{hx:5.2, hz:3.4, wallH:2.5, roofY:2.7},");
 // 集落の家のうち 3〜5軒を屋敷にする。最初の1軒が村長の屋敷
 rep("      if(houses.length >= 3){ let mx = 0, mz = 0;", `      if(houses.length >= 3){
-        const nk = Math.min(houses.length - 1, 3 + Math.floor(R(4)*3)), ord = houses.map((hh, i)=> ({i, k:R(10 + i)})).sort((a, b)=> a.k - b.k);
-        for(let q=0;q<nk;q++){ const hh = houses[ord[q].i]; hh.type = 'kawara'; hh.hay = false; hh.chest = true; hh.potion = true; hh.rich = true; hh.chief = q === 0; }
+        const nk = Math.min(houses.length - 1, 3 + Math.floor(R(4)*3)), ord = houses.map((hh, i)=> ({i, k:R(10 + i)})).sort((a, b)=> a.k - b.k), ch = [];      // 屋敷は大きいので、屋敷どうしはなるべく離す
+        for(const thr of [21, 17, 0]) for(const o of ord){ if(ch.length >= nk) break; const hh = houses[o.i]; if(ch.includes(hh)) continue; if(ch.every(c=> Math.hypot(c.x - hh.x, c.z - hh.z) >= thr)) ch.push(hh); }
+        ch.forEach((hh, q)=>{ hh.type = 'kawara'; hh.hay = false; hh.chest = true; hh.potion = true; hh.rich = true; hh.chief = q === 0; hh.s = 1.35 + R(60 + q)*.1; });
       }
       if(houses.length >= 3){ let mx = 0, mz = 0;`);
 // 瓦の見た目

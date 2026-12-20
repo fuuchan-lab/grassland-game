@@ -56,13 +56,13 @@ function _samUpdate(o, dt){
     face(T.x, T.z, 9);
     if(S.spCd <= 0 && d < 5.5 && d > 1.2){ S.st = 'sp'; S.t = 0; S.dur = .8; S.hit = false; S.y0 = Math.atan2(T.x - o.x, T.z - o.z); S.spCd = 5 + Math.random()*2; }
     else if(d < 2.3 + rad){ if(S.cd <= 0){ S.st = 'atk'; S.t = 0; S.dur = .55; S.hit = false; } }
-    else { step(T.x, T.z, 5.4); want = 1; run = true; }
+    else { step(T.x, T.z, 8.6); want = 1; run = true; }
   } else {                                                                  // 見張り: 集落の道をゆっくり歩きまわる
     if(S.wait > 0) S.wait -= dt;
     else if(!S.mv){ const p = _vlSpot(v); S.tx = p.x; S.tz = p.z; S.mv = true; }
     else { const dd = step(S.tx, S.tz, 1.1); face(S.tx, S.tz, 5); want = 1; if(dd < .4){ S.mv = false; S.wait = 2 + Math.random()*7; } }
   }
-  o.ph += dt*(want ? (run ? 8.5 : 5.5) : 0); const sw = want ? Math.sin(o.ph)*(run ? .9 : .55) : 0;
+  o.ph += dt*(want ? (run ? 12 : 5.5) : 0); const sw = want ? Math.sin(o.ph)*(run ? .9 : .55) : 0;
   o.g.position.set(o.x, heightAt(o.x, o.z), o.z); o.g.rotation.y = o.yaw; o.g.visible = pd < 120;
   if(o.g.visible){ o.g.updateMatrixWorld(true); _vrmPose(o, sw, false, want); _samPose(o, S); }
 }

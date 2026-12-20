@@ -244,8 +244,24 @@ function _vrmClone(female, role){
   if(vr) root.traverse(n=>{ if(!n.isMesh) return; const ms = Array.isArray(n.material) ? n.material : [n.material]; const out = ms.map(m=>{ const mm = /Tops_01_CLOTH(_0\d)/.exec(m.name || ''); return (mm && vr[mm[1]]) ? _vrmVarMat(m, vr[mm[1]]) : m; }); n.material = Array.isArray(n.material) ? out : out[0]; });
   if(role === 'chief') root.traverse(n=>{ if(!n.isMesh) return; const ms = Array.isArray(n.material) ? n.material : [n.material]; const out = ms.map(m=> /HAIR|FaceBrow/.test(m.name || '') ? _vrmVarMat(m, '#ecece8') : m); n.material = Array.isArray(n.material) ? out : out[0]; });          // 白髪・白い眉
   for(const a of (src.userData.acc || []).concat(role ? (src.userData['acc_' + role] || []) : [])){ const b = bones[a.bone]; if(b){ const m = new THREE.Mesh(a.geo, a.mat); m.frustumCulled = false; b.add(m); } }
+  if(role === 'samurai') try{ _vrmHakama(g, bones); }catch(e){ console.warn('hakama', e); }
   return {g, vrm:true, bones, rest:src.userData.rest, female, vrole:role};
 }
+// 侍の袴: 腰から足首までの、すそが広がった筒を、左右の脚の骨にそれぞれつける（脚の動きについていく）。腰にも短い筒
+const _hkMat = new THREE.MeshLambertMaterial({color:0x2c3350, side:THREE.DoubleSide, emissive:0x0c0e18}), _hkMat2 = new THREE.MeshLambertMaterial({color:0x1c1f30, side:THREE.DoubleSide});
+function _vrmHakama(g, bones){
+  g.updateMatrixWorld(true);
+  const wp = n=> bones[n].getWorldPosition(new THREE.Vector3());
+  const toLocal = (geo, bone)=>{ const p = geo.attributes.position, v = new THREE.Vector3(); for(let i=0;i<p.count;i++){ v.fromBufferAttribute(p, i); bone.worldToLocal(v); p.setXYZ(i, v.x, v.y, v.z); } p.needsUpdate = true; geo.computeVertexNormals(); return geo; };
+  const frustum = (cx, cz, y0, y1, r0, r1, bone, mat)=>{ const geo = new THREE.CylinderGeometry(r0, r1, y0 - y1, 16, 1, true); geo.translate(cx, (y0 + y1)/2, cz); const m = new THREE.Mesh(toLocal(geo, bone), mat); m.frustumCulled = false; bone.add(m); };
+  for(const s of ['L', 'R']){
+    const up = bones['J_Bip_' + s + '_UpperLeg'], ft = bones['J_Bip_' + s + '_Foot']; if(!up || !ft) continue;
+    const a = up.getWorldPosition(new THREE.Vector3()), b = ft.getWorldPosition(new THREE.Vector3());
+    frustum(a.x, a.z, a.y + .02, b.y + .06, .105, .165, up, _hkMat);
+  }
+  const hp = bones['J_Bip_C_Hips']; if(hp){ const c = wp('J_Bip_C_Hips'), l = wp('J_Bip_L_UpperLeg'); frustum(c.x, c.z, c.y + .12, c.y - .34, .2, .26, hp, _hkMat2); }      // 腰のまわり（脚のあいだのすきま）
+}
+
 const _vq = new THREE.Quaternion(), _ve = new THREE.Euler();
 function _vset(o, name, x, y, z){ const b = o.bones[name]; if(!b) return; _ve.set(x, y, z, 'XYZ'); b.quaternion.copy(_vq.setFromEuler(_ve)).multiply(o.rest[name]); }
 const _va1 = new THREE.Vector3(), _va2 = new THREE.Vector3(), _va3 = new THREE.Quaternion(), _va4 = new THREE.Quaternion(), _va5 = new THREE.Quaternion(), _va6 = new THREE.Quaternion();

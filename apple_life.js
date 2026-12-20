@@ -91,8 +91,7 @@ function tryPickApple(){                                               // 右ク
 }
 let _apHint = false;
 function updateApple(dt){                                              // 初めてリンゴの木に近づいたとき、取り方を知らせる
-  if(_apHint || !playing) return;
-  for(const t of trees){ if(t.ap && Math.hypot(t.x - player.pos.x, t.z - player.pos.z) < 7){ _apHint = true; toast('リンゴの木だ！ 実に近づいて右クリックで取れる（食べると体力+2）'); return; } }
+  // 近づいたときの案内表示は出さない
 }
 addEventListener('keydown', e=>{ if(e.code === 'Digit4' || e.code === 'Numpad4') eat('apple'); });
 
