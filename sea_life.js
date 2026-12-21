@@ -22,12 +22,22 @@ function seaLoft(secs, colFn, segs=18){
   for(let i=0;i<n-1;i++) for(let j=0;j<segs;j++){ const a = i*(segs+1) + j, b = a + segs + 1; idx.push(a, b, a+1, a+1, b, b+1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
+// 魚の泳ぎ: 頭はほぼ動かず、尾に向かって振れ幅が大きくなる進行波（S字）で胴・ひれ全体をくねらせる
+let _finMat = seaFinMat;
+function seaWaveMat(base, flat, L){
+  const m = base.clone(); m.userData.uPh = {value:0}; m.userData.uAmp = {value:.1}; m.userData.uL = {value:L};
+  m.onBeforeCompile = sh=>{ sh.uniforms.uPh = m.userData.uPh; sh.uniforms.uAmp = m.userData.uAmp; sh.uniforms.uL = m.userData.uL;
+    sh.vertexShader = 'uniform float uPh; uniform float uAmp; uniform float uL;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+      'vec3 transformed = vec3(position); float _s = clamp((uL*.5 - position.z)/uL, 0., 1.); float _e = .05 + .95*_s*_s; float _w = sin(_s*5.4 - uPh)*_e*uAmp*uL; float _t = cos(_s*5.4 - uPh)*_e*uAmp*5.4*(.5); transformed.' + (flat ? 'y' : 'x') + ' += _w;'); };
+  m.customProgramCacheKey = ()=> 'seawave' + (flat ? 'y' : 'x');
+  return m;
+}
 function seaFin(pts, cols){
   const pos = [], col = [], idx = [];
   pts.forEach((p, i)=>{ pos.push(p[0], p[1], p[2]); const c = cols[Math.min(i, cols.length-1)]; col.push(c[0], c[1], c[2]); });
   for(let i=1;i<pts.length-1;i++) idx.push(0, i, i+1);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, seaFinMat); m.renderOrder = 1; return m;
+  const m = new THREE.Mesh(g, _finMat); m.renderOrder = 1; return m;
 }
 // 体の輪郭: [t(尾0→鼻1), 背の高さ, 腹の高さ, 半幅]（体長Lに対する割合）
 const SEA_BODY = {
@@ -63,12 +73,13 @@ const SEA_SPEC = {
 function buildSeaFish(sp){
   const S = SEA_SPEC[sp], L = S.L, g = new THREE.Group(), flat = sp === 'hirame', rear = new THREE.Group(), B = SEA_BODY[sp];
   const zT = -L/2, zM = zT + L*.45, sc = L, ZZ = t=> zT + L*t;
+  const BM = seaWaveMat(seaBodyMat, flat, L), FM = seaWaveMat(seaFinMat, flat, L); _finMat = FM;
   const mk = ts => ts.map(t=>{ const q = _lerpSec(B, t); return [ZZ(t), q[0]*sc, q[1]*sc, q[2]*sc]; });
   const fT = [.45,.52,.6,.68,.76,.82,.88,.93,.97,.995,1], bT = [0,.08,.16,.24,.32,.4,.45];
-  g.add(new THREE.Mesh(seaLoft(mk(fT), (s,c,z,t,j)=> S.col(s,c,z,.45+t*.55,j,L)), seaBodyMat));
-  rear.add(new THREE.Mesh(seaLoft(mk(bT).map(q=>[q[0]-zM, q[1], q[2], q[3]]), (s,c,z,t,j)=> S.col(s,c,z+zM,t*.45,j,L)), seaBodyMat));
-  rear.position.z = zM; g.add(rear);
-  const mid = _lerpSec(B, .55), hy = mid[0]*sc, hb = mid[1]*sc, hwm = mid[2]*sc, rz = zT - zM;
+  g.add(new THREE.Mesh(seaLoft(mk(fT), (s,c,z,t,j)=> S.col(s,c,z,.45+t*.55,j,L)), BM));
+  rear.add(new THREE.Mesh(seaLoft(mk(bT), (s,c,z,t,j)=> S.col(s,c,z,t*.45,j,L)), BM));
+  g.add(rear);
+  const mid = _lerpSec(B, .55), hy = mid[0]*sc, hb = mid[1]*sc, hwm = mid[2]*sc, rz = zT;
   const body = sp === 'tai' ? [.9,.35,.32] : sp === 'hirame' ? [.55,.44,.3] : sp === 'saba' ? [.17,.36,.42] : [.45,.55,.5];
   const fin = sp === 'tai' ? [.9,.38,.34] : sp === 'hirame' ? [.5,.4,.27] : sp === 'saba' ? [.45,.5,.4] : [.85,.78,.42];
   const dark = sp === 'tai' ? [.07,.06,.08] : sp === 'saba' ? [.08,.12,.17] : sp === 'hirame' ? [.3,.24,.15] : [.5,.52,.4];
@@ -76,7 +87,7 @@ function buildSeaFish(sp){
   const topY = t=> _lerpSec(B, t)[0]*sc, botY = t=> -_lerpSec(B, t)[1]*sc;
   if(!flat){
     const tl = L*(sp === 'tai' ? .24 : sp === 'saba' ? .24 : .22), th = tl*.95;                      // 尾びれ: 深い二股
-    const tzb = ZZ(0) - zM, tfin = [[0,0,tzb+.01],[0,th*.55,tzb-tl*.55],[0,th,tzb-tl],[0,th*.3,tzb-tl*.7],[0,0,tzb-tl*.48],[0,-th*.3,tzb-tl*.7],[0,-th,tzb-tl],[0,-th*.55,tzb-tl*.55]];
+    const tzb = ZZ(0), tfin = [[0,0,tzb+.01],[0,th*.55,tzb-tl*.55],[0,th,tzb-tl],[0,th*.3,tzb-tl*.7],[0,0,tzb-tl*.48],[0,-th*.3,tzb-tl*.7],[0,-th,tzb-tl],[0,-th*.55,tzb-tl*.55]];
     rear.add(seaFin(tfin, [fin, fin, sp === 'tai' ? dark : fin, fin, _dk(fin,.9), fin, sp === 'tai' ? dark : fin, fin]));
     const dorsalPts = (t0, t1, hmul, n)=>{ const p = [[0,topY(t0)*.9,ZZ(t0)]]; for(let i=0;i<=n;i++){ const t = t0 + (t1-t0)*i/n, h0 = topY(t); p.push([0,h0 + hmul(i/n),ZZ(t)]); } p.push([0,topY(t1)*.9,ZZ(t1)]); return p; };
     if(sp === 'aji'){
@@ -87,7 +98,7 @@ function buildSeaFish(sp){
       g.add(seaFin(dorsalPts(.52,.68,u=> L*.09*(1-u), 5), [dark]));                                                                              // 第1背びれ（高く尖る）
       g.add(seaFin(dorsalPts(.2,.3,u=> L*.035*(1-u*.5), 4), [dark]));                                                                            // 第2背びれ
       g.add(seaFin([[0,botY(.3),ZZ(.3)],[0,botY(.3)-L*.035,ZZ(.26)],[0,botY(.2),ZZ(.2)]], [fin]));
-      for(let i=0;i<5;i++){ const t = .1 - i*.016 + .02, z0 = ZZ(t) - zM; rear.add(seaFin([[0,topY(t),z0+.004],[0,topY(t)+L*.028,z0-.012],[0,topY(t),z0-.02]], [dark])); rear.add(seaFin([[0,botY(t),z0+.004],[0,botY(t)-L*.028,z0-.012],[0,botY(t),z0-.02]], [dark])); }   // 小さな離れびれ
+      for(let i=0;i<5;i++){ const t = .1 - i*.016 + .02, z0 = ZZ(t); rear.add(seaFin([[0,topY(t),z0+.004],[0,topY(t)+L*.028,z0-.012],[0,topY(t),z0-.02]], [dark])); rear.add(seaFin([[0,botY(t),z0+.004],[0,botY(t)-L*.028,z0-.012],[0,botY(t),z0-.02]], [dark])); }   // 小さな離れびれ
     } else {
       g.add(seaFin(dorsalPts(.22,.78,u=> L*(.06 + .04*Math.sin(u*3.1)) , 12), [fin, fin, fin, fin, _dk(fin,.85)]));                              // 長い背びれ
       g.add(seaFin([[0,botY(.32),ZZ(.32)],[0,botY(.32)-L*.07,ZZ(.28)],[0,botY(.18)-L*.03,ZZ(.16)],[0,botY(.16),ZZ(.16)]], [fin]));
@@ -115,7 +126,8 @@ function buildSeaFish(sp){
     for(const sg of [-1,1]) eye(sg*(q[2]*sc*.93), q[0]*sc*.12, ZZ(et), er, sp === 'saba' ? 0xe8e6b0 : sp === 'tai' ? 0xc6a24a : 0xd8d8d8);
     const mq = _lerpSec(B,.985), mouth = new THREE.Mesh(SKSPH, new THREE.MeshPhongMaterial({color:0x2a1a18})); mouth.scale.set(mq[2]*sc*.7, L*.004, L*.03); mouth.position.set(0, -mq[1]*sc*.15, ZZ(.985)); g.add(mouth); }
   g.traverse(o=>{ if(o.isMesh){ o.castShadow = false; o.frustumCulled = false; } });
-  return {g, rear, L};
+  _finMat = seaFinMat;
+  return {g, rear, L, mats:[BM, FM]};
 }
 
 // ---- ウミガメ（参考: アオウミガメ・タイマイのイラスト。茶色い大きな甲板に黒い放射状の筋、クリーム色の縁取り、頭とヒレは黒褐色にクリーム色のモザイク）----
@@ -203,14 +215,14 @@ const SCHOOLERS = {aji:1, saba:1};                                              
 let seaSchoolId = 0;
 function seaOK(sp, x, z){
   const hb = heightAt(x,z), dep = WATER - hb, sd = seaD(x,z);
-  if(sp === 'turtle') return sd > -16 && hb < WATER + 2.2 && dep > -2.8 && dep < 16;              // 沖〜浜（陸に上がる）
+  if(sp === 'turtle') return sd > -SAND_W + 6 && hb < WATER + 4 && dep > -4.2 && dep < 16;              // 沖〜浜（陸に上がる）
   if(sp === 'hirame') return sd > -4 && dep > .5 && dep < 9;                                  // 浅い砂の海底
   return sd > -2 && dep > 1.3;
 }
 function makeSea(sp, x, z){
   const turtle = sp === 'turtle', o = turtle ? buildTurtle() : buildSeaFish(sp), sc = turtle ? rndS(.85,1.2) : sp === 'hirame' ? rndS(1.7,2.2) : sp === 'tai' ? rndS(1.7,2.5) : rndS(.85,1.25);      // ヒラメは大きい（体長 約1m〜1.3m）
   scene.add(o.g);
-  const c = {sea:true, kind:'sea', sp, name:SEA_NAME[sp], hp:turtle ? 10 : 3, maxHp:turtle ? 10 : 3, dead:false, deadT:0, x, z, y:WATER - .5, h:rndS(0,6.28), baseScale:sc, rad:SEA_RAD[sp], cy:turtle ? .15*sc : sp === 'hirame' ? .03 : .06, g:o.g, mesh:o.g, rear:o.rear, P:o.P,
+  const c = {sea:true, kind:'sea', sp, name:SEA_NAME[sp], hp:turtle ? 10 : 3, maxHp:turtle ? 10 : 3, dead:false, deadT:0, x, z, y:WATER - .5, h:rndS(0,6.28), baseScale:sc, rad:SEA_RAD[sp], cy:turtle ? .15*sc : sp === 'hirame' ? .03 : .06, g:o.g, mesh:o.g, rear:o.rear, P:o.P, mats:o.mats,
              v:0, tx:x, tz:z, tt:0, fleeT:0, ph:rndS(0,6.3), lvl:rndS(.2,1.1), rest:0, flash:0, onLand:false, kb:null, leader:null, school:0, ox:0, oz:0, oy:0, lift:0, turn:0};
   o.g.scale.setScalar(sc); o.g.position.set(x, c.y, z); seaMobs.push(c); return c;
 }
@@ -221,9 +233,10 @@ function spawnSeaNear(nfNow){
   const r0 = Math.random(), sp = r0 < .12 ? 'turtle' : r0 < .38 ? 'aji' : r0 < .6 ? 'saba' : r0 < .8 ? 'tai' : 'hirame';
   const n = SCHOOLERS[sp] ? 3 + Math.floor(Math.random()*8) : 1;                                    // 群れは3〜10匹
   if(n > 1 && nfNow + n > 112) return;
+  const beachT = sp === 'turtle' && Math.random() < .4;                                            // ウミガメの一部は浜辺で日なたぼっこ
   for(let i=0;i<80;i++){
     const a = Math.random() < .6 ? Math.atan2(SEA_DIR.z, SEA_DIR.x) + rndS(-1.3,1.3) : rndS(0,6.283), r = rndS(8,130), x = px + Math.cos(a)*r, z = pz + Math.sin(a)*r;     // 海のほうを中心に配置
-    if(!seaOK(sp,x,z) || (sp === 'turtle' && (WATER - heightAt(x,z) < 1.2 || seaD(x,z) < 3)) || seaMobs.some(m=>!m.dead && Math.hypot(m.x-x, m.z-z) < 3)) continue;
+    if(!seaOK(sp,x,z) || (sp === 'turtle' && (beachT ? (heightAt(x,z) < WATER + .3 || seaD(x,z) > 2) : (WATER - heightAt(x,z) < 1.2 || seaD(x,z) < 3))) || seaMobs.some(m=>!m.dead && Math.hypot(m.x-x, m.z-z) < 3)) continue;
     const lead = makeSea(sp,x,z); if(n === 1) return lead;
     lead.school = ++seaSchoolId; lead.lvl = rndS(.2,.9);
     for(let k=1;k<n;k++){
@@ -257,10 +270,10 @@ function updateSea(c, dt, t){
     for(const m of seaMobs){ if(m === c || m.school !== c.school || m.dead) continue; const ax = c.x-m.x, az = c.z-m.z, ad = Math.hypot(ax,az); if(ad < .55 && ad > .01){ vx += ax/ad*.8; vz += az/ad*.8; } }
   } else {
     if(c.tt <= 0 || Math.hypot(c.tx-c.x, c.tz-c.z) < 1.2){
-      if(Math.random() < (turtle ? (c.onLand ? .1 : .2) : hira ? .65 : c.sp === 'tai' ? .3 : .08)){ c.rest = hira ? rndS(5,14) : rndS(2,6); c.tt = c.rest; }
-      else for(let i=0;i<20;i++){ const a = rndS(0,6.283), r = c.school ? rndS(8,24) : turtle ? rndS(6,24) : rndS(4,16), x = c.x + Math.cos(a)*r, z = c.z + Math.sin(a)*r;
-        const wantWater = turtle && (c.onLand || Math.random() < .88);                                   // ウミガメはふだん沖を泳ぐ。浜に上がっても、やがて水へ戻る
-        if(seaOK(c.sp,x,z) && (!wantWater || WATER - heightAt(x,z) > 1.1)){ c.tx = x; c.tz = z; c.tt = rndS(6,14); break; } }
+      if(Math.random() < (turtle ? (c.onLand ? .5 : .2) : hira ? .65 : c.sp === 'tai' ? .3 : .08)){ c.rest = hira ? rndS(5,14) : turtle && c.onLand ? rndS(6,16) : rndS(2,6); c.tt = c.rest; }
+      else for(let i=0;i<20;i++){ const toShore = turtle && !c.onLand && Math.random() < .35, a = toShore ? Math.atan2(-SEA_DIR.z, -SEA_DIR.x) + rndS(-.6,.6) : rndS(0,6.283), r = toShore ? rndS(14,40) : c.school ? rndS(8,24) : turtle ? rndS(6,24) : rndS(4,16), x = c.x + Math.cos(a)*r, z = c.z + Math.sin(a)*r;
+        const wantWater = turtle && (c.onLand ? Math.random() < .55 : Math.random() < .6);                                   // ウミガメはふだん沖を泳ぐ。浜に上がっても、やがて水へ戻る
+        if(seaOK(c.sp,x,z) && (toShore ? heightAt(x,z) > WATER + .1 : (!wantWater || WATER - heightAt(x,z) > 1.1))){ c.tx = x; c.tz = z; c.tt = rndS(6,14); break; } }
     }
     vx = c.tx-c.x; vz = c.tz-c.z; const vl = Math.hypot(vx,vz)||1; vx /= vl; vz /= vl;
   }
@@ -299,7 +312,7 @@ function updateSea(c, dt, t){
     c.P.H.rotation.y = Math.sin(t*.7 + c.ph)*.15 + c.turn*.25; c.P.N.rotation.x = (c.onLand ? -.1 : .04) - .35*breath - .05*s*mv;
   } else {
     const sBL = c.v/Math.max(.2, FL), amp = c.rest > 0 ? (hira ? .03 : .06) : .16 + .22*Math.min(1, sBL/2.2);
-    c.ph += dt*6.28*(c.rest > 0 ? .8 : 1.2 + 1.5*sBL); c.rear.rotation.y = Math.sin(c.ph)*amp;
+    c.ph += dt*6.28*(c.rest > 0 ? .8 : 1.2 + 1.5*sBL); if(c.mats) for(const m of c.mats){ m.userData.uPh.value = c.ph; m.userData.uAmp.value = c.sp === 'hirame' ? amp*.32 : amp*.42; }
   }
 }
 function seaHitBurst(c, big){ const p = centerOf(c); burst(p, c.y < WATER + .1 ? 0xdff4ff : 0xe6dcc0, big ? 18 : 8, 2.4); }
