@@ -8,6 +8,7 @@ const _VL_TOP_M = [0x6a4a30, 0x4a5a3a, 0x5a6a80, 0x8a7a58, 0x7a3a2a, 0x3e5a6a];
 const _VL_TOP_F = [0xa85a4a, 0x6a7a4a, 0x7a6a9a, 0xb89a58, 0x4a7a7a, 0x9a5a6a];
 const _VL_PANT = [0x4a3a2a, 0x3a3a44, 0x5a4a38, 0x35402e];
 function _vlPick(a){ return a[Math.floor(Math.random()*a.length)]; }
+const _vlHL = new THREE.MeshBasicMaterial({color:0xffffff});
 function buildVillager(female, elder, topHex){
   const skin = _vlM(_vlPick(_VL_SKIN)), hairM = _vlM(elder ? 0xcfcfca : _vlPick(_VL_HAIR)), top = _vlM(topHex || _vlPick(female ? _VL_TOP_F : _VL_TOP_M)), pant = _vlM(_vlPick(_VL_PANT));
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
@@ -33,7 +34,7 @@ function buildVillager(female, elder, topHex){
   sph(head, hairM, .11,.12,.07, 0,.05,-.07);                            // 後ろ髪
   if(female){ sph(head, hairM, .06,.2,.05, -.1,-.03,-.03); sph(head, hairM, .06,.2,.05, .1,-.03,-.03); }
   const eyes = [];
-  for(const sg of [-1,1]){ sph(head, _vlM(0xf4f0e8), .02,.022,.012, sg*.04,.08,.098); const e = sph(head, _vlM(0x2a2018), .011,.014,.008, sg*.04,.08,.107); eyes.push(e); }
+  for(const sg of [-1,1]){ sph(head, _vlM(0xf4f0e8), .02,.022,.012, sg*.04,.08,.098); const e = sph(head, _vlM(0x2a2018), .011,.014,.008, sg*.04,.08,.107); eyes.push(e); sph(head, _vlHL, .0042,.0042,.0032, sg*.04 + .0038,.0865,.1142); sph(head, _vlHL, .0021,.0021,.0016, sg*.04 - .0042,.0742,.1142); }       // 瞳の白いハイライト（大小ふたつ）
   sph(head, skin, .014,.018,.016, 0,.045,.112);                         // 鼻
   sph(head, _vlM(0xa05a54), .026,.007,.01, 0,.0,.1);                    // 口
   if(elder){ sph(head, hairM, .02,.006,.012, -.04,.105,.103); sph(head, hairM, .02,.006,.012, .04,.105,.103); const bd = sph(head, hairM, .06,.05,.04, 0,-.04,.07); }
@@ -226,6 +227,7 @@ function _vrmPrep(scene3, key){
       if(m.isMeshBasicMaterial){ if(m.map) m.map.encoding = THREE.LinearEncoding; return m; }
       const l = new THREE.MeshLambertMaterial({color:m.color ? m.color.clone() : 0xffffff, map:m.map || null, side:m.side, emissive:0x2a2622});
       l.name = m.name || '';
+      if(/SKIN/.test(l.name)){ l.color.setRGB(1, .86, .72); l.emissive.setHex(0x3a2418); }                       // 肌: 黄みのある日本人らしい暖かい色に（青白く見えないように）
       if(l.map) l.map.encoding = THREE.LinearEncoding;
       if(m.transparent) l.alphaTest = .12; else if(m.alphaTest > 0) l.alphaTest = m.alphaTest;
       
@@ -465,17 +467,15 @@ function _vrmEyes(scene3){
   const rc = new THREE.Raycaster(), V = THREE.Vector3, bones = {}; scene3.traverse(n=>{ if(n.isBone) bones[n.name] = n; });
   const head = bones['J_Bip_C_Head'], acc = scene3.userData.acc || (scene3.userData.acc = []);
   const mat = new THREE.MeshBasicMaterial({color:0xffffff}); mat.polygonOffset = true; mat.polygonOffsetFactor = -6; mat.polygonOffsetUnits = -6;
-  for(const [nm, sg] of [['J_Adj_L_FaceEye', 1], ['J_Adj_R_FaceEye', -1]]){
-    const b = bones[nm]; if(!b) continue; const p = new V(); b.getWorldPosition(p);
-    rc.set(new V(p.x, p.y, p.z + 1), new V(0, 0, -1)); rc.far = 3;
-    let hp = null; for(const h of rc.intersectObjects(meshes, false)){ const m = Array.isArray(h.object.material) ? h.object.material[h.face.materialIndex] : h.object.material; if(m && /EyeIris|EyeHighlight|EyeWhite/.test(m.name || '')){ hp = h.point; break; } }
-    if(!hp) hp = new V(p.x, p.y, p.z + .02);
-    const geo = new THREE.BufferGeometry(), parts = [[sg*-.0035, .0065, .0085], [sg*.0048, -.0048, .0045]];
-    const sph = new THREE.SphereGeometry(1, 10, 8), pos = [], idx = [];
-    parts.forEach(([dx, dy, r], i)=>{ const q = new V(hp.x + dx, hp.y + dy, hp.z + .004); head.worldToLocal(q); const sp = sph.clone().scale(r, r, r*.6).translate(q.x, q.y, q.z); const P = sp.attributes.position, base = pos.length/3; for(let k=0;k<P.count;k++) pos.push(P.getX(k), P.getY(k), P.getZ(k)); const ix = sp.index.array; for(let k=0;k<ix.length;k++) idx.push(base + ix[k]); });
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx);
-    acc.push({bone:'J_Bip_C_Head', geo, mat});
-  }
+  // 黒目（EyeIris）の頂点から、左右それぞれの中心と大きさを測って、プレイヤーと同じ白いハイライト（左上に大、右下に小）をのせる
+  const V3 = new V(), sides = [{s:1, a:[]}, {s:-1, a:[]}];
+  for(const n of meshes){ const ms = Array.isArray(n.material) ? n.material : [n.material]; if(!ms.some(m=> /EyeIris/.test((m && m.name) || ''))) continue; const P = n.geometry.attributes.position, ia = n.geometry.index ? n.geometry.index.array : null, set = new Set(); if(ia) for(let k=0;k<ia.length;k++) set.add(ia[k]); else for(let v=0;v<P.count;v++) set.add(v);
+    for(const v of set){ V3.fromBufferAttribute(P, v); n.localToWorld(V3); head.worldToLocal(V3); sides[V3.x >= 0 ? 0 : 1].a.push(V3.clone()); } }
+  const geo = new THREE.BufferGeometry(), pos = [], idx = [], sph = new THREE.SphereGeometry(1, 12, 9);
+  for(const e of sides){ if(e.a.length < 6) continue; let x0 = 9, x1 = -9, y0 = 9, y1 = -9, zf = -9; for(const q of e.a){ x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); zf = Math.max(zf, q.z); }
+    const cx = (x0 + x1)/2, cy = (y0 + y1)/2, rx = (x1 - x0)/2, ry = (y1 - y0)/2, ra = Math.min(rx, ry);
+    for(const [dx, dy, r] of [[-.3*rx, .36*ry, .34*ra], [.32*rx, -.4*ry, .16*ra]]){ const sp = sph.clone().scale(r, r, r*.6).translate(cx + dx, cy + dy, zf + .0015); const Q = sp.attributes.position, base = pos.length/3; for(let k=0;k<Q.count;k++) pos.push(Q.getX(k), Q.getY(k), Q.getZ(k)); const ix = sp.index.array; for(let k=0;k<ix.length;k++) idx.push(base + ix[k]); } }
+  if(pos.length){ geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); acc.push({bone:'J_Bip_C_Head', geo, mat}); }
 }
 // ---- 村の四隅の焚き火（はじめから火がついている。まわりにはモンスターが湧かない） ----
 function _villageFires(v){

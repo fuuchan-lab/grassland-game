@@ -1,0 +1,16 @@
+// patch54: 目の形（エディタで選べる） (v4.0 -> v4.1)  ※村人の目のハイライトは villager_life.js
+const fs = require('fs'); const f = process.argv[2]; let h = fs.readFileSync(f, 'utf8');
+function rep(a, b){ const n = h.split(a).length - 1; if(n !== 1) throw new Error('anchor x' + n + ': ' + a.slice(0, 80)); h = h.replace(a, () => b); }
+rep("const GAME_VERSION = '4.0';", "const GAME_VERSION = '4.1';");
+rep("function installBlink(rig, D, idx, pos, base, geo){", fs.readFileSync(__dirname + '/eye_shape.js', 'utf8') + "function installBlink(rig, D, idx, pos, base, geo){");
+rep("faceTweak(D, idx, pos, base);\n  installBlink(rig, D, idx, pos, base, geo);", "faceTweak(D, idx, pos, base);\n  installBlink(rig, D, idx, pos, base, geo);\n  installEyeShape(rig, D, idx, pos, base, geo);");
+rep("let eyeHex = 'default', bustS = 1;", "let eyeHex = 'default', bustS = 1, eyeShape = 'std';");
+rep("if(typeof a.eye === 'string') eyeHex = a.eye;", "if(typeof a.eye === 'string') eyeHex = a.eye; if(typeof a.eyeShape === 'string' && EYE_SHAPES[a.eyeShape]) eyeShape = a.eyeShape;");
+rep("function getAvatar(){ return {skin:skinId, eye:eyeHex,", "function getAvatar(){ return {skin:skinId, eye:eyeHex, eyeShape:eyeShape,");
+rep("eyeHex = typeof a.eye === 'string' ? a.eye : 'default';", "eyeHex = typeof a.eye === 'string' ? a.eye : 'default'; eyeShape = (typeof a.eyeShape === 'string' && EYE_SHAPES[a.eyeShape]) ? a.eyeShape : 'std';");
+rep("q('#eyesel button').forEach(b=> b.classList.toggle('on', b.dataset.c === eyeHex)); refreshHairUI();", "q('#eyesel button').forEach(b=> b.classList.toggle('on', b.dataset.c === eyeHex)); q('#eyeshape button').forEach(b=> b.classList.toggle('on', b.dataset.s === eyeShape)); refreshHairUI();");
+rep("recolorIris(rig, eyeHex); applyOutfit(rig); applyDesign(rig); }", "recolorIris(rig, eyeHex); if(rig.setEyeShape) rig.setEyeShape(eyeShape); applyOutfit(rig); applyDesign(rig); }");
+rep('<input type="color" id="eyecustom" value="#3a78d8" title="好きな色"></div></div>', '<input type="color" id="eyecustom" value="#3a78d8" title="好きな色"></div></div>\n    <div class="row"><span>目の形</span><div id="eyeshape"><button data-s="std">標準</button><button data-s="tsuri">つり目</button><button data-s="tare">たれ目</button><button data-s="maru">丸目</button><button data-s="hoso">細目</button><button data-s="ookii">大きめ</button></div></div>');
+rep("  #eyesel button{padding:0}", "  #eyesel button{padding:0}\n  #eyeshape{display:flex;gap:5px;flex-wrap:wrap;align-items:center}\n  #eyeshape button{padding:3px 9px;border-radius:12px;border:2px solid rgba(255,255,255,.45);background:rgba(255,255,255,.12);color:#fff;font:600 12px sans-serif;cursor:pointer}\n  #eyeshape button.on{border-color:#fff;background:rgba(255,255,255,.35);box-shadow:0 0 0 2px rgba(255,255,255,.55)}");
+rep("  bustIn.value = Math.round(bustS*100);", "  { const sr = document.getElementById('eyeshape'), mk = ()=> sr.querySelectorAll('button').forEach(b=> b.classList.toggle('on', b.dataset.s === eyeShape));\n    sr.querySelectorAll('button').forEach(b=> b.addEventListener('click', e=>{ e.stopPropagation(); eyeShape = b.dataset.s; mk(); saveAvatar(); for(const k in skinRigs) if(skinRigs[k].setEyeShape) skinRigs[k].setEyeShape(eyeShape); })); mk(); }\n  bustIn.value = Math.round(bustS*100);");
+fs.writeFileSync(f, h);
