@@ -25,6 +25,22 @@ function _samPose(o, S){
   o.kat.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(ex, d, ez));
   o.kat.position.copy(hp).addScaledVector(d, .16);
 }
+// 鞘（さや）: 左の腰に差す。刀を抜いていないあいだは、柄（つか）が前に出ている。抜いた（敵を見つけた）あいだは柄が消えて、手に刀が出る
+function _samSheath(){
+  const g = new THREE.Group(), lac = new THREE.MeshStandardMaterial({color:0x14141a, roughness:.35, metalness:.25}), gold = new THREE.MeshStandardMaterial({color:0xd4a63a, metalness:1, roughness:.3}), navy = new THREE.MeshStandardMaterial({color:0x1c2058, roughness:.6});
+  const sh = new THREE.Mesh(new THREE.CylinderGeometry(.03, .027, .84, 12), lac); sh.scale.set(.8, 1, 1); sh.position.y = -.42; g.add(sh);
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(.027, 10, 8), gold); tip.scale.set(.8, 1.4, 1); tip.position.y = -.84; g.add(tip);
+  const mouth = new THREE.Mesh(new THREE.CylinderGeometry(.034, .034, .035, 12), gold); mouth.scale.set(.8, 1, 1); mouth.position.y = -.02; g.add(mouth);
+  const cord = new THREE.Mesh(new THREE.TorusGeometry(.05, .007, 6, 14), new THREE.MeshLambertMaterial({color:0xb8202c})); cord.position.y = -.2; cord.rotation.y = Math.PI/2; g.add(cord);
+  const hilt = new THREE.Group();
+  const tsuba = new THREE.Mesh(new THREE.CylinderGeometry(.055, .055, .008, 20), navy); tsuba.position.y = .005; hilt.add(tsuba);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(.055, .0045, 6, 20).rotateX(Math.PI/2), gold); rim.position.y = .005; hilt.add(rim);
+  const tsuka = new THREE.Mesh(new THREE.CylinderGeometry(.02, .018, .26, 10), navy); tsuka.scale.set(1.1, 1, .85); tsuka.position.y = .14; hilt.add(tsuka);
+  const kas = new THREE.Mesh(new THREE.CylinderGeometry(.021, .019, .02, 10), gold); kas.scale.set(1.1, 1, .85); kas.position.y = .27; hilt.add(kas);
+  g.add(hilt);
+  const root = new THREE.Group(); g.rotation.x = 1.3; g.rotation.z = -.12; root.add(g); root.position.set(.25, .98, -.02);        // 左腰（+x）、柄を前へ、鞘の先は後ろ下へ
+  return {g:root, hilt};
+}
 function _samUpdate(o, dt){
   const S = o.sam || (o.sam = {st:'idle', t:0, dur:.5, cd:0, spCd:2 + Math.random()*3, tgt:null, scan:Math.random()*.4, hit:false, wait:Math.random()*3, mv:false});
   const v = o.v; S.cd -= dt; S.spCd -= dt; S.scan -= dt;
@@ -64,5 +80,7 @@ function _samUpdate(o, dt){
   }
   o.ph += dt*(want ? (run ? 12 : 5.5) : 0); const sw = want ? Math.sin(o.ph)*(run ? .9 : .55) : 0;
   o.g.position.set(o.x, heightAt(o.x, o.z), o.z); o.g.rotation.y = o.yaw; o.g.visible = pd < 120;
-  if(o.g.visible){ o.g.updateMatrixWorld(true); _vrmPose(o, sw, false, want); _samPose(o, S); }
+  const drawn = !!T || S.st !== 'idle';                                       // 敵を見つけたときだけ刀を抜く
+  if(o.kat) o.kat.visible = drawn; if(o.sheath) o.sheath.hilt.visible = !drawn;
+  if(o.g.visible){ o.g.updateMatrixWorld(true); _vrmPose(o, sw, false, want); if(drawn) _samPose(o, S); }
 }
