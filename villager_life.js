@@ -77,6 +77,12 @@ function makeVillager(v, i, spec){
   else if(tod > o.nt1 || tod < o.nt2){ o.rolled = true; o.stayOut = _vlR(o) < .14; if(!o.stayOut) _vilEnter(o, true); }      // 夜に近づいたときは、すでに家の中にいる
   o.g.scale.setScalar(sc); o.g.rotation.order = 'YXZ'; o.g.position.set(o.x, heightAt(o.x, o.z), o.z); scene.add(o.g); villagers.push(o); return o;
 }
+function _vlStartChat(o){                                                // 近くの手のあいた村人を誘って、間に歩みよって立ち話をする
+  let best = null, bd = 16; for(const q of villagers){ if(q === o || q.dead || q.gone || q.v !== o.v || q.mode !== 'day' || q.chat || q.work || q.role || q.samurai || q.scared > 0 || !q.vrm) continue; const d = Math.hypot(q.x - o.x, q.z - o.z); if(d > 2.2 && d < bd){ bd = d; best = q; } }
+  if(!best || !o.vrm) return; const dx = best.x - o.x, dz = best.z - o.z, d = Math.hypot(dx, dz), ux = dx/d, uz = dz/d, mx = (o.x + best.x)/2, mz = (o.z + best.z)/2, T = 9 + Math.random()*12;
+  o.chat = {p:best, t:T, on:false}; best.chat = {p:o, t:T, on:false};
+  o.tx = mx - ux*.85; o.tz = mz - uz*.85; o.moving = true; o.wait = 0; best.tx = mx + ux*.85; best.tz = mz + uz*.85; best.moving = true; best.wait = 0;
+}
 function _vlR(o){ const x = Math.sin(o.idx*127.1 + performance.now()*.311 + o.ph*57.3 + o.x*3.7)*43758.5453; return x - Math.floor(x); }      // 世界の乱数は決まった並びなので、夜ごとの運だめしには時刻を混ぜる
 function removeVillager(o){ scene.remove(o.g); o.gone = true; }
 // ---- 家の中の暮らし: 入口から奥へ歩いて入り、布団で眠る人と、起きたまま屋内で朝まで過ごす人がいる。姿は消えない ----
@@ -176,6 +182,12 @@ function updateVillagers(dt){
       let nr = null, nd = 24; for(const q of onis){ if(q.dead || q.gone) continue; const d = Math.hypot(q.x - o.x, q.z - o.z); if(d < nd){ nd = d; nr = q; } }
       if(nr){ const ang = Math.atan2(o.z - nr.z, o.x - nr.x) + Math.sin(performance.now()*.0013 + o.idx*2.3)*.9; o.tx = o.x + Math.cos(ang)*14; o.tz = o.z + Math.sin(ang)*14; o.moving = true; o.wait = 0; }
     }
+    if(o.chat){ const c = o.chat, q = c.p; if(!q || q.dead || q.gone || q.mode !== 'day' || o.scared > 0 || !q.chat || q.chat.p !== o || (c.t -= dt) <= 0){ if(q && q.chat && q.chat.p === o) q.chat = null; o.chat = null; o.wait = Math.max(o.wait, .3); o.talking = false; }
+      else if(!c.on && !o.moving && Math.hypot(q.x - o.x, q.z - o.z) < 2.6) c.on = true; }
+    else if(o.mode === 'day' && o.wait > 0 && !o.work && o.scared <= 0 && !o.role && pd >= 3.6){ o._ct = (o._ct || 0) - dt; if(o._ct <= 0){ o._ct = 2 + Math.random()*4; if(Math.random() < .45) _vlStartChat(o); } }
+    if(o.chat && o.chat.on && pd >= 3.6 && o.scared <= 0){                                               // 向かい合って立ち止まり、身ぶりをまじえて話す
+      const q = o.chat.p; o.moving = false; o.work = false; o.wait = Math.max(o.wait, .5); const ty = Math.atan2(q.x - o.x, q.z - o.z); let dy = ty - o.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); o.yaw += dy*Math.min(1, dt*5); o.talking = true;
+    } else o.talking = false;
     if(o.mode === 'day' && pd < 3.6 && !(o.stayOut && o.scared > 0)){                                   // 近づくと立ち止まって、こちらを向く（時々手を振る）
       o.moving = false; o.work = false; const ty = Math.atan2(px, pz); let dy = ty - o.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); o.yaw += dy*Math.min(1, dt*4);
       o.wave -= dt; if(o.wave < -5) o.wave = 1.6; o.wait = Math.max(o.wait, .5);
@@ -330,6 +342,13 @@ function _vaim(o, name, child, dx, dy, dz){                                // �
     _vaim(o, 'J_Bip_R_UpperArm', 'J_Bip_R_LowerArm', -.3, -.55 + up*.9, .55); _vaim(o, 'J_Bip_R_LowerArm', 'J_Bip_R_Hand', -.1, .1 + up*1.0 - Math.max(0, -hs)*.5, .95);
     _vaim(o, 'J_Bip_L_UpperArm', 'J_Bip_L_LowerArm', .35, -.7, .5); _vaim(o, 'J_Bip_L_LowerArm', 'J_Bip_L_Hand', .1, -.25, 1);
     if(hs < -.9 && !o._hit){ o._hit = true; if(Math.hypot(player.pos.x - o.x, player.pos.z - o.z) < 16) Snd.sfx('hit', .2); } else if(hs > 0) o._hit = false;
+  }
+  if(o.talking && !want && !W && !o.work){                                  // 立ち話: 話す側は手ぶり・うなずき、聞く側は小さくうなずく（話し手は交互に入れかわる）
+    const spk = Math.sin(t*.55 + o.idx*2.3) > -.15, g1 = Math.sin(t*3.3 + o.idx), g2 = Math.sin(t*4.7 + o.idx*1.7);
+    if(spk){ _vaim(o, 'J_Bip_R_UpperArm', 'J_Bip_R_LowerArm', -.45, -.55, .55); _vaim(o, 'J_Bip_R_LowerArm', 'J_Bip_R_Hand', -.3 + g1*.25, .15 + g2*.35, .9);
+      if(Math.sin(t*.9 + o.idx) > .2){ _vaim(o, 'J_Bip_L_UpperArm', 'J_Bip_L_LowerArm', .45, -.6, .5); _vaim(o, 'J_Bip_L_LowerArm', 'J_Bip_L_Hand', .3 - g2*.2, .0 + g1*.3, .9); }
+      _vset(o, 'J_Bip_C_Head', .05 + Math.max(0, g1)*.1, Math.sin(t*1.3 + o.idx)*.18, Math.sin(t*1.1 + o.idx)*.05); _vset(o, 'J_Bip_C_Spine', .02 + Math.max(0, g2)*.03, 0, 0); }
+    else { _vset(o, 'J_Bip_C_Head', .05 + Math.max(0, Math.sin(t*1.9 + o.idx))*.14, Math.sin(t*.7 + o.idx)*.1, 0); }
   }
   const hip = o.bones['J_Bip_C_Hips']; if(hip){ if(o.hy0 === undefined) o.hy0 = hip.position.y; hip.position.y = o.hy0 + (want ? Math.abs(Math.sin(o.ph))*.02 : 0); }
 }
