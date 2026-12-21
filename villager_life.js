@@ -244,10 +244,30 @@ function _vrmClone(female, role){
   if(vr) root.traverse(n=>{ if(!n.isMesh) return; const ms = Array.isArray(n.material) ? n.material : [n.material]; const out = ms.map(m=>{ const mm = /Tops_01_CLOTH(_0\d)/.exec(m.name || ''); return (mm && vr[mm[1]]) ? _vrmVarMat(m, vr[mm[1]]) : m; }); n.material = Array.isArray(n.material) ? out : out[0]; });
   if(role === 'chief') root.traverse(n=>{ if(!n.isMesh) return; const ms = Array.isArray(n.material) ? n.material : [n.material]; const out = ms.map(m=> /HAIR|FaceBrow/.test(m.name || '') ? _vrmVarMat(m, '#ecece8') : m); n.material = Array.isArray(n.material) ? out : out[0]; });          // 白髪・白い眉
   for(const a of (src.userData.acc || []).concat(role ? (src.userData['acc_' + role] || []) : [])){ const b = bones[a.bone]; if(b){ const m = new THREE.Mesh(a.geo, a.mat); m.frustumCulled = false; b.add(m); } }
-  if(role === 'samurai') try{ _vrmHakama(g, bones); }catch(e){ console.warn('hakama', e); }
+  if(role === 'samurai') try{ _vrmHakama(g, bones); _vrmSamuraiHair(g, bones); }catch(e){ console.warn('hakama', e); }
   return {g, vrm:true, bones, rest:src.userData.rest, female, vrole:role};
 }
 // 侍の袴（馬乗袴）: 着物の帯の上、おへその高さまで引き上げてはく。前に細かいひだ・背中に腰板・腰に白い紐。腰から膝までは筒、膝から下は左右の脚に分かれて、足首までまっすぐ広がる
+// 侍の髪: 元の髪をかくして、頭にぴったりした黒い髪（月代をそらず、きっちりなでつけた形）と、後ろ上でまとめた髷（ちょんまげ）をつける
+function _vrmSamuraiHair(g, bones){
+  g.updateMatrixWorld(true);
+  const hb = bones['J_Bip_C_Head']; if(!hb) return;
+  let face = null; g.traverse(n=>{ if(n.isMesh && /^Face/.test(n.name) && !face) face = n; });
+  g.traverse(n=>{ if(!n.isMesh) return; if(n.name === 'Hair'){ n.visible = false; return; }
+    const ms = Array.isArray(n.material) ? n.material : [n.material]; if(ms.some(m=> /HairBack/.test(m.name || ''))){ const out = ms.map(m=>{ if(!/HairBack/.test(m.name || '')) return m; const c = m.clone(); c.visible = false; return c; }); n.material = Array.isArray(n.material) ? out : out[0]; } });
+  if(!face) return;
+  const bb = new THREE.Box3().setFromObject(face), c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
+  const toLocal = (geo)=>{ const p = geo.attributes.position, v = new THREE.Vector3(); for(let i=0;i<p.count;i++){ v.fromBufferAttribute(p, i); hb.worldToLocal(v); p.setXYZ(i, v.x, v.y, v.z); } p.needsUpdate = true; geo.computeVertexNormals(); return geo; };
+  const hairM = new THREE.MeshLambertMaterial({color:0x17171c, emissive:0x050507, side:THREE.DoubleSide}), tieM = new THREE.MeshLambertMaterial({color:0xf0ece0});
+  const rx = sz.x/2*1.07, ry = sz.y/2*1.02, rz = sz.z/2*1.06, cy = bb.min.y + sz.y*.48;
+  const dome = new THREE.SphereGeometry(1, 28, 16, 0, Math.PI*2, 0, 1.62); dome.scale(rx, ry, rz); dome.rotateX(-.33); dome.translate(c.x, cy + ry*.1, c.z - sz.z*.02);      // 前は額のきわ、うしろはうなじまで
+  const cap = new THREE.Mesh(toLocal(dome), hairM); cap.frustumCulled = false; hb.add(cap);
+  const top = cy + ry*.95, bz = c.z - rz*.45;
+  const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(c.x, top - .02, bz), new THREE.Vector3(c.x, top + sz.y*.2, bz - rz*.25), new THREE.Vector3(c.x, top + sz.y*.42, bz + rz*.05), new THREE.Vector3(c.x, top + sz.y*.4, bz + rz*.55)]);
+  const knot = new THREE.Mesh(toLocal(new THREE.TubeGeometry(curve, 14, sz.x*.075, 8, false)), hairM); knot.frustumCulled = false; hb.add(knot);       // 前へ倒れた髷
+  const tie = new THREE.TorusGeometry(sz.x*.085, sz.x*.018, 6, 14); tie.rotateX(Math.PI/2); tie.translate(c.x, top + sz.y*.1, bz - rz*.1); const tm = new THREE.Mesh(toLocal(tie), tieM); tm.frustumCulled = false; hb.add(tm);      // 根もとの白い元結
+  const tail = new THREE.Mesh(toLocal(new THREE.CylinderGeometry(sz.x*.05, sz.x*.025, sz.y*.18, 8).translate(c.x, top + sz.y*.52, bz + rz*.7)), hairM); tail.frustumCulled = false; hb.add(tail);      // 髷の先
+}
 let _hkTex = null;
 function _hkMake(){
   if(_hkTex) return _hkTex;
