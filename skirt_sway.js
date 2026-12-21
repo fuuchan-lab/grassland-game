@@ -26,7 +26,7 @@ function updateSkirtSway(dt){
   const live = Math.abs(_sk.x) + Math.abs(_sk.z) + Math.abs(_sk.y) + Math.abs(_sk.vx) + Math.abs(_sk.vz) + Math.abs(_sk.vy) + _sk.amp > .003;
   if(!live && !_sk.dirty) return;
   const t = performance.now()*.001;
-  for(const k of ['blazer', 'dress']){
+  for(const k of ['blazer', 'dress', 'sailorW', 'sailorB']){
     const p = rig.pieces[k]; if(!p || !p.mesh.visible) continue;
     let S = _sk.st.get(p); if(!S){ S = _skPrep(p); _sk.st.set(p, S); }
     const a = S.pos.array, n = S.idx.length, am = _sk.amp;

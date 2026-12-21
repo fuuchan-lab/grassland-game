@@ -21,3 +21,14 @@ function faceTweak(D, idx, pos, base){
     for(const v of L){ const x = base[v*3], ax = Math.abs(x), t = Math.max(0, Math.min(1, (ax - .028*s)/(.04*s))); if(t <= 0) continue; const m = mean(x); if(base[v*3+1] > m - .0005){ const e = t*t*(1.4 - .4*t); setP(v, x + Math.sign(x)*.0035*s*e, base[v*3+1] + .0065*s*e, base[v*3+2] + .001*e); } }
   }
 }
+// 女性の横髪（耳の前にたれる毛束）を、顔の内側（中心寄り）へ寄せる。頭のてっぺんの髪は動かさない
+function hairSideTweak(D, idx, pos, base){
+  if(!D.nb) return; const seen = new Set();
+  D.mats.forEach((m, mi)=>{
+    if(!/_Hair_00_HAIR|HairBack|^PONYTAIL/.test(m.n)) return; const gr = D.groups[mi];
+    for(let q=gr[0]; q<gr[0]+gr[1]; q++){ const v = idx[q]; if(seen.has(v)) continue; seen.add(v);
+      const x = pos[v*3], y = pos[v*3+1], z = pos[v*3+2], ax = Math.abs(x); if(ax < .052 || z < -.03 || y > 1.56 || y < 1.15) continue;
+      const w = Math.min(1, (1.56 - y)/.1), nx = Math.sign(x)*(ax - (ax - .05)*.6*w);
+      pos[v*3] = base[v*3] = nx; }
+  });
+}
