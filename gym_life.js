@@ -33,11 +33,11 @@ function applyGym(rig){
   let cut = G.ring[0]; for(const y of G.ring) if(Math.abs(y - want) < Math.abs(cut - want)) cut = y; cut -= .004;      // 三角形のならぶ段にそろえて切る
   if(saved){ G.sdel = G.sdel || new Set(GYM_DEL); for(const t of GYM_DEL){ const a = arr[t*3]; arr[t*3+1] = arr[t*3+2] = a; } }          // 消した面（シャツの裾を含む）はエディタの番号どおり
   if(saved){                                                                                         // 保存した編集のあと、正面に垂れ下がるベロやギザギザを、なめらかな裾の線で切りそろえる
-    const hm = v=>.865 + .035*Math.min(1, Math.abs(G.ox[v])/.13);
+    const hm = v=>.895 + .035*Math.min(1, Math.abs(G.ox[v])/.13);
     for(let i=0;i<G.c;i+=3){ const a = arr[G.s+i], b = arr[G.s+i+1], d = arr[G.s+i+2]; if(a === b) continue; if(G.ys[a] < hm(a) - .004 || G.ys[b] < hm(b) - .004 || G.ys[d] < hm(d) - .004) arr[G.s+i+1] = arr[G.s+i+2] = a; }      // 一か所でも線より下に出ている面は消す（とがった先を残さない）
   }
   if(kind === 'bloomers'){                                                                           // ブルマの裾はV型: 内もも側が低く、腰（外側）へ向かって斜めに高くなる
-    const thr = v=>{ const t = Math.max(0, Math.min(1, (Math.abs(G.ox[v]) - G.cx + .07)/.17)); return cut + .005 - .05 + .115*t; }, keptV = new Set(), cutV = new Set();
+    const thr = v=>{ const t = Math.max(0, Math.min(1, (Math.abs(G.ox[v]) - G.cx + .07)/.17)); return cut + .005 - .018 + .115*t; }, keptV = new Set(), cutV = new Set();
     for(let i=0;i<G.c;i+=3){ const a = arr[G.s+i], b = arr[G.s+i+1], d = arr[G.s+i+2];
       if(saved ? G.sdel.has((G.s + i)/3) : (G.ys[a] < thr(a) - .001 || G.ys[b] < thr(b) - .001 || G.ys[d] < thr(d) - .001)){ cutV.add(a); cutV.add(b); cutV.add(d); arr[G.s+i] = arr[G.s+i+1] = arr[G.s+i+2] = a; }
       else { keptV.add(a); keptV.add(b); keptV.add(d); } }

@@ -77,11 +77,12 @@ function makeVillager(v, i, spec){
   else if(tod > o.nt1 || tod < o.nt2){ o.rolled = true; o.stayOut = _vlR(o) < .14; if(!o.stayOut) _vilEnter(o, true); }      // 夜に近づいたときは、すでに家の中にいる
   o.g.scale.setScalar(sc); o.g.rotation.order = 'YXZ'; o.g.position.set(o.x, heightAt(o.x, o.z), o.z); scene.add(o.g); villagers.push(o); return o;
 }
-function _vlStartChat(o){                                                // 近くの手のあいた村人を誘って、間に歩みよって立ち話をする
-  let best = null, bd = 16; for(const q of villagers){ if(q === o || q.dead || q.gone || q.v !== o.v || q.mode !== 'day' || q.chat || q.work || q.role || q.samurai || q.scared > 0 || !q.vrm) continue; const d = Math.hypot(q.x - o.x, q.z - o.z); if(d > 2.2 && d < bd){ bd = d; best = q; } }
-  if(!best || !o.vrm) return; const dx = best.x - o.x, dz = best.z - o.z, d = Math.hypot(dx, dz), ux = dx/d, uz = dz/d, mx = (o.x + best.x)/2, mz = (o.z + best.z)/2, T = 9 + Math.random()*12;
-  o.chat = {p:best, t:T, on:false}; best.chat = {p:o, t:T, on:false};
-  o.tx = mx - ux*.85; o.tz = mz - uz*.85; o.moving = true; o.wait = 0; best.tx = mx + ux*.85; best.tz = mz + uz*.85; best.moving = true; best.wait = 0;
+function _vlStartChat(o){                                                // 近くの手のあいた村人（1〜2人）を誘って、輪になって立ち話をする
+  if(!o.vrm) return; const c = []; for(const q of villagers){ if(q === o || q.dead || q.gone || q.v !== o.v || q.mode !== 'day' || q.chat || q.work || q.role || q.samurai || q.scared > 0 || !q.vrm) continue; const d = Math.hypot(q.x - o.x, q.z - o.z); if(d > 2.2 && d < 16) c.push({q, d}); }
+  if(!c.length) return; c.sort((a, b)=> a.d - b.d); const m = [o, c[0].q]; if(c.length > 1 && Math.random() < .5) m.push(c[1].q);
+  let cx = 0, cz = 0; for(const q of m){ cx += q.x; cz += q.z; } cx /= m.length; cz /= m.length;
+  const G = {m, cx, cz, t:9 + Math.random()*12, end:false}, r = m.length === 2 ? .85 : 1.05, a0 = Math.atan2(o.z - cz, o.x - cx);
+  m.forEach((q, k)=>{ const a = a0 + k*6.2832/m.length; q.chat = {g:G, on:false}; q.tx = cx + Math.cos(a)*r; q.tz = cz + Math.sin(a)*r; q.moving = true; q.wait = 0; });
 }
 function _vlR(o){ const x = Math.sin(o.idx*127.1 + performance.now()*.311 + o.ph*57.3 + o.x*3.7)*43758.5453; return x - Math.floor(x); }      // 世界の乱数は決まった並びなので、夜ごとの運だめしには時刻を混ぜる
 function removeVillager(o){ scene.remove(o.g); o.gone = true; }
@@ -182,11 +183,12 @@ function updateVillagers(dt){
       let nr = null, nd = 24; for(const q of onis){ if(q.dead || q.gone) continue; const d = Math.hypot(q.x - o.x, q.z - o.z); if(d < nd){ nd = d; nr = q; } }
       if(nr){ const ang = Math.atan2(o.z - nr.z, o.x - nr.x) + Math.sin(performance.now()*.0013 + o.idx*2.3)*.9; o.tx = o.x + Math.cos(ang)*14; o.tz = o.z + Math.sin(ang)*14; o.moving = true; o.wait = 0; }
     }
-    if(o.chat){ const c = o.chat, q = c.p; if(!q || q.dead || q.gone || q.mode !== 'day' || o.scared > 0 || !q.chat || q.chat.p !== o || (c.t -= dt) <= 0){ if(q && q.chat && q.chat.p === o) q.chat = null; o.chat = null; o.wait = Math.max(o.wait, .3); o.talking = false; }
-      else if(!c.on && !o.moving && Math.hypot(q.x - o.x, q.z - o.z) < 2.6) c.on = true; }
+    if(o.chat){ const G = o.chat.g;
+      if(G.end || G.m.some(q=> q.dead || q.gone || q.mode !== 'day' || q.scared > 0 || !q.chat || q.chat.g !== G)){ G.end = true; o.chat = null; o.wait = Math.max(o.wait, .3); o.talking = false; }
+      else { if(G.m[0] === o && (G.t -= dt) <= 0) G.end = true; if(!o.chat.on && !o.moving && Math.hypot(G.cx - o.x, G.cz - o.z) < 2.4) o.chat.on = true; } }
     else if(o.mode === 'day' && o.wait > 0 && !o.work && o.scared <= 0 && !o.role && pd >= 3.6){ o._ct = (o._ct || 0) - dt; if(o._ct <= 0){ o._ct = 2 + Math.random()*4; if(Math.random() < .45) _vlStartChat(o); } }
-    if(o.chat && o.chat.on && pd >= 3.6 && o.scared <= 0){                                               // 向かい合って立ち止まり、身ぶりをまじえて話す
-      const q = o.chat.p; o.moving = false; o.work = false; o.wait = Math.max(o.wait, .5); const ty = Math.atan2(q.x - o.x, q.z - o.z); let dy = ty - o.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); o.yaw += dy*Math.min(1, dt*5); o.talking = true;
+    if(o.chat && o.chat.on && pd >= 3.6 && o.scared <= 0){                                               // 向かい合って立ち止まり、身ぶりをまじえて話す（2〜3人）
+      o.moving = false; o.work = false; o.wait = Math.max(o.wait, .5); const ty = Math.atan2(o.chat.g.cx - o.x, o.chat.g.cz - o.z); let dy = ty - o.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); o.yaw += dy*Math.min(1, dt*5); o.talking = true;
     } else o.talking = false;
     if(o.mode === 'day' && pd < 3.6 && !(o.stayOut && o.scared > 0)){                                   // 近づくと立ち止まって、こちらを向く（時々手を振る）
       o.moving = false; o.work = false; const ty = Math.atan2(px, pz); let dy = ty - o.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); o.yaw += dy*Math.min(1, dt*4);
