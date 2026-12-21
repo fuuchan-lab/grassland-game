@@ -15,6 +15,15 @@ function gymPrep(rig){
   return rig._gy = {top:tmat, topO:tmat ? {map:tmat.map, em:tmat.emissiveMap} : null, body:bmat, bodyO:bmat ? {map:bmat.map, em:bmat.emissiveMap} : null, oy, tg, tys, torig:tg ? idx.array.slice(tg[0], tg[0]+tg[1]) : null, m, g, p, idx, s, c, orig:idx.array.slice(s, s+c), ys, ox, oz, ring:[...ring].sort((a,b)=>a-b), cx, mat, o:{map:mat.map, em:mat.emissiveMap, col:mat.color.getHex(), emc:mat.emissive.getHex(), emi:mat.emissiveIntensity}};
 }
 var _gymBodyTex = null;
+var _gymTint = {};
+function gymBodyTint(hex){                                                                          // 肌テクスチャの黒いペイント（ブルマの下地）を、選んだブルマの色にそろえた複製
+  if(_gymTint[hex]) return _gymTint[hex];
+  const cv = document.createElement('canvas'); cv.width = cv.height = 1024; const tx = new THREE.CanvasTexture(cv); tx.anisotropy = 4; _gymTint[hex] = tx;
+  const im = new Image(); im.onload = ()=>{ const c = cv.getContext('2d'); c.drawImage(im, 0, 0); const d = c.getImageData(0, 0, 1024, 1024), p = d.data, R = parseInt(hex.slice(1,3), 16), Gc = parseInt(hex.slice(3,5), 16), B = parseInt(hex.slice(5,7), 16);
+    for(let i=0;i<p.length;i+=4){ const l = (p[i] + p[i+1] + p[i+2])/3; if(l > 225) continue; const a = Math.min(1, (225 - l)/165); p[i] = p[i]*(1 - a) + R*a; p[i+1] = p[i+1]*(1 - a) + Gc*a; p[i+2] = p[i+2]*(1 - a) + B*a; }
+    c.putImageData(d, 0, 0); tx.needsUpdate = true; };
+  im.src = GYM_TEX.v0; return tx;
+}
 function applyGym(rig){
   if(!rig || !rig.D) return; const G = gymPrep(rig); if(!G) return;
   const fem = !!rig.D.nb, kind = outfitId === 'bloomers' ? (fem ? 'bloomers' : 'gym') : outfitId === 'gym' ? 'gym' : '';
@@ -50,7 +59,7 @@ function applyGym(rig){
   }
   const col = kind === 'bloomers' ? 0x101012 : 0x17171a;
   const bcol = (typeof design === 'object' && design && design.bloomers && design.bloomers.color) || '#101012';
-  if(saved && bcol.toLowerCase() !== '#101012'){ mat.map = mat.emissiveMap = null; mat.color.set(bcol); mat.emissive.set(bcol); mat.emissiveIntensity = .3; mat.needsUpdate = true; G.idx.needsUpdate = true; G.p.needsUpdate = true; return; }   // ブルマの色を変えたときは、その色の無地にする
+  if(saved && bcol.toLowerCase() !== '#101012'){ if(G.body){ const bt = gymBodyTint(bcol.toLowerCase()); G.body.map = G.body.emissiveMap = bt; G.body.needsUpdate = true; } mat.map = mat.emissiveMap = null; mat.color.set(bcol); mat.emissive.set(bcol); mat.emissiveIntensity = .3; mat.needsUpdate = true; G.idx.needsUpdate = true; G.p.needsUpdate = true; return; }   // ブルマの色を変えたときは、その色の無地にする
   if(saved){ G.tx.v1 = G.tx.v1 || new THREE.TextureLoader().load(GYM_TEX.v1); G.tx.v1.anisotropy = 4; mat.map = mat.emissiveMap = G.tx.v1; mat.color.setHex(G.o.col); mat.emissive.setHex(G.o.emc); mat.emissiveIntensity = G.o.emi; mat.needsUpdate = true; G.idx.needsUpdate = true; G.p.needsUpdate = true; return; }
   mat.map = null; mat.emissiveMap = null; mat.color.setHex(col); mat.emissive.setHex(col); mat.emissiveIntensity = .3; mat.needsUpdate = true; G.idx.needsUpdate = true; G.p.needsUpdate = true;
 }
