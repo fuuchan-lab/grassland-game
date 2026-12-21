@@ -76,7 +76,7 @@ function _sfFieldOk(v, cx, cz, yaw, W, D, others){
   const c = Math.cos(yaw), s = Math.sin(yaw); let mn = 1e9, mx = -1e9;
   for(let i=0;i<=4;i++) for(let k=0;k<=3;k++){
     const lx = (i/4 - .5)*W, lz = (k/3 - .5)*D, x = cx + lx*c + lz*s, z = cz - lx*s + lz*c, y = heightAt(x, z);
-    if(y < WATER + .9 || houseDist(x, z) < 9.5) return false; mn = Math.min(mn, y); mx = Math.max(mx, y);
+    if(y < WATER + .9 || houseDist(x, z) < 9.5) return false; for(const hh of v.houses) if(hh.type === 'kawara' && Math.hypot(x - hh.x, z - hh.z) < 17.5) return false; mn = Math.min(mn, y); mx = Math.max(mx, y);
     for(const p of (v.paths || [])) if(_sfDistSeg(x, z, p) < 2.6) return false;
     for(const w of _wells) if(Math.hypot(x - w.x, z - w.z) < 4.5) return false;
     for(const q of camps) if(Math.hypot(x - q.x, z - q.z) < 4.5) return false;
@@ -110,8 +110,8 @@ function _sfMakeField(v, x, z, yaw, kind, W, D, R){
 function _sfPlaceFields(v){
   let h = 7; const sid = String(v.id); for(let k=0;k<sid.length;k++) h = (Math.imul(h, 31) + sid.charCodeAt(k)) >>> 0; const R = _sfRand(h ^ 0x5bd1e995);
   const want = Math.max(1, Math.min(4, Math.round(v.houses.length/7))), others = []; let kindA = R() < .5;
-  for(let tr=0; tr<300 && others.length<want; tr++){
-    const a = R()*6.283, d = (.2 + R()*.85)*(v.r + 8), x = v.x + Math.cos(a)*d, z = v.z + Math.sin(a)*d, yaw = R()*6.283, W = 7.2, D = 5.2;
+  for(let tr=0; tr<900 && others.length<want; tr++){
+    const a = R()*6.283, d = R()*(v.r - 14)*.85, x = v.x + Math.cos(a)*d, z = v.z + Math.sin(a)*d, yaw = R()*6.283, W = 7.2, D = 5.2;
     if(!_sfFieldOk(v, x, z, yaw, W, D, others)) continue;
     others.push({x, z, W}); _sfMakeField(v, x, z, yaw, kindA ? 'carrot' : 'corn', W, D, R); kindA = !kindA;
   }

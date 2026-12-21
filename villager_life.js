@@ -247,19 +247,43 @@ function _vrmClone(female, role){
   if(role === 'samurai') try{ _vrmHakama(g, bones); }catch(e){ console.warn('hakama', e); }
   return {g, vrm:true, bones, rest:src.userData.rest, female, vrole:role};
 }
-// 侍の袴: 腰から足首までの、すそが広がった筒を、左右の脚の骨にそれぞれつける（脚の動きについていく）。腰にも短い筒
-const _hkMat = new THREE.MeshLambertMaterial({color:0x2c3350, side:THREE.DoubleSide, emissive:0x0c0e18}), _hkMat2 = new THREE.MeshLambertMaterial({color:0x1c1f30, side:THREE.DoubleSide});
+// 侍の袴（馬乗袴）: 着物の帯の上、おへその高さまで引き上げてはく。前に細かいひだ・背中に腰板・腰に白い紐。腰から膝までは筒、膝から下は左右の脚に分かれて、足首までまっすぐ広がる
+let _hkTex = null;
+function _hkMake(){
+  if(_hkTex) return _hkTex;
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64; const c = cv.getContext('2d');
+  c.fillStyle = '#2f3550'; c.fillRect(0,0,256,64);
+  for(let x=0;x<256;x+=4){ c.fillStyle = (x/4)%3 ? 'rgba(70,78,110,.35)' : 'rgba(10,12,24,.35)'; c.fillRect(x,0,2,64); }       // 仙台平のような細い縞
+  for(let x=0;x<256;x+=32){ c.fillStyle = 'rgba(0,0,0,.45)'; c.fillRect(x,0,3,64); c.fillStyle = 'rgba(120,130,170,.3)'; c.fillRect(x+3,0,2,64); }      // ひだ
+  const t = new THREE.CanvasTexture(cv); t.wrapS = THREE.RepeatWrapping; return _hkTex = t;
+}
 function _vrmHakama(g, bones){
   g.updateMatrixWorld(true);
-  const wp = n=> bones[n].getWorldPosition(new THREE.Vector3());
+  const W = n=> bones[n].getWorldPosition(new THREE.Vector3());
+  const hips = W('J_Bip_C_Hips'), neck = W('J_Bip_C_Neck'), sc = (neck.y - hips.y)/.448;
+  const lu = W('J_Bip_L_UpperLeg'), ru = W('J_Bip_R_UpperLeg'), lk = W('J_Bip_L_LowerLeg'), lf = W('J_Bip_L_Foot');
+  const yTop = hips.y + .21*sc, yCro = lu.y - .12*sc, yAnk = lf.y + .05, cx = (lu.x + ru.x)/2, cz = hips.z, hw = Math.abs(lu.x - ru.x)/2;
+  const mat = new THREE.MeshLambertMaterial({map:_hkMake(), side:THREE.DoubleSide, emissive:0x0a0c14}), dk = new THREE.MeshLambertMaterial({color:0x1d2034, side:THREE.DoubleSide});
   const toLocal = (geo, bone)=>{ const p = geo.attributes.position, v = new THREE.Vector3(); for(let i=0;i<p.count;i++){ v.fromBufferAttribute(p, i); bone.worldToLocal(v); p.setXYZ(i, v.x, v.y, v.z); } p.needsUpdate = true; geo.computeVertexNormals(); return geo; };
-  const frustum = (cx, cz, y0, y1, r0, r1, bone, mat)=>{ const geo = new THREE.CylinderGeometry(r0, r1, y0 - y1, 16, 1, true); geo.translate(cx, (y0 + y1)/2, cz); const m = new THREE.Mesh(toLocal(geo, bone), mat); m.frustumCulled = false; bone.add(m); };
-  for(const s of ['L', 'R']){
-    const up = bones['J_Bip_' + s + '_UpperLeg'], ft = bones['J_Bip_' + s + '_Foot']; if(!up || !ft) continue;
-    const a = up.getWorldPosition(new THREE.Vector3()), b = ft.getWorldPosition(new THREE.Vector3());
-    frustum(a.x, a.z, a.y + .02, b.y + .06, .105, .165, up, _hkMat);
-  }
-  const hp = bones['J_Bip_C_Hips']; if(hp){ const c = wp('J_Bip_C_Hips'), l = wp('J_Bip_L_UpperLeg'); frustum(c.x, c.z, c.y + .12, c.y - .34, .2, .26, hp, _hkMat2); }      // 腰のまわり（脚のあいだのすきま）
+  const tube = (x, z, y0, y1, r0, r1, zr, bone, m, rep)=>{ const geo = new THREE.CylinderGeometry(r0, r1, y0 - y1, 28, 1, true); geo.scale(1, 1, zr); geo.translate(x, (y0 + y1)/2, z); if(rep){ const uv = geo.attributes.uv; for(let i=0;i<uv.count;i++) uv.setX(i, uv.getX(i)*rep); } const me = new THREE.Mesh(toLocal(geo, bone), m); me.frustumCulled = false; bone.add(me); return me; };
+  const hb = bones['J_Bip_C_Hips']; if(!hb) return;
+  // 下半身は袴だけにする: 着物の裾（腰から下の布）の三角形を消す（その上に袴を重ねる）
+  const yCut = hips.y + .02*sc, V3 = new THREE.Vector3();
+  g.traverse(n=>{
+    if(!n.isSkinnedMesh || !n.geometry.index || !n.geometry.groups.length) return;
+    const ms = Array.isArray(n.material) ? n.material : [n.material], gs = n.geometry.groups.filter(q=> /Tops/.test((ms[q.materialIndex] || {}).name || '')); if(!gs.length) return;
+    const geo = n.geometry = n.geometry.clone(), pos = geo.attributes.position, idx = geo.index.array.slice(); n.updateMatrixWorld(true);
+    const low = i=> V3.fromBufferAttribute(pos, i).applyMatrix4(n.matrixWorld).y < yCut;
+    for(const q of gs) for(let k=q.start;k<q.start+q.count;k+=3){ if(low(idx[k]) && low(idx[k+1]) && low(idx[k+2])){ idx[k+1] = idx[k+2] = idx[k]; } }
+    geo.index = new THREE.BufferAttribute(idx, 1);
+  });
+  tube(cx, cz, yTop, yCro, .205*sc, .215*sc, .78, hb, mat, 2);                                                               // 腰からまたの高さまでの胴まわり（前にひだ）
+  for(const [s, u, x] of [['L', bones['J_Bip_L_UpperLeg'], lu.x], ['R', bones['J_Bip_R_UpperLeg'], ru.x]]){ if(!u) continue; tube(x*.9 + cx*.1, cz, yCro + .02, yAnk, .125*sc, .185*sc, 1, u, mat, 1); }      // 脚: 足首までまっすぐ広がる
+  // 腰の白い紐と、前の結び目
+  const him = new THREE.MeshLambertMaterial({color:0xeeeae0}); tube(cx, cz, yTop + .015, yTop - .03, .208*sc, .208*sc, .78, hb, him, 1);
+  const kn = new THREE.BoxGeometry(.07, .05, .03); kn.translate(cx, yTop - .01, cz + .205*sc*.78 + .02); const km = new THREE.Mesh(toLocal(kn, hb), him); hb.add(km);
+  // 背中の腰板（かたい板。少し明るい色）
+  const bp = new THREE.BoxGeometry(.2*sc, .11*sc, .015); bp.translate(cx, yTop - .03*sc, cz - .205*sc*.78 - .008); const bm = new THREE.Mesh(toLocal(bp, hb), new THREE.MeshLambertMaterial({color:0x4a5276})); hb.add(bm);
 }
 
 const _vq = new THREE.Quaternion(), _ve = new THREE.Euler();
