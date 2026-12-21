@@ -1,5 +1,5 @@
 // ===== 顔の調整（patch53 が installBlink の前に差し込む）=====
-// ・鼻を小さく（前への出っぱりと幅をへらす）  ・顎のとがりを少し削る（下あごをやや広く、先を少し上げる）  ・女性だけ、目じりに少しだけまつげ
+// ・鼻を小さく（前への出っぱりと幅をへらす）  ・女性だけ、目じりに少しだけまつげ
 function faceTweak(D, idx, pos, base){
   const mi = D.mats.findIndex(m=> /Face_00_SKIN/.test(m.n)); if(mi < 0) return;
   const gr = D.groups[mi], set = new Set(); for(let q=gr[0]; q<gr[0]+gr[1]; q++) set.add(idx[q]); const vs = [...set];
@@ -9,12 +9,10 @@ function faceTweak(D, idx, pos, base){
   if(tip < 0) return; const ty = pos[tip*3+1]; let zs = 0, zn = 0; for(const v of vs){ const x = pos[v*3], y = pos[v*3+1]; if(Math.abs(x) < .02*s && y > ty + .03*s && y < ty + .055*s){ zs += pos[v*3+2]; zn++; } }
   const zr = zn ? zs/zn : tz - .018*s;
   const setP = (v, x, y, z)=>{ pos[v*3] = base[v*3] = x; pos[v*3+1] = base[v*3+1] = y; pos[v*3+2] = base[v*3+2] = z; };
-  const yc = y0 + .08*s;
   for(const v of vs){
     let x = pos[v*3], y = pos[v*3+1], z = pos[v*3+2];
     const dn = Math.hypot(x/(.03*s), (y - ty)/(.032*s));                                         // 鼻
     if(dn < 1){ const w = 1 - dn, k = w*w*(3 - 2*w); z = z - Math.max(0, z - zr)*.42*k; x *= 1 - .2*k; y += (ty - y)*.12*k; }
-    if(y < yc){ const k = (yc - y)/(yc - y0), cx = Math.max(0, 1 - Math.abs(x)/(.06*s)); x *= 1 + .1*k; y += (yc - y)*.25*cx; }              // 顎
     setP(v, x, y, z);
   }
   if(D.nb){                                                                                      // 女性: 目じりに少しだけまつげ（アイラインの外側の上辺を、すこし上と外へ）
