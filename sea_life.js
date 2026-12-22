@@ -14,16 +14,15 @@ const _hs = (a, b)=>{ const s = Math.sin(a*127.1 + b*311.7)*43758.5453; return s
 const seaBodyMat = new THREE.MeshPhongMaterial({vertexColors:true, shininess:70, specular:0x8a9aa8, side:THREE.DoubleSide});
 const seaFinMat = new THREE.MeshPhongMaterial({vertexColors:true, transparent:true, opacity:.88, shininess:20, side:THREE.DoubleSide, depthWrite:false});
 const seaEyeMat = new THREE.MeshPhongMaterial({color:0x060606, shininess:120, specular:0xffffff}), seaEyeRing = new THREE.MeshPhongMaterial({color:0xe9e4c8, shininess:30});
-// 断面を並べて作る魚の胴（secs: [z, 背側の高さ, 腹側の高さ, 半幅]。尾 → 鼻先の順）。背と腹で厚みが違う本物の体型にできる
-function seaLoft(secs, colFn, segs=18){
-  const pos = [], col = [], idx = [], n = secs.length;
+// 断面を並べて作る魚の胴（secs: [z, 背側の高さ, 腹側の高さ, 半幅]。尾 → 鼻先の順）。UV は u=体の前後, v=胴まわり
+function seaLoft(secs, segs, zT, L){
+  const pos = [], uv = [], idx = [], n = secs.length;
   for(let i=0;i<n;i++){ const [z, tp, bt, hw] = secs[i];
-    for(let j=0;j<=segs;j++){ const a = j/segs*Math.PI*2, s = Math.sin(a), c = Math.cos(a); pos.push(hw*c, (s >= 0 ? tp : bt)*s, z); const k = colFn(s, c, z, i/(n-1), j); col.push(k[0], k[1], k[2]); } }
+    for(let j=0;j<=segs;j++){ const a = j/segs*Math.PI*2, s = Math.sin(a), c = Math.cos(a); pos.push(hw*c, (s >= 0 ? tp : bt)*s, z); uv.push((z - zT)/L, j/segs); } }
   for(let i=0;i<n-1;i++) for(let j=0;j<segs;j++){ const a = i*(segs+1) + j, b = a + segs + 1; idx.push(a, b, a+1, a+1, b, b+1); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 // 魚の泳ぎ: 頭はほぼ動かず、尾に向かって振れ幅が大きくなる進行波（S字）で胴・ひれ全体をくねらせる
-let _finMat = seaFinMat;
 function seaWaveMat(base, flat, L){
   const m = base.clone(); m.userData.uPh = {value:0}; m.userData.uAmp = {value:.1}; m.userData.uL = {value:L};
   m.onBeforeCompile = sh=>{ sh.uniforms.uPh = m.userData.uPh; sh.uniforms.uAmp = m.userData.uAmp; sh.uniforms.uL = m.userData.uL;
@@ -32,102 +31,168 @@ function seaWaveMat(base, flat, L){
   m.customProgramCacheKey = ()=> 'seawave' + (flat ? 'y' : 'x');
   return m;
 }
-function seaFin(pts, cols){
-  const pos = [], col = [], idx = [];
-  pts.forEach((p, i)=>{ pos.push(p[0], p[1], p[2]); const c = cols[Math.min(i, cols.length-1)]; col.push(c[0], c[1], c[2]); });
-  for(let i=1;i<pts.length-1;i++) idx.push(0, i, i+1);
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, _finMat); m.renderOrder = 1; return m;
-}
 // 体の輪郭: [t(尾0→鼻1), 背の高さ, 腹の高さ, 半幅]（体長Lに対する割合）
 const SEA_BODY = {
-  aji:    [[0,.012,.012,.008],[.08,.02,.02,.012],[.16,.03,.03,.02],[.26,.055,.05,.04],[.38,.085,.075,.062],[.5,.1,.09,.075],[.62,.1,.09,.078],[.72,.092,.085,.072],[.82,.075,.07,.058],[.9,.052,.05,.04],[.96,.028,.03,.022],[1,.005,.008,.006]],
-  tai:    [[0,.02,.02,.012],[.08,.04,.04,.02],[.16,.07,.07,.035],[.26,.13,.12,.06],[.38,.19,.17,.08],[.5,.22,.19,.088],[.62,.225,.195,.09],[.72,.22,.185,.088],[.8,.21,.16,.082],[.88,.175,.12,.07],[.94,.11,.08,.05],[.98,.05,.04,.03],[1,.012,.015,.01]],
-  saba:   [[0,.01,.01,.008],[.08,.018,.018,.012],[.16,.028,.028,.02],[.26,.05,.045,.04],[.38,.075,.07,.06],[.5,.088,.082,.072],[.6,.09,.085,.075],[.7,.085,.08,.07],[.8,.07,.065,.058],[.9,.048,.045,.04],[.96,.025,.025,.02],[1,.004,.006,.005]],
-  hirame: [[0,.004,.004,.02],[.08,.012,.01,.07],[.2,.022,.02,.16],[.35,.034,.03,.27],[.5,.04,.034,.32],[.65,.04,.034,.33],[.8,.034,.03,.3],[.9,.028,.024,.22],[.96,.02,.018,.12],[1,.006,.006,.02]]
+  aji:    [[0,.016,.016,.008],[.08,.022,.022,.012],[.16,.036,.035,.02],[.26,.062,.056,.038],[.38,.095,.084,.056],[.5,.116,.1,.066],[.62,.118,.102,.068],[.72,.108,.095,.064],[.82,.088,.078,.054],[.9,.062,.055,.038],[.96,.033,.033,.022],[1,.006,.008,.005]],
+  tai:    [[0,.03,.028,.012],[.08,.045,.042,.018],[.16,.075,.072,.03],[.26,.135,.12,.052],[.38,.19,.165,.07],[.5,.222,.185,.078],[.62,.232,.188,.08],[.72,.225,.18,.079],[.8,.205,.155,.074],[.87,.172,.118,.064],[.93,.122,.08,.048],[.97,.062,.048,.03],[1,.012,.016,.01]],
+  saba:   [[0,.014,.014,.007],[.08,.018,.018,.01],[.16,.028,.028,.017],[.26,.05,.045,.033],[.38,.075,.07,.05],[.5,.09,.085,.06],[.6,.093,.088,.063],[.7,.088,.083,.06],[.8,.073,.068,.05],[.9,.048,.046,.034],[.96,.025,.025,.019],[1,.003,.006,.004]],
+  hirame: [[0,.006,.006,.03],[.08,.014,.012,.075],[.2,.024,.02,.16],[.35,.034,.028,.25],[.5,.04,.032,.29],[.65,.042,.032,.29],[.78,.04,.03,.26],[.88,.034,.028,.2],[.95,.024,.022,.12],[1,.008,.008,.03]]
 };
 const _lerpSec = (arr, t)=>{ for(let i=0;i<arr.length-1;i++) if(t <= arr[i+1][0]){ const u = (t-arr[i][0])/(arr[i+1][0]-arr[i][0]); return [1,2,3].map(k=> arr[i][k] + (arr[i+1][k]-arr[i][k])*u); } return arr[arr.length-1].slice(1); };
 const _dk = (k, f)=> [k[0]*f, k[1]*f, k[2]*f];
-// 鱗: 斜めに並ぶうろこの明暗
-const _scale = (z, j, L)=>{ const r = Math.floor(z/L*46), q = j + (r % 2)*.5; return .93 + .07*Math.abs(Math.sin(q*1.9)*Math.cos(r*1.3)); };
+const _vn = (x, y)=>{ const ix = Math.floor(x), iy = Math.floor(y), u = x-ix, v = y-iy, su = u*u*(3-2*u), sv = v*v*(3-2*v); return (_hs(ix,iy)*(1-su) + _hs(ix+1,iy)*su)*(1-sv) + (_hs(ix,iy+1)*(1-su) + _hs(ix+1,iy+1)*su)*sv; };
+// うろこ: 後ろ側のふちが影になる重なり。 n=体長方向の列数, m=胴まわりの数。戻り値 0..1
+const _scl = (t, v, n, m)=>{ const r = Math.floor(t*n), q = v*m + (r & 1)*.5, fx = t*n - r, fy = q - Math.floor(q) - .5; return _sst(.62, 1.05, Math.hypot(1 - fx, fy*1.7)); };
+// ---- 体の模様（テクスチャ）: u=体の前後(尾0→鼻1), v=胴まわり(.25が背, .75が腹) ----
 const SEA_SPEC = {
-  // アジ: 背は青緑、腹は銀白。体側の中ほどに黄みの側線と、尾の付け根にとげ状のゼイゴ。えらぶたの上に黒い斑
-  aji:    {L:.36, col:(s,c,z,t,j,L)=>{ let k = _mix([.93,.95,.93],[.3,.52,.5], _sst(-.15,.45,s)); if(s > .05 && s < .42) k = _mix(k,[.42,.6,.52],.25);
-            if(Math.abs(s-.08) < .1 && Math.abs(c) > .8) k = t < .38 ? [.8,.7,.3] : _mix(k,[.7,.66,.4],.6);
-            if(t > .8 && t < .86 && Math.abs(c) > .75 && s > .1 && s < .6) k = [.07,.08,.09];
-            if(t > .84 && t < .865) k = _dk(k, .72); if(t > .9) k = _mix(k,[.35,.42,.42],.35*_sst(0,.4,s));
-            return _dk(k, _scale(z, j, L)); }},
-  // タイ(マダイ): 桃〜赤の体に瑠璃色の小さな点。額が高く盛り上がり、口は小さい
-  tai:    {L:.5, col:(s,c,z,t,j,L)=>{ let k = _mix([.99,.86,.84],[.86,.33,.3], _sst(-.35,.55,s)); if(s > -.2){ const h1 = _hs(Math.round(z/L*70), Math.round(Math.atan2(s,c)*6)); if(h1 > .88) k = [.22,.5,.95]; }
-            if(t > .86 && t < .875) k = _dk(k,.78); if(t > .88 && s > .45) k = _mix(k,[.7,.2,.22],.35); if(t > .95) k = _mix(k,[.8,.3,.3],.5);
-            return _dk(k, _scale(z, j, L)); }},
-  // サバ: 背は青緑で黒い波状の縞、腹は銀白で黄みを帯びる。頭はとがり、目は大きい
-  saba:   {L:.42, col:(s,c,z,t,j,L)=>{ let k = _mix([.95,.95,.9],[.12,.46,.5], _sst(-.1,.35,s)); if(s > .12){ const w = Math.sin(t*58 + s*9 + Math.sin(c*5)*1.4); if(w > .15) k = _mix(k,[.05,.1,.16],.88*_sst(.12,.4,s)); }
-            if(s < -.1) k = _mix(k,[.98,.95,.82],.2); if(t > .84 && t < .86) k = _dk(k,.8); if(t > .88) k = _mix(k,[.1,.28,.34],.35*_sst(0,.4,s));
-            return _dk(k, _scale(z, j, L)); }},
-  // ヒラメ: 上面(目のある左側)は砂色のまだら、下面は白。ふちを背びれ・しりびれがぐるりと囲む
-  hirame: {L:.6, col:(s,c,z,t,j,L)=>{ if(s < 0) return [.94,.93,.88]; const u = Math.round(z/L*22), v = Math.round(c*8); const sp = _hs(u, v); let k = _mix([.5,.4,.27],[.66,.55,.38], _hs(u*2+1, v*2));
-            if(sp > .84) k = [.2,.15,.1]; else if(sp > .8) k = [.84,.78,.58]; if(Math.abs(c) > .86) k = _mix(k,[.4,.32,.2],.5);
-            return _dk(k, .95 + .05*_hs(Math.round(z/L*60), Math.round(c*14))); }}
+  // マアジ: 背は暗い青緑、腹は銀白。えらぶたの上端に黒い斑。前で背側へ弓なりになる側線と、後半の硬いうろこ(ゼイゴ)
+  aji: {L:.36, col:(s,c,t,v)=>{
+    let k = _mix([.93,.95,.96], [.62,.72,.66], _sst(-.3,.15,s)); k = _mix(k, [.3,.47,.36], _sst(.12,.42,s)); k = _mix(k, [.09,.22,.22], _sst(.48,.85,s));
+    k = _mix(k, [.82,.76,.45], .28*Math.exp(-Math.pow((s-.12)/.16,2)));                                                     // 体側の黄みの光沢
+    const ll = .02 + .36*_sst(.46,.74,t); if(t < .76 && Math.abs(c) > .5){ const d = Math.abs(s-ll);
+      if(t < .5 && d < .11){ const p = (t*46) % 1; k = _mix(k, [.78,.68,.34], .85); if(p < .2 || d > .085) k = _dk(k, .55); else if(p > .7) k = _mix(k, [1,.95,.7], .5); } else if(d < .025) k = _mix(k, [.5,.42,.2], .8); }
+    k = _dk(k, 1 - .1*_scl(t, v, 90, 80)*(t < .76 ? 1 : 0));
+    const gx = .765 + .035*s*s; if(Math.abs(t-gx) < .006 && s < .6) k = _dk(k, .62);                                         // えらぶたのふち
+    if(t > .765) k = _mix(k, [.88,.9,.88], .25*(1 - _sst(0,.45,s)));
+    if(Math.hypot((t-.772)/.022, (s-.45)/.14) < 1 && Math.abs(c) > .5) k = [.04,.05,.07];                                    // えら蓋の黒斑
+    if(t > .9 && Math.abs(s + .12 - (t-.9)*2) < .03) k = _dk(k,.4);                                                          // 口の切れ目
+    return k; }},
+  // マサバ: 背は青緑に黒い虫食い状の波模様。腹には模様がなく銀白
+  saba: {L:.42, col:(s,c,t,v)=>{
+    let k = _mix([.95,.95,.93], [.75,.8,.78], _sst(-.35,.05,s)); k = _mix(k, [.13,.45,.47], _sst(.04,.3,s)); k = _mix(k, [.05,.2,.33], _sst(.55,.95,s));
+    k = _mix(k, [.66,.58,.72], .22*Math.exp(-Math.pow((s+.02)/.14,2)));
+    if(s > .08){ const w = Math.sin(t*92 + 2.4*Math.sin(s*9 + t*14) + 2*_vn(t*22, v*30)); if(w > .25) k = _mix(k, [.02,.06,.09], _sst(.25,.6,w)*_sst(.08,.22,s)*(t > .86 ? .35 : .92)); }
+    k = _dk(k, 1 - .05*_scl(t, v, 130, 110));
+    const gx = .755 + .04*s*s; if(Math.abs(t-gx) < .005) k = _dk(k, .6);
+    if(t > .76 && s < .25) k = _mix(k, [.9,.9,.86], .4);
+    if(t > .9 && Math.abs(s + .1 - (t-.9)*1.8) < .03) k = _dk(k,.45);
+    return k; }},
+  // マダイ: 紫褐色を帯びた淡いピンク。体の上側に瑠璃色の小さな点。目の上は青紫
+  tai: {L:.5, col:(s,c,t,v)=>{
+    let k = _mix([.98,.88,.86], [.93,.6,.58], _sst(-.55,0,s)); k = _mix(k, [.85,.37,.37], _sst(0,.45,s)); k = _mix(k, [.55,.22,.28], _sst(.6,1,s));
+    k = _mix(k, [.97,.78,.6], .25*Math.exp(-Math.pow((s+.05)/.25,2)));
+    if(t < .8){ const e = _scl(t, v, 46, 46); k = _dk(k, 1 - .2*e); if(e < .05) k = _mix(k, [1,.86,.84], .12); }
+    if(s > -.05 && t > .14 && t < .8){ const cx = t*30, cy = v*56, ix = Math.floor(cx), iy = Math.floor(cy); if(_hs(ix*1.7, iy*3.1) > .76){ const d = Math.hypot(cx-ix-.3-.4*_hs(ix,iy), cy-iy-.3-.4*_hs(iy,ix)); if(d < .3) k = _mix(k, [.2,.55,1], 1 - _sst(.2,.3,d)); } }
+    const gx = .735 + .05*s*s; if(Math.abs(t-gx) < .006) k = _dk(k, .68);
+    if(t > .76) k = _mix(k, [.92,.55,.52], .3*(1 - _sst(.4,.8,s)));
+    if(Math.abs(c) > .25 && Math.hypot((t-.855)/.045, (s-.62)/.16) < 1) k = _mix(k, [.3,.32,.85], .7);                        // 目の上の青紫
+    if(t > .91 && Math.abs(s + .2 - (t-.91)*1.6) < .035) k = _dk(k,.5);
+    return k; }},
+  // ヒラメ: 目のある左側は暗褐色で、黒い丸い斑と白い点が散る。裏は白。側線は胸びれの上で半円を描く
+  hirame: {L:.6, col:(s,c,t,v)=>{
+    if(s < -.02){ const n = _vn(t*30, v*60); return _dk([.96,.95,.91], .95 + .05*n); }
+    let k = _mix([.27,.19,.11], [.5,.38,.23], _vn(t*13, v*30)*.7 + _vn(t*47, v*95)*.3);
+    const spot = (nx, ny, seed, prob, r)=>{ const cx = t*nx, cy = v*ny, ix = Math.floor(cx), iy = Math.floor(cy); if(_hs(ix+seed, iy*1.3) < 1-prob) return 9; return Math.hypot(cx-ix-.35-.3*_hs(ix,iy+seed), cy-iy-.35-.3*_hs(iy,ix+seed))/r; };
+    const d1 = spot(11, 26, 3, .45, .34); if(d1 < 1) k = _mix(k, [.09,.06,.04], .85*(1 - _sst(.55,1,d1))); else if(d1 < 1.3) k = _mix(k, [.62,.5,.32], .5);
+    if(spot(27, 66, 11, .3, .22) < 1) k = [.88,.85,.72];
+    k = _dk(k, 1 - .08*_scl(t, v, 100, 130));
+    const bump = t > .56 && t < .76 ? .42*Math.sqrt(Math.max(0, 1 - Math.pow((t-.66)/.1, 2))) : 0; if(t < .76 && Math.abs(c - bump) < .014) k = _mix(k, [.8,.7,.5], .7);
+    if(Math.abs(t - (.76 - .05*c*c)) < .006) k = _dk(k, .6);
+    return k; }}
 };
+// ---- ひれの膜と条（すじ）----
+function seaFinTex(o){
+  const N = 256, cv = document.createElement('canvas'); cv.width = cv.height = N; const x = cv.getContext('2d'), im = x.createImageData(N, N), D = im.data;
+  for(let py=0;py<N;py++) for(let px=0;px<N;px++){
+    const u = (px+.5)/N, v = 1 - (py+.5)/N, ray = Math.abs(((u*o.rays) % 1) - .5)*2;                                          // ray=1 が条の中心
+    let k = o.base, a = o.alpha || .62; const line = _sst(.66, .96, ray); k = _mix(k, o.ray, line); a = a + (.98-a)*line;
+    if(o.edge && v > 1 - o.edgeW){ const e = _sst(1 - o.edgeW, 1 - o.edgeW*.4, v); k = _mix(k, o.edge, e); a = Math.max(a, .95*e); }
+    if(o.spot && _hs(Math.floor(u*24), Math.floor(v*14)) > .8 && _vn(u*40, v*40) > .5) k = _dk(k, .45);
+    if(o.notch && v > 1 - o.notch*(1 - line)*Math.min(1, (1-ray)*1.6)) a = 0;                                                 // とげの間の膜は切れ込む
+    const i = (py*N+px)*4; D[i] = k[0]*255; D[i+1] = k[1]*255; D[i+2] = k[2]*255; D[i+3] = a*255;
+  }
+  x.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(cv); t.anisotropy = 4; return t;
+}
+const SEA_FINS = {
+  aji:    {soft:{base:[.72,.74,.56], ray:[.42,.46,.32], rays:14}, spiny:{base:[.5,.58,.48], ray:[.16,.22,.18], rays:7, notch:.3}, tail:{base:[.9,.77,.24], ray:[.6,.48,.12], rays:18, alpha:.82, edge:[.35,.33,.18], edgeW:.12}},
+  saba:   {soft:{base:[.55,.62,.58], ray:[.24,.3,.3], rays:12}, spiny:{base:[.34,.44,.46], ray:[.07,.11,.14], rays:8, notch:.28}, tail:{base:[.36,.44,.42], ray:[.1,.15,.17], rays:20, alpha:.82, edge:[.08,.1,.12], edgeW:.14}},
+  tai:    {soft:{base:[.95,.52,.48], ray:[.72,.2,.22], rays:14}, spiny:{base:[.93,.5,.48], ray:[.62,.14,.18], rays:11, notch:.34}, tail:{base:[.94,.42,.38], ray:[.66,.16,.18], rays:20, alpha:.85, edge:[.05,.03,.05], edgeW:.17}},
+  hirame: {soft:{base:[.5,.38,.23], ray:[.27,.19,.11], rays:64, alpha:.85, spot:true}, spiny:{base:[.5,.38,.23], ray:[.27,.19,.11], rays:8}, tail:{base:[.46,.34,.2], ray:[.22,.15,.08], rays:17, alpha:.9, spot:true}}
+};
+const _seaMats = {};
+function seaMatsFor(sp){
+  if(_seaMats[sp]) return _seaMats[sp];
+  const S = SEA_SPEC[sp], W = 512, H = 512, cv = document.createElement('canvas'), bv = document.createElement('canvas'); cv.width = bv.width = W; cv.height = bv.height = H;
+  const x = cv.getContext('2d'), y = bv.getContext('2d'), im = x.createImageData(W, H), bm = y.createImageData(W, H);
+  for(let py=0;py<H;py++){ const v = 1 - (py+.5)/H, a = v*Math.PI*2, s = Math.sin(a), c = Math.cos(a);
+    for(let px=0;px<W;px++){ const t = (px+.5)/W, k = S.col(s, c, t, v), i = (py*W+px)*4;
+      im.data[i] = k[0]*255; im.data[i+1] = k[1]*255; im.data[i+2] = k[2]*255; im.data[i+3] = 255;
+      const bb = 160 - 90*(t < .76 ? _scl(t, v, sp === 'tai' ? 46 : 100, sp === 'tai' ? 46 : 100) : 0); bm.data[i] = bm.data[i+1] = bm.data[i+2] = bb; bm.data[i+3] = 255; } }
+  x.putImageData(im, 0, 0); y.putImageData(bm, 0, 0);
+  const tex = new THREE.CanvasTexture(cv), btex = new THREE.CanvasTexture(bv); tex.anisotropy = btex.anisotropy = 4; tex.wrapT = btex.wrapT = THREE.RepeatWrapping;
+  const body = new THREE.MeshPhongMaterial({map:tex, bumpMap:btex, bumpScale:sp === 'tai' ? .004 : .0016, shininess:sp === 'hirame' ? 24 : 85, specular:sp === 'hirame' ? 0x333322 : sp === 'tai' ? 0x886666 : 0x8fa4b4, side:THREE.DoubleSide});
+  const fin = o=> new THREE.MeshPhongMaterial({map:seaFinTex(o), transparent:true, alphaTest:.05, shininess:30, side:THREE.DoubleSide, depthWrite:false});
+  return _seaMats[sp] = {body, soft:fin(SEA_FINS[sp].soft), spiny:fin(SEA_FINS[sp].spiny), tail:fin(SEA_FINS[sp].tail)};
+}
+// 付け根の点列と先端の点列を結ぶひれ（条は付け根から先端へ走る）
+function seaFin(base, tip, mat){
+  const pos = [], uv = [], idx = [], n = base.length;
+  for(let i=0;i<n;i++){ pos.push(...base[i], ...tip[i]); uv.push(i/(n-1), 0, i/(n-1), 1); }
+  for(let i=0;i<n-1;i++){ const o = i*2; idx.push(o, o+1, o+2, o+2, o+1, o+3); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, mat); m.renderOrder = 1; return m;
+}
+const _eyeMats = {};
+const _eyeMat = (hex, sh)=> _eyeMats[hex] || (_eyeMats[hex] = new THREE.MeshPhongMaterial({color:hex, shininess:sh || 90, specular:0xffffff}));
 function buildSeaFish(sp){
-  const S = SEA_SPEC[sp], L = S.L, g = new THREE.Group(), flat = sp === 'hirame', rear = new THREE.Group(), B = SEA_BODY[sp];
-  const zT = -L/2, zM = zT + L*.45, sc = L, ZZ = t=> zT + L*t;
-  const BM = seaWaveMat(seaBodyMat, flat, L), FM = seaWaveMat(seaFinMat, flat, L); _finMat = FM;
-  const mk = ts => ts.map(t=>{ const q = _lerpSec(B, t); return [ZZ(t), q[0]*sc, q[1]*sc, q[2]*sc]; });
-  const fT = [.45,.52,.6,.68,.76,.82,.88,.93,.97,.995,1], bT = [0,.08,.16,.24,.32,.4,.45];
-  g.add(new THREE.Mesh(seaLoft(mk(fT), (s,c,z,t,j)=> S.col(s,c,z,.45+t*.55,j,L)), BM));
-  rear.add(new THREE.Mesh(seaLoft(mk(bT), (s,c,z,t,j)=> S.col(s,c,z,t*.45,j,L)), BM));
-  g.add(rear);
-  const mid = _lerpSec(B, .55), hy = mid[0]*sc, hb = mid[1]*sc, hwm = mid[2]*sc, rz = zT;
-  const body = sp === 'tai' ? [.9,.35,.32] : sp === 'hirame' ? [.55,.44,.3] : sp === 'saba' ? [.17,.36,.42] : [.45,.55,.5];
-  const fin = sp === 'tai' ? [.9,.38,.34] : sp === 'hirame' ? [.5,.4,.27] : sp === 'saba' ? [.45,.5,.4] : [.85,.78,.42];
-  const dark = sp === 'tai' ? [.07,.06,.08] : sp === 'saba' ? [.08,.12,.17] : sp === 'hirame' ? [.3,.24,.15] : [.5,.52,.4];
-  const pale = [.95,.9,.85];
-  const topY = t=> _lerpSec(B, t)[0]*sc, botY = t=> -_lerpSec(B, t)[1]*sc;
+  const S = SEA_SPEC[sp], L = S.L, g = new THREE.Group(), flat = sp === 'hirame', rear = new THREE.Group(), B = SEA_BODY[sp], M = seaMatsFor(sp);
+  const zT = -L/2, ZZ = t=> zT + L*t;
+  const BM = seaWaveMat(M.body, flat, L), SF = seaWaveMat(M.soft, flat, L), SP = seaWaveMat(M.spiny, flat, L), TF = seaWaveMat(M.tail, flat, L);
+  const mk = ts => ts.map(t=>{ const q = _lerpSec(B, t); return [ZZ(t), q[0]*L, q[1]*L, q[2]*L]; });
+  const fT = [.45,.5,.55,.6,.66,.72,.76,.8,.84,.88,.91,.94,.97,.99,1], bT = [0,.04,.08,.12,.16,.22,.28,.34,.4,.45];
+  g.add(new THREE.Mesh(seaLoft(mk(fT), 32, zT, L), BM)); rear.add(new THREE.Mesh(seaLoft(mk(bT), 32, zT, L), BM)); g.add(rear);
+  const top = t=> _lerpSec(B, t)[0]*L, bot = t=> -_lerpSec(B, t)[1]*L, hw = t=> _lerpSec(B, t)[2]*L;
+  const seq = (n, fn)=>{ const a = []; for(let i=0;i<=n;i++) a.push(fn(i/n)); return a; };
+  const dorsal = (t0, t1, h, lean, mat, n, par)=> (par || g).add(seaFin(seq(n, u=> [0, top(t0+(t1-t0)*u)*.93, ZZ(t0+(t1-t0)*u)]), seq(n, u=>{ const t = t0+(t1-t0)*u, q = h(u)*L; return [0, top(t)*.93 + q, ZZ(t) - q*lean]; }), mat));
+  const anal = (t0, t1, h, lean, mat, n)=> g.add(seaFin(seq(n, u=> [0, bot(t0+(t1-t0)*u)*.93, ZZ(t0+(t1-t0)*u)]), seq(n, u=>{ const t = t0+(t1-t0)*u, q = h(u)*L; return [0, bot(t)*.93 - q, ZZ(t) - q*lean]; }), mat));
+  // 胸びれ: 付け根は短く、後ろ下へのびる
+  const pect = (t, sg, len, drop, wid, ys)=>{ const x0 = sg*hw(t)*.96, y0 = bot(t)*ys, z0 = ZZ(t);
+    g.add(seaFin(seq(5, u=> [x0, y0 + L*wid*(.5-u), z0 - L*.012*u]), seq(5, u=>{ const l = len*L*(1 - .55*u*u); return [x0 + sg*l*.22, y0 + L*wid*(.5-u) - l*drop*(.4 + u), z0 - l*.95]; }), SF)); };
   if(!flat){
-    const tl = L*(sp === 'tai' ? .24 : sp === 'saba' ? .24 : .22), th = tl*.95;                      // 尾びれ: 深い二股
-    const tzb = ZZ(0), tfin = [[0,0,tzb+.01],[0,th*.55,tzb-tl*.55],[0,th,tzb-tl],[0,th*.3,tzb-tl*.7],[0,0,tzb-tl*.48],[0,-th*.3,tzb-tl*.7],[0,-th,tzb-tl],[0,-th*.55,tzb-tl*.55]];
-    rear.add(seaFin(tfin, [fin, fin, sp === 'tai' ? dark : fin, fin, _dk(fin,.9), fin, sp === 'tai' ? dark : fin, fin]));
-    const dorsalPts = (t0, t1, hmul, n)=>{ const p = [[0,topY(t0)*.9,ZZ(t0)]]; for(let i=0;i<=n;i++){ const t = t0 + (t1-t0)*i/n, h0 = topY(t); p.push([0,h0 + hmul(i/n),ZZ(t)]); } p.push([0,topY(t1)*.9,ZZ(t1)]); return p; };
+    const T = {aji:{h:.2, l:.25, f:.3}, saba:{h:.19, l:.24, f:.22}, tai:{h:.2, l:.23, f:.52}}[sp];          // 尾びれ: 二股
+    rear.add(seaFin(seq(12, u=> [0, top(.03)*.9*(2*u-1), ZZ(.035)]), seq(12, u=>{ const a = 2*u-1; return [0, T.h*L*a*(.85 + .15*Math.abs(a)), zT - T.l*L*(T.f + (1-T.f)*Math.pow(Math.abs(a), 1.25))]; }), TF));
     if(sp === 'aji'){
-      g.add(seaFin(dorsalPts(.54,.72,u=> L*.075*(1-u*.6)*(u < .1 ? .3+u*7 : 1), 6), [fin]));                                                // 第1背びれ（とげ）
-      g.add(seaFin(dorsalPts(.12,.42,u=> L*.04*(1-u*.4), 8), [fin]));                                                                            // 第2背びれ（長い）
-      g.add(seaFin([[0,botY(.34),ZZ(.34)],[0,botY(.34)-L*.045,ZZ(.3)],[0,botY(.14)-L*.02,ZZ(.16)],[0,botY(.14),ZZ(.16)]], [fin]));            // しりびれ
+      dorsal(.68, .53, u=> .095*(u < .15 ? .4 + u*4 : 1.1 - u*.85), .55, SP, 8);
+      dorsal(.51, .1, u=> .02 + .05*Math.pow(1-u, 3), .8, SF, 14); anal(.42, .1, u=> .018 + .045*Math.pow(1-u, 3), .8, SF, 12);
+      for(const sg of [-1,1]){ pect(.745, sg, .27, .28, .05, .12); pect(.7, sg, .1, .7, .025, .8); }
+      const sc = new THREE.ConeGeometry(.006, .022, 4).rotateX(-Math.PI/2), scm = new THREE.MeshPhongMaterial({color:0xb59c4a, shininess:80, specular:0xfff0b0});
+      for(const sg of [-1,1]) for(let i=0;i<12;i++){ const t = .08 + i*.035, m = new THREE.Mesh(sc, scm); m.position.set(sg*(hw(t) + .001), top(t)*.02, ZZ(t)); m.scale.setScalar(.6 + .4*Math.sin(i/11*3.1)); rear.add(m); }   // ゼイゴのとげ
     } else if(sp === 'saba'){
-      g.add(seaFin(dorsalPts(.52,.68,u=> L*.09*(1-u), 5), [dark]));                                                                              // 第1背びれ（高く尖る）
-      g.add(seaFin(dorsalPts(.2,.3,u=> L*.035*(1-u*.5), 4), [dark]));                                                                            // 第2背びれ
-      g.add(seaFin([[0,botY(.3),ZZ(.3)],[0,botY(.3)-L*.035,ZZ(.26)],[0,botY(.2),ZZ(.2)]], [fin]));
-      for(let i=0;i<5;i++){ const t = .1 - i*.016 + .02, z0 = ZZ(t); rear.add(seaFin([[0,topY(t),z0+.004],[0,topY(t)+L*.028,z0-.012],[0,topY(t),z0-.02]], [dark])); rear.add(seaFin([[0,botY(t),z0+.004],[0,botY(t)-L*.028,z0-.012],[0,botY(t),z0-.02]], [dark])); }   // 小さな離れびれ
+      dorsal(.68, .52, u=> .105*(u < .12 ? .5 + u*4 : 1.1 - u*.95), .45, SP, 8);
+      dorsal(.36, .27, u=> .045*(1 - .65*u), .9, SF, 6); anal(.31, .23, u=> .042*(1 - .65*u), .9, SF, 6);
+      for(let i=0;i<5;i++){ const t = .225 - i*.036; dorsal(t, t - .02, u=> .026*(1-u), 1.3, SP, 2, rear); if(i < 5) rear.add(seaFin(seq(2, u=> [0, bot(t-.02*u)*.93, ZZ(t-.02*u)]), seq(2, u=> [0, bot(t-.02*u)*.93 - .026*L*(1-u), ZZ(t-.02*u) - .03*L*(1-u)]), SP)); }   // 小離鰭
+      for(const sg of [-1,1]){ pect(.73, sg, .13, .25, .04, .05); pect(.68, sg, .085, .7, .022, .8); }
     } else {
-      g.add(seaFin(dorsalPts(.22,.78,u=> L*(.06 + .04*Math.sin(u*3.1)) , 12), [fin, fin, fin, fin, _dk(fin,.85)]));                              // 長い背びれ
-      g.add(seaFin([[0,botY(.32),ZZ(.32)],[0,botY(.32)-L*.07,ZZ(.28)],[0,botY(.18)-L*.03,ZZ(.16)],[0,botY(.16),ZZ(.16)]], [fin]));
-    }
-    const pecZ = ZZ(.76);                                                                         // 胸びれ・腹びれ
-    for(const sg of [-1,1]){
-      const hw = _lerpSec(B,.76)[2]*sc, yy = -_lerpSec(B,.76)[1]*sc*.2;
-      g.add(seaFin([[sg*hw*.9,yy,pecZ],[sg*(hw+L*.06),yy-L*.02,pecZ-L*.06],[sg*(hw+L*.08),yy-L*.06,pecZ-L*.12],[sg*hw*.9,yy-L*.03,pecZ-L*.06]], [pale, fin, fin, fin]));
-      g.add(seaFin([[sg*hw*.3,botY(.68)*.95,ZZ(.68)],[sg*hw*.7,botY(.68)-L*.06,ZZ(.62)],[sg*hw*.2,botY(.64)-L*.02,ZZ(.6)]], [fin]));
+      dorsal(.74, .42, u=> (.075 + .022*Math.sin(u*2.6))*(u < .1 ? .5 + u*5 : 1), .6, SP, 12);                                // 背びれ: とげの部分
+      dorsal(.42, .17, u=> .078*(1 - .6*u*u), .9, SF, 8);
+      anal(.36, .28, u=> .075 - .01*u, .7, SP, 4); anal(.28, .16, u=> .07*(1 - .55*u), 1, SF, 6);
+      for(const sg of [-1,1]){ pect(.72, sg, .3, .36, .07, .12); pect(.66, sg, .17, .65, .04, .78); }
     }
   } else {
-    const ring = [[0,0,ZZ(.55)]]; const n = 22;                                                    // ひれのふち: 体の輪郭の外側をぐるり
-    for(let i=0;i<=n;i++){ const t = i/n; ring.push([_lerpSec(B,t)[2]*sc*1.14, 0, ZZ(t)]); } for(let i=n;i>=0;i--){ const t = i/n; ring.push([-_lerpSec(B,t)[2]*sc*1.14, 0, ZZ(t)]); }
-    g.add(seaFin(ring, [fin].concat(ring.slice(1).map((p,i)=> _dk(fin, .8 + .1*Math.sin(i*1.3))))));
-    const tl = L*.12; rear.add(seaFin([[0,0,rz+.01],[hwm*.2,0,rz-tl],[0,0,rz-tl*1.15],[-hwm*.2,0,rz-tl]], [fin]));
+    for(const sg of [-1,1]) g.add(seaFin(seq(36, u=> [sg*hw(.04 + .9*u)*.95, 0, ZZ(.04 + .9*u)]), seq(36, u=>{ const t = .04 + .9*u, w = .085*L*Math.pow(Math.sin(Math.PI*(.06 + .88*u)), .55); return [sg*(hw(t) + w), 0, ZZ(t) - w*.45]; }), SF));      // 縁側を囲む背びれ・しりびれ
+    rear.add(seaFin(seq(10, u=> [hw(.02)*(2*u-1)*.9, 0, ZZ(.02)]), seq(10, u=>{ const a = 2*u-1; return [a*L*.1, 0, zT - L*.15*(1 - .4*Math.pow(Math.abs(a), 1.3))]; }), TF));     // 尾びれ: 丸く中央がやや尖る
+    const py = top(.7) + .002; g.add(seaFin(seq(4, u=> [hw(.7)*.45 - L*.01*u, py, ZZ(.73 - .05*u)]), seq(4, u=> [hw(.7)*.62 + L*.03*(.5-u), py + L*.012, ZZ(.6 - .02*u)]), SF));       // 胸びれ
   }
-  // 目・口
-  const eye = (x, y, z, r, iris)=>{ const e = new THREE.Mesh(SKSPH, new THREE.MeshPhongMaterial({color:iris, shininess:80, specular:0xffffff})); const up = flat, sx = Math.sign(x||1);                         // 目は体にほとんど埋まり、わずかに盛り上がるだけ
-    e.scale.set(up ? r*1.1 : r*.42, up ? r*.4 : r*1.1, r*1.1); e.position.set(up ? x : x - sx*r*.62, up ? y - r*.55 : y, z); g.add(e);
-    const p = new THREE.Mesh(SKSPH, seaEyeMat); p.scale.set(up ? r*.7 : r*.2, up ? r*.2 : r*.7, r*.7); p.position.set(up ? x : x - sx*r*.62 + sx*r*.32, up ? y - r*.55 + r*.2 : y, z + r*.12); g.add(p); };
-  if(flat){ const q = _lerpSec(B,.9); eye(.07, q[0]*sc*.7, ZZ(.9), .018, 0xd7c77a); eye(.1, q[0]*sc*.7, ZZ(.8), .018, 0xd7c77a);          // 両目が体の左側（上面）に寄る
-    const m = new THREE.Mesh(SKSPH, new THREE.MeshPhongMaterial({color:0x35241a})); m.scale.set(.05,.005,.075); m.position.set(0,-.001,ZZ(.97)); g.add(m);
-    const tooth = new THREE.Mesh(SKSPH, new THREE.MeshPhongMaterial({color:0xf2eadb})); tooth.scale.set(.03,.004,.04); tooth.position.set(0,-.003,ZZ(.985)); g.add(tooth); }
-  else { const et = sp === 'tai' ? .86 : sp === 'saba' ? .89 : .9, q = _lerpSec(B, et), er = sp === 'tai' ? L*.032 : sp === 'saba' ? L*.04 : L*.045;
-    for(const sg of [-1,1]) eye(sg*(q[2]*sc*.93), q[0]*sc*.12, ZZ(et), er, sp === 'saba' ? 0xe8e6b0 : sp === 'tai' ? 0xc6a24a : 0xd8d8d8);
-    const mq = _lerpSec(B,.985), mouth = new THREE.Mesh(SKSPH, new THREE.MeshPhongMaterial({color:0x2a1a18})); mouth.scale.set(mq[2]*sc*.7, L*.004, L*.03); mouth.position.set(0, -mq[1]*sc*.15, ZZ(.985)); g.add(mouth); }
+  // 目と口
+  const ball = (par, mat, r, x, y, z, sx, sy, sz)=>{ const m = new THREE.Mesh(SKSPH, mat); m.scale.set(r*(sx||1), r*(sy||1), r*(sz||1)); m.position.set(x, y, z); par.add(m); return m; };
+  if(flat){
+    for(const [x, t] of [[.035, .9], [.075, .8]]){ const y = top(t)*.86;
+      ball(g, _eyeMat(0x6a5030, 30), .024, x, y, ZZ(t), 1, .6, 1); ball(g, _eyeMat(0xd8c27a), .016, x, y + .009, ZZ(t), 1, .8, 1); ball(g, seaEyeMat, .01, x, y + .018, ZZ(t), 1.2, .6, .9); ball(g, _eyeMat(0xffffff), .0028, x - .004, y + .024, ZZ(t) + .004); }
+    const mouth = _eyeMat(0x2a140e, 20), tooth = _eyeMat(0xf4efe0);
+    const path = seq(8, u=> [hw(.99 - .17*u)*(.55 + .42*u), .002, ZZ(.995 - .17*u)]);                                          // 大きな口: 目より後ろまで裂ける
+    for(let i=0;i<path.length-1;i++){ const a = new THREE.Vector3(...path[i]), b = new THREE.Vector3(...path[i+1]), m = ball(g, mouth, 1, 0, 0, 0); m.position.copy(a).add(b).multiplyScalar(.5); m.scale.set(.006, .005, a.distanceTo(b)*.62); m.lookAt(b);
+      const f = new THREE.Mesh(new THREE.ConeGeometry(.0035, .016, 4), tooth); f.position.copy(a); f.position.y -= .006; f.rotation.x = Math.PI; g.add(f); }
+  } else {
+    const et = sp === 'tai' ? .855 : sp === 'saba' ? .885 : .89, er = L*(sp === 'tai' ? .036 : sp === 'saba' ? .038 : .046), ey = top(et)*(sp === 'tai' ? .2 : .14);
+    for(const sg of [-1,1]){ const x = sg*hw(et)*.9;
+      ball(g, _eyeMat(sp === 'saba' ? 0xdfe0b4 : sp === 'tai' ? 0xd8b060 : 0xdde4e6), er, x, ey, ZZ(et), .46, 1, 1);
+      ball(g, seaEyeMat, er*.6, x + sg*er*.3, ey, ZZ(et) + er*.08, .42, 1, 1);
+      ball(g, _eyeMat(0xffffff), er*.17, x + sg*er*.58, ey + er*.3, ZZ(et) + er*.3); }
+    ball(g, _eyeMat(sp === 'tai' ? 0xd06a66 : 0x5a6a68, 40), 1, 0, -top(.99)*.1, ZZ(.985), hw(.975)*.75, L*.008, L*.022);      // くちびる
+    ball(g, _eyeMat(0x2a1612, 10), 1, 0, -top(.99)*.28, ZZ(.984), hw(.975)*.6, L*.004, L*.019);
+  }
   g.traverse(o=>{ if(o.isMesh){ o.castShadow = false; o.frustumCulled = false; } });
-  _finMat = seaFinMat;
-  return {g, rear, L, mats:[BM, FM]};
+  return {g, rear, L, mats:[BM, SF, SP, TF]};
 }
 
 // ---- ウミガメ（参考: アオウミガメ・タイマイのイラスト。茶色い大きな甲板に黒い放射状の筋、クリーム色の縁取り、頭とヒレは黒褐色にクリーム色のモザイク）----

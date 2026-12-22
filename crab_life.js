@@ -95,12 +95,12 @@ function buildCrab(){
   });
   // はさみ: オスは赤く高く滑らかな掌、可動指は強く湾曲して指の間が大きくあく（右が少し大きい）
   for(const sg of [-1, 1]){
-    const arm = new THREE.Group(); arm.position.set(sg*.38, .5, .34); body.add(arm);
+    const arm = new THREE.Group(); arm.position.set(sg*.36, .48, .36); body.add(arm);
     const sc = sg > 0 ? 1.2 : 1;
-    const upper = new THREE.Mesh(taperTube([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, .14, 0), new THREE.Vector3(0, .3, .02)], .065, .055, .85, t=> _cm([.95, .5, .4], [1, .7, .6], t)), crabLimb); upper.rotation.set(1.2, 0, -sg*.5); arm.add(upper);
+    const upper = new THREE.Mesh(taperTube([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, .14, 0), new THREE.Vector3(0, .3, .02)], .065, .055, .85, t=> _cm([.95, .5, .4], [1, .7, .6], t)), crabLimb); upper.rotation.set(1.42, 0, -sg*.42); arm.add(upper);
     const elbow = new THREE.Group(); elbow.position.copy(new THREE.Vector3(0, .3, .02).applyEuler(upper.rotation)); arm.add(elbow);
     el(elbow, crabRed, .07, .07, .07, 0, 0, 0);
-    const fore = new THREE.Group(); fore.rotation.set(-.9, sg*.3, 0); elbow.add(fore);
+    const fore = new THREE.Group(); fore.rotation.set(-.12, -sg*.2, 0); fore.scale.setScalar(.88); elbow.add(fore);
     const palm = el(fore, crabClaw, .105*sc, .135*sc, .19*sc, 0, 0, .19*sc); palm.material = new THREE.MeshPhongMaterial({color:0xc83c1c, shininess:90, specular:0xbb8877});   // 高く滑らかな掌
     el(fore, crabRed, .07*sc, .05*sc, .07*sc, 0, .1*sc, .06*sc);
     const V = (x, y, z)=> new THREE.Vector3(x*sc, y*sc, z*sc);
@@ -122,7 +122,7 @@ function makeCrab(x, z){
 function spawnCrabNear(){
   const px = player.pos.x, pz = player.pos.z; if(seaD(px, pz) < -SAND_W - 130) return;
   for(let i=0;i<40;i++){ const a = rndS(0, 6.283), r = rndS(22, 85), x = px + Math.cos(a)*r, z = pz + Math.sin(a)*r;
-    if(!crabOK(x, z) || seaD(x, z) < -SAND_W + 3 || crabs.some(m=>!m.dead && Math.hypot(m.x - x, m.z - z) < 8)) continue; return makeCrab(x, z); }
+    if(!crabOK(x, z) || seaD(x, z) < -SAND_W + 3 || crabs.some(m=>!m.dead && Math.hypot(m.x - x, m.z - z) < 30)) continue; return makeCrab(x, z); }
 }
 let crabSpawnT = 0;
 function updateCrab(c, dt, t){
@@ -173,13 +173,13 @@ function updateCrab(c, dt, t){
     let up = .0 + alert*.35, spread = .0 + alert*.25, close = .35 + .25*Math.sin(t*2.4 + C.sg);                                                      // close: 指の開き（大きいほど開く）
     if(c.wind > 0){ const p = 1 - c.wind/.5; up = .35 + p*.5; spread = .25 + p*.1; close = .8; }
     if(c.snap > 0){ const p = c.snap/.3; up = .5 - (1 - p)*.7; close = 0; }
-    C.arm.rotation.x = -up + wave; C.arm.rotation.y = C.sg*spread*.5;
-    C.jaw.rotation.x = -close*.6; C.fore.rotation.x = -.9 + (c.snap > 0 ? .5*(c.snap/.3) : 0) - alert*.2;
+    C.arm.rotation.x = -up + wave; C.arm.rotation.y = C.sg*spread*.14;
+    C.jaw.rotation.x = -close*.6; C.fore.rotation.x = -.12 + (c.snap > 0 ? .4*(c.snap/.3) : 0) - alert*.14;
   }
   if(c.snap > 0) c.snap -= dt;
 }
 function crabAll(dt, t){
   for(const c of crabs){ if(c.gone) continue; if(c.dead) continue; const d = Math.hypot(c.x - player.pos.x, c.z - player.pos.z); if(d > 140){ scene.remove(c.g); c.gone = true; continue; } if(d < 120) updateCrab(c, dt, t); }
   crabSpawnT -= dt; let n = 0; for(const c of crabs) if(!c.dead && !c.gone) n++;
-  if(crabSpawnT <= 0 && n < 6){ spawnCrabNear(); crabSpawnT = n < 2 ? .6 : 3; }
+  if(crabSpawnT <= 0){ if(n < 3) spawnCrabNear(); crabSpawnT = n < 1 ? 6 : 30; }
 }
