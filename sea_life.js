@@ -23,12 +23,20 @@ function seaLoft(secs, segs, zT, L){
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 // 魚の泳ぎ: 頭はほぼ動かず、尾に向かって振れ幅が大きくなる進行波（S字）で胴・ひれ全体をくねらせる
-function seaWaveMat(base, flat, L){
-  const m = base.clone(); m.userData.uPh = {value:0}; m.userData.uAmp = {value:.1}; m.userData.uL = {value:L};
-  m.onBeforeCompile = sh=>{ sh.uniforms.uPh = m.userData.uPh; sh.uniforms.uAmp = m.userData.uAmp; sh.uniforms.uL = m.userData.uL;
-    sh.vertexShader = 'uniform float uPh; uniform float uAmp; uniform float uL;\n' + sh.vertexShader.replace('#include <begin_vertex>',
-      'vec3 transformed = vec3(position); float _s = clamp((uL*.5 - position.z)/uL, 0., 1.); float _e = .05 + .95*_s*_s; float _w = sin(_s*5.4 - uPh)*_e*uAmp*uL; float _t = cos(_s*5.4 - uPh)*_e*uAmp*5.4*(.5); transformed.' + (flat ? 'y' : 'x') + ' += _w;'); };
-  m.customProgramCacheKey = ()=> 'seawave' + (flat ? 'y' : 'x');
+// 体のうねり。e = 振幅の包絡線 [定数, s, s²]（s: 鼻0→尾1）、k = 波の数。uBend は旋回・急発進で体をC字に曲げる量、uRip はひれのはためき
+const SEA_GAIT = {
+  aji:{e:[.2,-.825,1.625], k:6.6, amp:[.045,.05], burst:[1.2,2.6], coast:[.25,.6]},        // アジ型: 体の前半はほぼ動かさず、後ろ1/3と尾を強く振る（頭はわずかに反対へ振れる）
+  saba:{e:[.2,-.825,1.625], k:6.6, amp:[.04,.055], burst:[1.8,3.5], coast:[.15,.4]},       // サバはほぼ泳ぎ続ける
+  tai:{e:[.1,.15,.75], k:6.0, amp:[.045,.045], burst:[.5,1.1], coast:[.7,1.8]},            // タイ: ひとかき、すーっと滑る
+  hirame:{e:[.15,.45,.4], k:7.5, amp:[.035,.04], burst:[.6,1.3], coast:[.8,1.8]},          // ヒラメ: 体を上下に波打たせ、まわりのひれもはためかせる
+};
+function seaWaveMat(base, flat, L, gait){
+  const m = base.clone(), u = m.userData, e = gait ? gait.e : [.05,0,.95];
+  u.uPh = {value:0}; u.uAmp = {value:.1}; u.uL = {value:L}; u.uE = {value:new THREE.Vector3(e[0], e[1], e[2])}; u.uK = {value:gait ? gait.k : 5.4}; u.uBend = {value:0}; u.uRip = {value:0}; u.uFl = {value:0};
+  m.onBeforeCompile = sh=>{ for(const k of ['uPh','uAmp','uL','uE','uK','uBend','uRip','uFl']) sh.uniforms[k] = u[k];
+    sh.vertexShader = 'uniform float uPh, uAmp, uL, uK, uBend, uRip, uFl; uniform vec3 uE;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+      'vec3 transformed = vec3(position); float _s = clamp((uL*.5 - position.z)/uL, 0., 1.); float _e = uE.x + uE.y*_s + uE.z*_s*_s; transformed.' + (flat ? 'y' : 'x') + ' += sin(_s*uK - uPh)*_e*uAmp*uL; transformed.x += uBend*_s*_s*uL; transformed.y += sin(_s*22. - uFl)*uRip*abs(position.x);'); };
+  m.customProgramCacheKey = ()=> 'seawave2' + (flat ? 'y' : 'x');
   return m;
 }
 // 体の輪郭: [t(尾0→鼻1), 背の高さ, 腹の高さ, 半幅]（体長Lに対する割合）
@@ -137,7 +145,7 @@ const _eyeMat = (hex, sh)=> _eyeMats[hex] || (_eyeMats[hex] = new THREE.MeshPhon
 function buildSeaFish(sp){
   const S = SEA_SPEC[sp], L = S.L, g = new THREE.Group(), flat = sp === 'hirame', rear = new THREE.Group(), B = SEA_BODY[sp], M = seaMatsFor(sp);
   const zT = -L/2, ZZ = t=> zT + L*t;
-  const BM = seaWaveMat(M.body, flat, L), SF = seaWaveMat(M.soft, flat, L), SP = seaWaveMat(M.spiny, flat, L), TF = seaWaveMat(M.tail, flat, L);
+  const G = SEA_GAIT[sp], BM = seaWaveMat(M.body, flat, L, G), SF = seaWaveMat(M.soft, flat, L, G), SP = seaWaveMat(M.spiny, flat, L, G), TF = seaWaveMat(M.tail, flat, L, G), extra = [];
   const mk = ts => ts.map(t=>{ const q = _lerpSec(B, t); return [ZZ(t), q[0]*L, q[1]*L, q[2]*L]; });
   const fT = [.45,.5,.55,.6,.66,.72,.76,.8,.84,.88,.91,.94,.97,.99,1], bT = [0,.04,.08,.12,.16,.22,.28,.34,.4,.45];
   g.add(new THREE.Mesh(seaLoft(mk(fT), 32, zT, L), BM)); rear.add(new THREE.Mesh(seaLoft(mk(bT), 32, zT, L), BM)); g.add(rear);
@@ -156,7 +164,8 @@ function buildSeaFish(sp){
       dorsal(.51, .1, u=> .02 + .05*Math.pow(1-u, 3), .8, SF, 14); anal(.42, .1, u=> .018 + .045*Math.pow(1-u, 3), .8, SF, 12);
       for(const sg of [-1,1]){ pect(.745, sg, .27, .28, .05, .12); pect(.7, sg, .1, .7, .025, .8); }
       const sc = new THREE.ConeGeometry(.006, .022, 4).rotateX(-Math.PI/2), scm = new THREE.MeshPhongMaterial({color:0xb59c4a, shininess:80, specular:0xfff0b0});
-      for(const sg of [-1,1]) for(let i=0;i<12;i++){ const t = .08 + i*.035, m = new THREE.Mesh(sc, scm); m.position.set(sg*(hw(t) + .001), top(t)*.02, ZZ(t)); m.scale.setScalar(.6 + .4*Math.sin(i/11*3.1)); rear.add(m); }   // ゼイゴのとげ
+      const scw = seaWaveMat(scm, false, L, G); extra.push(scw);                                        // とげも体と一緒にうねる
+      for(const sg of [-1,1]) for(let i=0;i<12;i++){ const t = .08 + i*.035, k = .6 + .4*Math.sin(i/11*3.1); rear.add(new THREE.Mesh(sc.clone().scale(k, k, k).translate(sg*(hw(t) + .001), top(t)*.02, ZZ(t)), scw)); }   // ゼイゴのとげ
     } else if(sp === 'saba'){
       dorsal(.68, .52, u=> .105*(u < .12 ? .5 + u*4 : 1.1 - u*.95), .45, SP, 8);
       dorsal(.36, .27, u=> .045*(1 - .65*u), .9, SF, 6); anal(.31, .23, u=> .042*(1 - .65*u), .9, SF, 6);
@@ -192,7 +201,7 @@ function buildSeaFish(sp){
     ball(g, _eyeMat(0x2a1612, 10), 1, 0, -top(.99)*.28, ZZ(.984), hw(.975)*.6, L*.004, L*.019);
   }
   g.traverse(o=>{ if(o.isMesh){ o.castShadow = false; o.frustumCulled = false; } });
-  return {g, rear, L, mats:[BM, SF, SP, TF]};
+  return {g, rear, L, mats:[BM, SF, SP, TF].concat(extra), fin:SF};
 }
 
 // ---- ウミガメ（参考: アオウミガメ・タイマイのイラスト。茶色い大きな甲板に黒い放射状の筋、クリーム色の縁取り、頭とヒレは黒褐色にクリーム色のモザイク）----
@@ -287,7 +296,7 @@ function seaOK(sp, x, z){
 function makeSea(sp, x, z){
   const turtle = sp === 'turtle', o = turtle ? buildTurtle() : buildSeaFish(sp), sc = turtle ? rndS(.85,1.2) : sp === 'hirame' ? rndS(1.7,2.2) : sp === 'tai' ? rndS(1.7,2.5) : rndS(.85,1.25);      // ヒラメは大きい（体長 約1m〜1.3m）
   scene.add(o.g);
-  const c = {sea:true, kind:'sea', sp, name:SEA_NAME[sp], hp:turtle ? 10 : 3, maxHp:turtle ? 10 : 3, dead:false, deadT:0, x, z, y:WATER - .5, h:rndS(0,6.28), baseScale:sc, rad:SEA_RAD[sp], cy:turtle ? .15*sc : sp === 'hirame' ? .03 : .06, g:o.g, mesh:o.g, rear:o.rear, P:o.P, mats:o.mats,
+  const c = {sea:true, kind:'sea', sp, name:SEA_NAME[sp], hp:turtle ? 10 : 3, maxHp:turtle ? 10 : 3, dead:false, deadT:0, x, z, y:WATER - .5, h:rndS(0,6.28), baseScale:sc, rad:SEA_RAD[sp], cy:turtle ? .15*sc : sp === 'hirame' ? .03 : .06, g:o.g, mesh:o.g, rear:o.rear, P:o.P, mats:o.mats, fin:o.fin, bend:0, cs:0, csSide:1, wasFlee:false, burst:true, bt:0, beat:1, fl:rndS(0,6.3),
              v:0, tx:x, tz:z, tt:0, fleeT:0, ph:rndS(0,6.3), lvl:rndS(.2,1.1), rest:0, flash:0, onLand:false, kb:null, leader:null, school:0, ox:0, oz:0, oy:0, lift:0, turn:0};
   o.g.scale.setScalar(sc); o.g.position.set(x, c.y, z); seaMobs.push(c); return c;
 }
@@ -344,14 +353,19 @@ function updateSea(c, dt, t){
   }
   if(flee){ vx = -dx/(d||1) + vx*.25; vz = -dz/(d||1) + vz*.25; }                                      // おどろくと散る（群れ全体がいっせいに逃げる）
   let diff = Math.atan2(vx,vz) - c.h; diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-  const maxTurn = (flee ? 3.6 : turtle ? .9 : 1.5)*dt, tn = Math.max(-maxTurn, Math.min(maxTurn, diff)); c.h += tn; c.turn += (Math.max(-1, Math.min(1, tn/(1.5*dt))) - c.turn)*Math.min(1, dt*4);
+  const gait = SEA_GAIT[c.sp];
+  if(gait && flee && !c.wasFlee){ c.cs = .2; c.csSide = diff >= 0 ? 1 : -1; }                          // 急発進(C-start): 一瞬で体をC字に曲げ、尾で水を蹴って逃げる
+  c.wasFlee = flee; const starting = c.cs > 0; if(starting){ c.cs -= dt; if(c.cs <= 0) c.v = Math.max(c.v, Math.min(4.5, Math.max(1.6, FL*7))); }
+  const maxTurn = (starting ? 9 : flee ? 3.6 : turtle ? .9 : 1.5)*dt, tn = Math.max(-maxTurn, Math.min(maxTurn, diff)); c.h += tn; c.turn += (Math.max(-1, Math.min(1, tn/(1.5*dt))) - c.turn)*Math.min(1, dt*4);
   const base = turtle ? (c.onLand ? .4 : .75) : hira ? .5 : c.sp === 'tai' ? FL*1.3 : FL*2.6;      // アジ・サバは体長の約2.6倍/秒で回遊、タイはゆったり
   let vt = c.rest > 0 ? (turtle ? .05 : hira ? 0 : .08) : base*(Math.abs(diff) > 1 ? .5 : 1);
   if(L && !flee && c.rest <= 0) vt = Math.max(.1, Math.min(base*2.2, L.v + (followDist - .4)*1.1)); if(L && L.rest > 0 && !flee) vt = Math.min(vt, followDist*1.2);
   if(flee) vt = turtle ? 1.6 : base*(L || c.school ? 3.4 : 3);
   if(turtle && !c.onLand) vt *= .75 + .5*Math.max(0, Math.cos(c.ph));                               // はばたきの力強い下ろしで前へ進み、戻すあいだは滑る
   if(turtle && c.onLand) vt *= .4 + .9*Math.abs(Math.sin(c.ph*.5));                                  // 陸ではヒレで体を押して、ぐっ…ぐっ…と這う
-  c.v += (vt - c.v)*Math.min(1, dt*(flee ? 4 : 1.6));
+  if(gait){ c.bt -= dt; if(c.bt <= 0){ c.burst = !c.burst; const r = c.burst ? gait.burst : gait.coast; c.bt = rndS(r[0], r[1]); }   // 尾を振って加速し、止めて滑る
+    if(!flee && c.rest <= 0) vt *= c.burst ? 1.3 : .6; }
+  c.v += (vt - c.v)*Math.min(1, dt*(flee ? 4 : gait && !c.burst ? .9 : 1.8));
   if(c.kb){ c.kb.t -= dt; c.x += c.kb.x*dt; c.z += c.kb.z*dt; if(c.kb.t <= 0) c.kb = null; }
   const nx2 = c.x + Math.sin(c.h)*c.v*dt, nz2 = c.z + Math.cos(c.h)*c.v*dt;
   if(seaOK(c.sp, nx2, nz2)){ c.x = nx2; c.z = nz2; } else { c.h += 2.3; c.tt = 0; c.v *= .4; }
@@ -376,14 +390,19 @@ function updateSea(c, dt, t){
     const breath = Math.pow(Math.max(0, Math.sin(t*.16 + c.ph*5)), 8);
     c.P.H.rotation.y = Math.sin(t*.7 + c.ph)*.15 + c.turn*.25; c.P.N.rotation.x = (c.onLand ? -.1 : .04) - .35*breath - .05*s*mv;
   } else {
-    const sBL = c.v/Math.max(.2, FL), amp = c.rest > 0 ? (hira ? .03 : .06) : .16 + .22*Math.min(1, sBL/2.2);
-    c.ph += dt*6.28*(c.rest > 0 ? .8 : 1.2 + 1.5*sBL); if(c.mats) for(const m of c.mats){ m.userData.uPh.value = c.ph; m.userData.uAmp.value = c.sp === 'hirame' ? amp*.32 : amp*.42; }
+    const sBL = c.v/Math.max(.2, FL), still = c.rest > 0 && !flee, on = flee || still || c.burst;
+    c.beat += ((on ? 1 : .08) - c.beat)*Math.min(1, dt*9);                                              // 滑っている間は尾を止める
+    const amp = (still ? (hira ? .004 : .012) : gait.amp[0] + gait.amp[1]*Math.min(1, sBL/2.2) + (flee ? .025 : 0))*c.beat;
+    c.ph += dt*6.28*(still ? .7 : (1.2 + 1.4*sBL)*(.25 + .75*c.beat)); c.fl += dt*(still ? 7 : 10);
+    c.bend += ((starting ? c.csSide*.3 : c.turn*.1) - c.bend)*Math.min(1, dt*(starting ? 30 : 8));      // 曲がる向きへ体をしならせる
+    for(const m of c.mats){ const u = m.userData; u.uPh.value = c.ph; u.uAmp.value = starting ? .01 : amp; u.uBend.value = c.bend; u.uFl.value = c.fl; }
+    c.fin.userData.uRip.value = hira ? (still ? .05 : .22) : still || !c.burst ? .16 : .05;              // 胸びれ・ヒラメの縁のひれをはためかせる
   }
 }
 function seaHitBurst(c, big){ const p = centerOf(c); burst(p, c.y < WATER + .1 ? 0xdff4ff : 0xe6dcc0, big ? 18 : 8, 2.4); }
 function damageSea(c, dmg){
   const turtle = c.sp === 'turtle';
-  if(turtle) dmg = Math.round(dmg*.8*10)/10;                                                         // 甲羅: ダメージを20%カット
+  if(turtle) dmg = Math.round(dmg*.65*10)/10;                                                         // 甲羅: ダメージを35%カット
   c.hp = Math.max(0, +(c.hp - dmg).toFixed(1)); c.barT = 4; c.flash = .15;
   popText(centerOf(c), `-${dmg}`, turtle ? '#ffd9a0' : '#ffffff'); Snd.sfx('hit'); if(c.y < WATER + .15) Snd.sfx('splash', .5);
   c.fleeT = turtle ? 4 : 3.5; if(c.school) for(const m of seaMobs) if(m.school === c.school) m.fleeT = 3.5;       // 群れはいっせいに逃げる

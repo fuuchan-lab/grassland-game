@@ -1,8 +1,8 @@
 // ===== ジャイアントクラブ（アカテガニを参考にした巨大ガニ）=====
-// 体力15・攻撃力3・武器ダメージ20%カット。浜辺（砂地）にすむ。大きさはプレイヤーより少し高い（約1.9m）。
+// 体力15・攻撃力3・ダメージ35%カット。浜辺（砂地）にすむ。大きさはプレイヤーより少し高い（約1.9m）。
 // アカテガニ: 甲羅は四角ぎみで赤〜朱色（褐色のまだら）、目は短い眼柄の先、はさみは赤く先がうすい色。歩脚は4対で、横へ歩く。
 const crabs = [];
-const CRAB_ATK = 3, CRAB_SCORE = 80;
+const CRAB_ATK = 3, CRAB_SCORE = 150;
 const crabOK = (x, z)=> heightAt(x, z) > WATER + .12 && seaD(x, z) > -SAND_W - 6 && seaD(x, z) < 8;
 // 参考: 広島県・Wikipedia 等の記述（甲羅は厚みのある四角形で表面は滑らか、背は暗い緑褐色で前縁・ふちが黄〜橙〜赤、オスのはさみは大きく赤く高さがあり、可動指が強く曲がって指の間に広いすき間、歩脚は短めで毛が生える、眼は小さい）
 const _cv = (W, H, fn)=>{ const cv = document.createElement('canvas'); cv.width = W; cv.height = H; fn(cv.getContext('2d'), W, H); const t = new THREE.CanvasTexture(cv); t.anisotropy = 4; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
@@ -140,7 +140,7 @@ function updateCrab(c, dt, t){
   if(chase){
     const th = Math.atan2(dx, dz); ty = th; face = true;
     if(c.wind >= 0){ c.wind -= dt; if(c.wind < 0){ c.snap = .3; if(d < 3.4){ hurtPlayer(CRAB_ATK, c); } c.cd = 1.5; } }
-    else if(d > 2.5) spd = 3.5;
+    else if(d > 2.5) spd = 4.6;
     else if(c.cd <= 0){ c.wind = .5; }
     let df = th - c.yaw; df = Math.atan2(Math.sin(df), Math.cos(df)); c.yaw += df*Math.min(1, dt*9);
     if(spd > 0){ const nx = c.x + Math.sin(c.yaw)*spd*dt, nz = c.z + Math.cos(c.yaw)*spd*dt; if(crabOK(nx, nz) && seaD(nx, nz) > -SAND_W - 16){ c.x = nx; c.z = nz; } else spd = 0; }
@@ -154,7 +154,7 @@ function updateCrab(c, dt, t){
       }
       const vx = c.tx - c.x, vz = c.tz - c.z, vl = Math.hypot(vx, vz) || 1; const th = Math.atan2(vx, vz); ty = th - c.side*Math.PI/2;                       // 横歩き
       let df = ty - c.yaw; df = Math.atan2(Math.sin(df), Math.cos(df)); c.yaw += df*Math.min(1, dt*4);
-      if(Math.abs(df) < .8){ spd = 1.1; const nx = c.x + vx/vl*spd*dt, nz = c.z + vz/vl*spd*dt; if(crabOK(nx, nz)) { c.x = nx; c.z = nz; } else { spd = 0; c.tt = 0; } }
+      if(Math.abs(df) < .8){ spd = 1.7; const nx = c.x + vx/vl*spd*dt, nz = c.z + vz/vl*spd*dt; if(crabOK(nx, nz)) { c.x = nx; c.z = nz; } else { spd = 0; c.tt = 0; } }
     }
   }
   if(c.kb){ c.kb.t -= dt; c.x += c.kb.x*dt; c.z += c.kb.z*dt; if(c.kb.t <= 0) c.kb = null; }

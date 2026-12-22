@@ -40,7 +40,7 @@ function buildDolphin(pink){
   dot(0, _lerpSec(DOL_SEC, .8)[0]*L - .004, ZZ(.8), .026, .008, .02, [.05,.05,.07]);
   return {g, mats:[mat]};
 }
-const dolOK = (x, z, deep)=> seaD(x, z) > 6 && WATER - heightAt(x, z) > (deep || 2.2);
+const dolOK = (x, z, deep)=> seaD(x, z) > -4 && WATER - heightAt(x, z) > (deep || 1.1);                 // 浅瀬にも来る
 function makeDolphin(x, z, pink){
   if(pink === undefined) pink = Math.random() < .05;
   const o = buildDolphin(pink), sc = rndS(.9, 1.12); scene.add(o.g); o.g.scale.setScalar(sc);
@@ -49,11 +49,14 @@ function makeDolphin(x, z, pink){
   o.g.position.set(x, c.y, z); dolphins.push(c); return c;
 }
 let dolSpawnT = 0;
-function spawnDolphinNear(){
+// 浅瀬（岸から数m〜二十数m沖）の点: 海岸線に沿った位置はそのままに、沖への距離だけ合わせる
+function dolShallowPoint(x, z){ const k = rndS(6, 24) - seaD(x, z); return [x + SEA_DIR.x*k, z + SEA_DIR.z*k]; }
+function spawnDolphinNear(shallow){
   const px = player.pos.x, pz = player.pos.z; if(seaD(px, pz) < -200) return;
-  for(let i=0;i<60;i++){ const a = Math.atan2(SEA_DIR.z, SEA_DIR.x) + rndS(-1.4, 1.4), r = rndS(25, 130), x = px + Math.cos(a)*r, z = pz + Math.sin(a)*r;
-    if(!dolOK(x, z, 3.5)) continue; const lead = makeDolphin(x, z), n = Math.floor(rndS(0, 3));
-    for(let k=0;k<n;k++){ const m = makeDolphin(x + rndS(-4, 4), z + rndS(-4, 4)); m.leader = lead; }
+  for(let i=0;i<60;i++){ const a = Math.atan2(SEA_DIR.z, SEA_DIR.x) + rndS(-1.6, 1.6), r = rndS(18, 100); let x = px + Math.cos(a)*r, z = pz + Math.sin(a)*r;
+    if(shallow) [x, z] = dolShallowPoint(x, z);
+    if(!dolOK(x, z, 1.2) || Math.hypot(x - px, z - pz) < 14) continue; const lead = makeDolphin(x, z), n = 1 + Math.floor(rndS(0, 3)); lead.shallow = !!shallow;
+    for(let k=0;k<n;k++){ let mx = x + rndS(-4, 4), mz = z + rndS(-4, 4); if(!dolOK(mx, mz, 1.1)){ mx = x; mz = z; } const m = makeDolphin(mx, mz); m.leader = lead; m.shallow = !!shallow; }
     return lead; }
 }
 function dolphinNear(){ let best = null, bd = 4.5; for(const c of dolphins){ if(c.dead || c.gone || c === ride.horse) continue; const d = Math.hypot(player.pos.x - c.x, player.pos.z - c.z); if(d < bd && Math.abs(player.pos.y - 1 - c.y) < 4){ bd = d; best = c; } } return best; }
@@ -85,20 +88,20 @@ function updateDolphin(c, dt, t){
     else if(c.tamed && d < 45){ face = Math.atan2(dx, dz); want = d > 6 ? Math.min(7, d*.5) : d > 3 ? 1 : 0; }               // なついた子はついてくる
     else {
       if(L){ c.tx = L.x + c.ox; c.tz = L.z + c.oz; }
-      else if(c.tt <= 0 || Math.hypot(c.tx - c.x, c.tz - c.z) < 3){ for(let i=0;i<14;i++){ const a = rndS(0, 6.283), r = rndS(12, 40), x = c.x + Math.cos(a)*r, z = c.z + Math.sin(a)*r; if(dolOK(x, z, 3)){ c.tx = x; c.tz = z; c.tt = rndS(6, 14); break; } } }
+      else if(c.tt <= 0 || Math.hypot(c.tx - c.x, c.tz - c.z) < 3){ for(let i=0;i<14;i++){ const a = rndS(0, 6.283), r = rndS(12, 40); let x = c.x + Math.cos(a)*r, z = c.z + Math.sin(a)*r; if(c.shallow) [x, z] = dolShallowPoint(x, z); if(dolOK(x, z, 1.3)){ c.tx = x; c.tz = z; c.tt = rndS(6, 14); break; } } }
       face = Math.atan2(c.tx - c.x, c.tz - c.z); want = L ? Math.max(1, Math.min(6, Math.hypot(c.tx - c.x, c.tz - c.z))) : 3.2;
     }
     let df = face - c.h; df = Math.atan2(Math.sin(df), Math.cos(df)); const mt = (c.fleeT > 0 ? 2.6 : 1.5)*dt; c.h += Math.max(-mt, Math.min(mt, df));
     c.v += (want - c.v)*Math.min(1, dt*1.4); spd = c.v;
     const nx = c.x + Math.sin(c.h)*c.v*dt, nz = c.z + Math.cos(c.h)*c.v*dt;
-    if(dolOK(nx, nz, 1.3)){ c.x = nx; c.z = nz; } else { c.h += 2.2; c.tt = 0; c.v *= .4; }
+    if(dolOK(nx, nz, .9)){ c.x = nx; c.z = nz; } else { c.h += 2.2; c.tt = 0; c.v *= .4; }
     const bed = heightAt(c.x, c.z);
     c.breathT -= dt; c.jumpT -= dt;
     if(c.air){ c.vy -= 9.8*dt; c.y += c.vy*dt; if(c.y < WATER - .4 && c.vy < 0){ c.air = false; splashFx(c.x, c.z, 1); c.vy = 0; } }
     else {
-      if(c.jumpT <= 0 && c.y > WATER - 1 && c.v > 2.2 && !c.tamed){ c.air = true; c.vy = rndS(5, 6.8); splashFx(c.x, c.z, .8); c.jumpT = rndS(9, 30); }
+      if(c.jumpT <= 0 && c.y > WATER - 1 && c.v > 2.2 && !c.tamed && WATER - bed > 2){ c.air = true; c.vy = rndS(5, 6.8); splashFx(c.x, c.z, .8); c.jumpT = rndS(9, 30); }
       const up = c.breathT <= 0 || c.jumpT <= 0 || c.tamed || c.state === 'wait' && c.t > 0;                               // 息つぎ・跳ぶ前は水面へ
-      const want_y = up ? WATER - .25 : Math.max(bed + .8, WATER - 1.6 - .9*Math.sin(t*.25 + c.ph*.2));
+      const want_y = up ? WATER - .25 : Math.min(WATER - .3, Math.max(bed + .45, WATER - 1.6 - .9*Math.sin(t*.25 + c.ph*.2)));
       c.y += (want_y - c.y)*Math.min(1, dt*(up ? 1.8 : .8));
       if(c.breathT <= 0 && c.y > WATER - .45){ burst(new THREE.Vector3(c.x, WATER + .25, c.z), 0xeef8ff, 8, 1.6); c.breathT = rndS(8, 18); }   // 噴気
     }
@@ -112,5 +115,5 @@ function dolphinAll(dt, t){
   for(const c of dolphins){ if(c.gone) continue; if(!c.dead && c !== ride.horse && Math.hypot(c.x - player.pos.x, c.z - player.pos.z) > 210){ scene.remove(c.g); c.gone = true; continue; } updateDolphin(c, dt, t); }
   for(let i=dolphins.length-1;i>=0;i--) if(dolphins[i].gone) dolphins.splice(i, 1);
   dolSpawnT -= dt; let n = 0; for(const c of dolphins) if(!c.dead) n++;
-  if(dolSpawnT <= 0){ if(n < 2) spawnDolphinNear(); dolSpawnT = n < 1 ? 3 : 25; }
+  if(dolSpawnT <= 0){ let ns = 0; for(const c of dolphins) if(!c.dead && c.shallow) ns++; if(n < 12) spawnDolphinNear(ns < 5); dolSpawnT = n < 4 ? 1.5 : 7; }
 }
