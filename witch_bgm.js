@@ -95,24 +95,24 @@ function _witchBgm(dt, active){
   if(!_wb.T){ _wb.T = c.currentTime + .08; _wb.idx = 0; } else if(_wb.T < c.currentTime - .4){ _wb.T = c.currentTime + .08; }
   while(_wb.T < c.currentTime + .6){ _wbSchedule(_wb.idx, _wb.T); _wb.T += _WB_STEP; _wb.idx++; }
 }
-// ---------- 魔女の笑い声（妖艶な女性の「ウフフ」「アハハ」を合成）----------
-// 1音 = [開始秒, 長さ, はじめの高さHz, おわりの高さHz, 音量, 息の強さ]
+// ---------- 魔女の笑い声（落ち着いた「お姉さん」の声の「ウフフ」「アハハ」を合成）----------
+// 低めでゆったり、息まじり。1音 = [開始秒, 長さ, はじめの高さHz, おわりの高さHz, 音量, 息の強さ]
 const _WL = {
-  ufu:{f:[[380,7,1],[1250,9,.35],[2600,11,.12]], syl:[[0,.3,330,390,.8,.25],[.4,.15,420,370,1,1],[.62,.34,390,270,.85,1]]},
-  aha:{f:[[850,6,1],[1300,8,.7],[2900,11,.25]], syl:[[0,.27,430,560,1,.2],[.32,.13,540,500,.95,1],[.49,.13,500,455,.85,1],[.66,.14,455,415,.75,1],[.85,.5,430,270,.7,1]]}};
+  ufu:{f:[[350,5,1],[1150,8,.3],[2500,10,.1],[3600,9,.05]], syl:[[0,.46,245,285,.75,.3],[.6,.2,300,268,.95,.8],[.9,.55,282,200,.8,.8]]},
+  aha:{f:[[760,5,1],[1180,7,.6],[2700,10,.18],[3600,9,.07]], syl:[[0,.4,300,385,.95,.25],[.48,.18,370,345,.9,.7],[.73,.19,345,318,.85,.7],[.99,.75,325,205,.75,.8]]}};
 function _wlSynth(c, out, kind, t, vol){
-  const L = _WL[kind], bus = c.createGain(), lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 4200; bus.gain.value = vol; bus.connect(lp).connect(out);
-  const dl = c.createDelay(.5), fb = c.createGain(), wet = c.createGain(); dl.delayTime.value = .17; fb.gain.value = .32; wet.gain.value = .35; lp.connect(dl); dl.connect(fb).connect(dl); dl.connect(wet).connect(out);      // 妖しい余韻
+  const L = _WL[kind], bus = c.createGain(), lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3600; bus.gain.value = vol; bus.connect(lp).connect(out);
+  const dl = c.createDelay(.5), fb = c.createGain(), wet = c.createGain(); dl.delayTime.value = .21; fb.gain.value = .26; wet.gain.value = .24; lp.connect(dl); dl.connect(fb).connect(dl); dl.connect(wet).connect(out);      // ほのかな余韻
   const nb = c.createBuffer(1, c.sampleRate, c.sampleRate), nd = nb.getChannelData(0); for(let i=0;i<nd.length;i++) nd[i] = Math.random()*2 - 1;
   const inp = c.createGain(); for(const [fq, q, a] of L.f){ const b = c.createBiquadFilter(), g = c.createGain(); b.type = 'bandpass'; b.frequency.value = fq; b.Q.value = q; g.gain.value = a; inp.connect(b).connect(g).connect(bus); }
-  for(const [at, d, f0, f1, v, br] of L.syl){ const s = t + at + .05, g = c.createGain(), lfo = c.createOscillator(), lg = c.createGain();
-    g.gain.setValueAtTime(.0001, s); g.gain.linearRampToValueAtTime(v, s + .035); g.gain.setValueAtTime(v*.9, s + d*.5); g.gain.exponentialRampToValueAtTime(.001, s + d); g.connect(inp);
-    lfo.frequency.value = 6; lg.gain.value = 28; lfo.connect(lg); lfo.start(s); lfo.stop(s + d);
-    for(const [type, det, a] of [['sawtooth', -5, .55], ['triangle', 6, 1]]){ const o = c.createOscillator(), og = c.createGain(); o.type = type; og.gain.value = a; o.frequency.setValueAtTime(f0, s); o.frequency.exponentialRampToValueAtTime(f1, s + d); o.detune.value = det; lg.connect(o.detune); o.connect(og).connect(g); o.start(s); o.stop(s + d + .02); }
-    const n = c.createBufferSource(), ng = c.createGain(); n.buffer = nb;                                     // 息（「フ」「ハ」の子音と、かすれ）
-    ng.gain.setValueAtTime(.0001, s - .045); ng.gain.linearRampToValueAtTime(.9*br*v, s); ng.gain.linearRampToValueAtTime(.16*v, s + .05); ng.gain.exponentialRampToValueAtTime(.001, s + d); n.connect(ng).connect(inp); n.start(s - .045, Math.random()*.4); n.stop(s + d + .02); }
+  for(const [at, d, f0, f1, v, br] of L.syl){ const s = t + at + .1, g = c.createGain(), lfo = c.createOscillator(), lg = c.createGain();
+    g.gain.setValueAtTime(.0001, s); g.gain.linearRampToValueAtTime(v, s + .075); g.gain.setValueAtTime(v*.85, s + d*.55); g.gain.exponentialRampToValueAtTime(.001, s + d); g.connect(inp);
+    lfo.frequency.value = 4.8; lg.gain.setValueAtTime(0, s); lg.gain.linearRampToValueAtTime(34, s + d*.7); lfo.connect(lg); lfo.start(s); lfo.stop(s + d);
+    for(const [type, det, a] of [['sawtooth', -4, .3], ['triangle', 4, 1], ['sine', 0, .5]]){ const o = c.createOscillator(), og = c.createGain(); o.type = type; og.gain.value = a; o.frequency.setValueAtTime(f0, s); o.frequency.exponentialRampToValueAtTime(f1, s + d); o.detune.value = det; lg.connect(o.detune); o.connect(og).connect(g); o.start(s); o.stop(s + d + .02); }
+    const n = c.createBufferSource(), ng = c.createGain(); n.buffer = nb; n.loop = true;                       // 息（やわらかい「フ」「ハ」と、吐息）
+    ng.gain.setValueAtTime(.0001, s - .08); ng.gain.linearRampToValueAtTime(.75*br*v, s); ng.gain.linearRampToValueAtTime(.3*v, s + .09); ng.gain.exponentialRampToValueAtTime(.001, s + d + .1); n.connect(ng).connect(inp); n.start(s - .08, Math.random()*.4); n.stop(s + d + .15); }
 }
 function witchLaugh(kind, vol){
   const s = Snd.ctxGet && Snd.ctxGet(); if(!s || vol <= .02 || s.ctx.state === 'suspended') return;
-  _wlSynth(s.ctx, s.master, kind, s.ctx.currentTime + .03, vol*1.5);
+  _wlSynth(s.ctx, s.master, kind, s.ctx.currentTime + .03, vol*1.6);
 }
