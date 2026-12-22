@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>魔女の声テスト</title>
+<style>body{font:18px/1.8 sans-serif;background:#1b1430;color:#f0e8ff;padding:24px}button{font:18px sans-serif;margin:6px 8px 6px 0;padding:10px 18px;border-radius:8px;border:1px solid #b89aff;background:#3a2a66;color:#fff;cursor:pointer}</style>
+<h2>魔女の声テスト</h2>
+<div id="now"></div>
+<button data-k="ufu">ウフフ（ゲームで鳴る声）</button><button data-k="aha">アハハッ（ゲームで鳴る声）</button><br>
+<button data-s="ufu">ウフフ（合成音）</button><button data-s="aha">アハハッ（合成音）</button>
+<script>let ctx, master; const Snd = {ctxGet:()=> ctx ? {ctx, master} : null};</script>
+<script src="witch_bgm.js"></script>
+<script>
+function start(){ if(!ctx){ ctx = new AudioContext(); master = ctx.createGain(); master.gain.value = .85; master.connect(ctx.destination); } return ctx.resume(); }
+function show(){ const v = _wlVoice(); document.getElementById('now').textContent = v ? 'このブラウザで使う声: ' + v.name : 'このブラウザに日本語の女性の読み上げ音声がないため、合成音を使います'; }
+show(); if(window.speechSynthesis) speechSynthesis.onvoiceschanged = show;
+for(const b of document.querySelectorAll('button')) b.onclick = async ()=>{ await start(); if(b.dataset.k) witchLaugh(b.dataset.k, 1); else _wlSynth(ctx, master, b.dataset.s, ctx.currentTime + .05, 1.6); };
+</script>
