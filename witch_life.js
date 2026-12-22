@@ -78,6 +78,7 @@ function _wiAim(o, name, rest, dir){                                     // 骨�
 }
 function _wiFree(o){ scene.remove(o.g); o.gone = true; o.g.traverse(m=>{ if(m.isMesh){ m.geometry.dispose(); for(const t of Array.isArray(m.material) ? m.material : [m.material]) t.dispose(); } }); }
 function _wiHurt(o, on){ if(o.hurtFace === on) return; o.hurtFace = on; if(o.rig.setHurt) o.rig.setHurt(on); }      // ノックバック中は、目を閉じて眉をひそめた顔
+function _wiLaugh(o, kind){ const now = performance.now(); if(now < (o.laughAt || 0)) return; o.laughAt = now + 3500; witchLaugh(kind, Math.max(0, 1 - Math.hypot(o.x - player.pos.x, o.z - player.pos.z)/55)); }
 function _wiShoot(o, big){
   o.staff.updateMatrixWorld(true); const from = o.orb.getWorldPosition(new THREE.Vector3());
   const to = new THREE.Vector3(player.pos.x, player.pos.y - .5, player.pos.z), spd = big ? 13 : 19;
@@ -112,10 +113,11 @@ function updateWitch(o, dt, t){
   let mx = 0, mz = 0, speed = 0, face = o.h;
   if(see){
     face = Math.atan2(dx, dz);
+    if(!o.seen){ o.seen = true; o.laughN = 8; _wiLaugh(o, 'ufu'); } else if((o.laughN -= dt) <= 0){ o.laughN = rndS(8, 14); _wiLaugh(o, 'ufu'); }      // 見つけたとき・ときどき「ウフフ」
     if(o.chant > 0){                                                      // 詠唱中は立ち止まる
-      o.chant -= dt; if(o.chant <= 0){ _wiShoot(o, true); o.chantCd = 11; o.cd = 1.6; o.cast = .5; o.dash = .9; o.dx = -dx/d + dz/d*o.side; o.dz = -dz/d - dx/d*o.side; }
+      o.chant -= dt; if(o.chant <= 0){ _wiShoot(o, true); _wiLaugh(o, 'aha'); o.chantCd = 11; o.cd = 1.6; o.cast = .5; o.dash = .9; o.dx = -dx/d + dz/d*o.side; o.dz = -dz/d - dx/d*o.side; }
     } else if(o.dash > 0){ o.dash -= dt; mx = o.dx; mz = o.dz; speed = 6.2; }        // ヒットアンドアウェイ: 撃ったら・殴ったらすぐ離れる
-    else if(d < 2.2 && o.meleeCd <= 0){ o.meleeCd = 2.2; o.swing = .45; hurtPlayer(WITCH_ATK, o); Snd.sfx('swing'); o.side = -o.side; o.dash = 1.3; o.dx = -dx/d + dz/d*.5*o.side; o.dz = -dz/d - dx/d*.5*o.side; }
+    else if(d < 2.2 && o.meleeCd <= 0){ o.meleeCd = 2.2; o.swing = .45; hurtPlayer(WITCH_ATK, o); Snd.sfx('swing'); _wiLaugh(o, 'ufu'); o.side = -o.side; o.dash = 1.3; o.dx = -dx/d + dz/d*.5*o.side; o.dz = -dz/d - dx/d*.5*o.side; }
     else {
       o.sideT -= dt; if(o.sideT <= 0){ o.sideT = rndS(.9, 2); o.side = rndS(0, 1) < .5 ? -1 : 1; }
       if(d > 19){ mx = dx/d; mz = dz/d; speed = 3.4; }
@@ -126,7 +128,7 @@ function updateWitch(o, dt, t){
       else if(o.cd <= 0 && d > 3 && d < 28){ o.cd = rndS(2, 2.8); o.cast = .4; _wiShoot(o, false); o.side = -o.side; o.dash = .65; o.dx = dz/d*o.side - dx/d*(d < 12 ? .7 : 0); o.dz = -dx/d*o.side - dz/d*(d < 12 ? .7 : 0); }
     }
   } else {
-    o.chant = 0; o.wwait -= dt; if(o.wwait <= 0){ o.wx = o.x + rndS(-12, 12); o.wz = o.z + rndS(-12, 12); o.wwait = rndS(3, 8); }
+    o.seen = false; o.chant = 0; o.wwait -= dt; if(o.wwait <= 0){ o.wx = o.x + rndS(-12, 12); o.wz = o.z + rndS(-12, 12); o.wwait = rndS(3, 8); }
     const wx = o.wx - o.x, wz = o.wz - o.z, wd = Math.hypot(wx, wz); if(wd > 1.5){ mx = wx/wd; mz = wz/wd; speed = 1.2; face = Math.atan2(wx, wz); }
   }
   if(speed > 0){ const l = Math.hypot(mx, mz) || 1, nx = o.x + mx/l*speed*dt, nz = o.z + mz/l*speed*dt, ok = (a, b)=> heightAt(a, b) > WATER - .3 && !(houseDist(a, b) < 4.5);
