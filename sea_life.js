@@ -290,7 +290,7 @@ let seaSchoolId = 0;
 function seaOK(sp, x, z){
   const hb = heightAt(x,z), dep = WATER - hb, sd = seaD(x,z);
   if(sp === 'turtle') return sd > -SAND_W + 6 && hb < WATER + 4 && dep > -4.2 && dep < 16;              // 沖〜浜（陸に上がる）
-  if(sp === 'hirame') return sd > -4 && dep > .5 && dep < 9;                                  // 浅い砂の海底
+  if(sp === 'hirame') return sd > -4 && dep > .5;                                             // 砂の海底（浅瀬から深場まで）
   return sd > -2 && dep > 1.3;
 }
 function makeSea(sp, x, z){
@@ -301,6 +301,7 @@ function makeSea(sp, x, z){
   o.g.scale.setScalar(sc); o.g.position.set(x, c.y, z); seaMobs.push(c); return c;
 }
 let seaSpawnT = 0;
+const turtle2 = sp=> sp === 'turtle';
 function spawnSeaNear(nfNow){
   const px = player.pos.x, pz = player.pos.z;
   if(seaD(px,pz) < -260) return;                                                                    // 海から遠いときは出ない
@@ -308,17 +309,22 @@ function spawnSeaNear(nfNow){
   const n = SCHOOLERS[sp] ? 3 + Math.floor(Math.random()*8) : 1;                                    // 群れは3〜10匹
   if(n > 1 && nfNow + n > 112) return;
   const beachT = sp === 'turtle' && Math.random() < .4;                                            // ウミガメの一部は浜辺で日なたぼっこ
+  const deep = !beachT && Math.random() < .4;                                                      // 4割は沖の深いところに現れる
   for(let i=0;i<80;i++){
-    const a = Math.random() < .6 ? Math.atan2(SEA_DIR.z, SEA_DIR.x) + rndS(-1.3,1.3) : rndS(0,6.283), r = rndS(8,130), x = px + Math.cos(a)*r, z = pz + Math.sin(a)*r;     // 海のほうを中心に配置
-    if(!seaOK(sp,x,z) || (sp === 'turtle' && (beachT ? (heightAt(x,z) < WATER + .3 || seaD(x,z) > 2) : (WATER - heightAt(x,z) < 1.2 || seaD(x,z) < 3))) || seaMobs.some(m=>!m.dead && Math.hypot(m.x-x, m.z-z) < 3)) continue;
-    const lead = makeSea(sp,x,z); if(n === 1) return lead;
-    lead.school = ++seaSchoolId; lead.lvl = rndS(.2,.9);
+    const a = Math.random() < .6 ? Math.atan2(SEA_DIR.z, SEA_DIR.x) + rndS(-1.3,1.3) : rndS(0,6.283), r = rndS(8,130), bx = px + Math.cos(a)*r, bz = pz + Math.sin(a)*r;     // 海のほうを中心に配置
+    const push = deep && i < 50 ? rndS(70,190) - seaD(bx,bz) : 0, x = bx + SEA_DIR.x*push, z = bz + SEA_DIR.z*push;
+    if(Math.hypot(x-px, z-pz) > 175 || !seaOK(sp,x,z) || (sp === 'turtle' && (beachT ? (heightAt(x,z) < WATER + .3 || seaD(x,z) > 2) : (WATER - heightAt(x,z) < 1.2 || seaD(x,z) < 3))) || seaMobs.some(m=>!m.dead && Math.hypot(m.x-x, m.z-z) < 3)) continue;
+    const lead = makeSea(sp,x,z);
+    if(deep){ lead.deep = true; lead.lvl = rndS(.65,1); }                                           // 深場の魚は底の近くを泳ぐ
+    const sink = m=>{ const hb = heightAt(m.x, m.z); if(!turtle2(sp)) m.y = sp === 'hirame' ? hb + .03 : Math.max(hb + .5, WATER - .5 - m.lvl*Math.max(0, WATER - hb - 1.4)); else if(m.deep) m.y = hb + .9; m.g.position.y = m.y; };
+    if(n === 1){ sink(lead); return lead; }
+    lead.school = ++seaSchoolId; if(!deep) lead.lvl = rndS(.2,.9);
     for(let k=1;k<n;k++){
       let mx = x + rndS(-2.2,2.2), mz = z + rndS(-2.2,2.2); if(!seaOK(sp,mx,mz)){ mx = x; mz = z; }
       const m = makeSea(sp, mx, mz); m.leader = lead; m.school = lead.school; m.baseScale = lead.baseScale*rndS(.9,1.1); m.g.scale.setScalar(m.baseScale); m.h = lead.h + rndS(-.2,.2);
-      m.ox = rndS(-2.4,.4); m.oz = rndS(-1.8,1.8); m.oy = rndS(-.35,.35); m.lvl = lead.lvl;
+      m.ox = rndS(-2.4,.4); m.oz = rndS(-1.8,1.8); m.oy = rndS(-.35,.35); m.lvl = lead.lvl; m.deep = lead.deep; sink(m);
     }
-    return lead;
+    sink(lead); return lead;
   }
 }
 function updateSea(c, dt, t){
@@ -370,10 +376,11 @@ function updateSea(c, dt, t){
   const nx2 = c.x + Math.sin(c.h)*c.v*dt, nz2 = c.z + Math.cos(c.h)*c.v*dt;
   if(seaOK(c.sp, nx2, nz2)){ c.x = nx2; c.z = nz2; } else { c.h += 2.3; c.tt = 0; c.v *= .4; }
   const hb = heightAt(c.x, c.z); let wy;
-  if(turtle){ c.onLand = hb > WATER - .12; wy = c.onLand ? hb + .02 : Math.max(hb + .2, WATER - .28 - .3*(.5 + .5*Math.sin(t*.1 + c.ph*3)) + .26*Math.pow(Math.max(0, Math.sin(t*.16 + c.ph*5)), 8)); }   // ふだんは少し沈んで泳ぎ、ときどき水面で息つぎ
+  if(turtle){ c.onLand = hb > WATER - .12; wy = c.onLand ? hb + .02 : Math.max(hb + .2, WATER - .28 - .3*(.5 + .5*Math.sin(t*.1 + c.ph*3)) + .26*Math.pow(Math.max(0, Math.sin(t*.16 + c.ph*5)), 8));
+    if(c.deep && !c.onLand && WATER - hb > 3 && Math.sin(t*.07 + c.ph*5) < .75) wy = hb + .9 + .4*Math.sin(t*.2 + c.ph); }   // 深場のカメは底の近くで過ごし、ときどき息つぎに上がる   // ふだんは少し沈んで泳ぎ、ときどき水面で息つぎ
   else if(hira){ c.lift += ((c.rest > 0 || c.v < .12 ? 0 : .45) - c.lift)*Math.min(1, dt*.8); wy = hb + .03 + c.lift + (c.lift > .05 ? .05*Math.sin(t*2 + c.ph) : 0); }      // ふだんは海底にぴったり張りつき、泳ぐときだけふわっと離底
-  else if(c.sp === 'tai') wy = Math.max(hb + .5, WATER - .6 - c.lvl*Math.min(Math.max(WATER - hb - 1.2, 1.2), 14)*(.75 + .5*Math.sin(t*.15 + c.ph)));       // 深い海では深い層まで潜る
-  else wy = Math.max(hb + .4, WATER - .4 - c.lvl*Math.min(Math.max(WATER - hb - 1.2, 1.2), 12)*(.8 + .4*Math.sin(t*.2 + c.ph*.3)) + c.oy);
+  else if(c.sp === 'tai') wy = Math.max(hb + .5, WATER - .6 - c.lvl*Math.max(WATER - hb - 1.2, 1.2)*(.75 + .5*Math.sin(t*.15 + c.ph)));       // 深い海では深い層まで潜る
+  else wy = Math.max(hb + .4, WATER - .4 - c.lvl*Math.max(WATER - hb - 1.2, 1.2)*(.8 + .4*Math.sin(t*.2 + c.ph*.3)) + c.oy);
   const py = c.y; c.y += (wy - c.y)*Math.min(1, dt*(turtle && c.onLand ? 8 : 1.5));
   c.flash = Math.max(0, c.flash - dt);
   const pit = -Math.atan2(c.y-py, Math.max(.02, c.v*dt))*.4;
