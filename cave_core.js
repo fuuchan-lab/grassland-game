@@ -56,7 +56,13 @@ function caveAbove(c, s, feet){ return feet !== undefined && s > (c.sm || 0) + 8
 function resolveCaves(p){                                              // 洞窟の壁: 横から岩の殻には入れず、中の道は歩ける
   for(const c of cavesNear(p.x, p.z)){
     if(Math.hypot(p.x-c.bx, p.z-c.bz) > c.BR) continue;
-    const f = caveFrame(c, p.x, p.z); if(f.s < -.3 || f.beyond || caveAbove(c, f.s, self._py)) continue;
+    const f = caveFrame(c, p.x, p.z); if(f.s < -.3 || caveAbove(c, f.s, self._py)) continue;
+    if(f.s > c.L - 4){                                                 // 行き止まりの壁: 奥へは抜けられない
+      const e = cavePath(c, c.L), b = cavePath(c, c.L - 1), l = Math.hypot(e.x-b.x, e.z-b.z) || 1, tx = (e.x-b.x)/l, tz = (e.z-b.z)/l;
+      const along = (p.x-e.x)*tx + (p.z-e.z)*tz, lat = (p.z-e.z)*tx - (p.x-e.x)*tz;
+      if(along > -.45 && along < 3 && Math.abs(lat) < caveHW(c, c.L) + .5){ p.x -= tx*(along + .45); p.z -= tz*(along + .45); continue; }
+    }
+    if(f.beyond) continue;
     const hw = caveHW(c, f.s), inner = hw - .45, outer = hw + 4.8; if(f.d <= inner || f.d >= outer) continue;
     const dx = p.x-f.px, dz = p.z-f.pz, d = f.d || 1e-3, tg = f.d < (inner+outer)/2 ? inner : outer;
     p.x = f.px + dx/d*tg; p.z = f.pz + dz/d*tg;
