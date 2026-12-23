@@ -34,11 +34,13 @@ function _twFarmer(x, z){                                                       
   return o;
 }
 const _twSmith = (x, z)=> _twRole(x, z, 'smith');
-function twStock(){ Object.assign(inv, {book:true, iron:20, gold:9999, apple:50, carrot:50, meat:20, potion:9}); renderGear(); if(bagOpen) renderBag(); }
+function twStock(){ Object.assign(inv, {book:true, iron:20, gold:9999, apple:50, carrot:50, meat:20, potion:9, hide:20}); renderGear(); if(bagOpen) renderBag(); }
 const TW_EGGS = [
   {name:'スライム', c:'#7be07f', mk:(x, z)=> makeSlime(x, z)},
   {name:'骸骨', c:'#e6dcc0', mk:_twSkel},
   {name:'イノシシ', c:'#7a5636', mk:(x, z)=> makeBoar(x, z)},
+  {name:'クマ', c:'#2a2630', mk:(x, z)=> makeBear(x, z)},
+  {name:'マタンゴ', c:'#6b3a5c', mk:(x, z)=> makeMatango(x, z)},
   {name:'村人', c:'#e0b890', mk:_twVillager},
   {name:'ゴブリン', c:'#6a9a3a', mk:_twGoblin},
   {name:'侍', c:'#2a3a5e', mk:_twSamurai},
@@ -85,10 +87,10 @@ function twSpawn(){
   if(made) Snd.sfx('pick', .6); else popText(new THREE.Vector3(player.pos.x, player.pos.y, player.pos.z), e.water ? '水の上に向けて使う' : '出せませんでした', '#ffb0a0');
 }
 function twClear(){
-  for(const L of [slimes, skeletons, boars, rabbits, flowers, spiders, crayfish, goblins, onis, seaMobs, crabs, dolphins, witches]){ for(const m of L){ if(m.g) scene.remove(m.g); m.gone = true; } L.length = 0; }
+  for(const L of [slimes, skeletons, boars, bears, matangos, rabbits, flowers, spiders, crayfish, goblins, onis, seaMobs, crabs, dolphins, witches]){ for(const m of L){ if(m.g) scene.remove(m.g); m.gone = true; } L.length = 0; }
   for(const o of villagers) if(o.tw){ scene.remove(o.g); o.gone = true; }
   for(const f of _twFields){ scene.remove(f.grp); const k = _fields.indexOf(f); if(k >= 0) _fields.splice(k, 1); _sfGrow = _sfGrow.filter(q=> q.f !== f); }
-  _twFields.length = 0;
+  _twFields.length = 0; for(const q of spores) scene.remove(q.pts); spores.length = 0;
   for(let i=horses.length-1;i>=0;i--){ const h = horses[i]; if(h.tw && h !== ride.horse){ scene.remove(h.g); h.gone = true; horses.splice(i, 1); } }
 }
 function twWeapon(k){
@@ -136,7 +138,7 @@ setInterval(()=>{
   if(!TW.ready){ TW.ready = true; twBuildUI(); inv.sword = inv.katana = inv.bow = true; inv.kind = 'sword'; inv.equipped = true; twStock(); }
   pstat.hp = pstat.maxHp; pstat.dead = false; pstat.inv = Math.max(pstat.inv, .3); inv.arrow = Math.max(inv.arrow, 99);
   const sweep = (L)=>{ for(let i=L.length-1;i>=0;i--){ const m = L[i]; if(!m.tw && !m.dead){ if(m.g) scene.remove(m.g); m.gone = true; L.splice(i, 1); } } };      // ふだんの湧きは消す（出した生物だけを試す）
-  for(const L of [slimes, skeletons, boars, rabbits, flowers, spiders, crayfish, goblins, onis, seaMobs, crabs, dolphins, witches]) sweep(L);
+  for(const L of [slimes, skeletons, boars, bears, matangos, rabbits, flowers, spiders, crayfish, goblins, onis, seaMobs, crabs, dolphins, witches]) sweep(L);
   for(const o of villagers) if(!o.tw && !o.gone){ scene.remove(o.g); o.gone = true; }
 }, 400);
 
@@ -148,6 +150,6 @@ function _twBlind(f, skip, far){
     try{ return f.apply(this, a); } finally { p.x = x; p.z = z; const m = a[0]; if(m && m.tw && m.g && !m.gone) m.g.visible = true; for(const o of villagers) if(o.tw && !o.gone && o.mode !== 'inside') o.g.visible = true; }       // 「遠いから描かない」を打ち消す
   };
 }
-updateSlime = _twBlind(updateSlime); updateSkeleton = _twBlind(updateSkeleton); updateBoar = _twBlind(updateBoar); updateRabbit = _twBlind(updateRabbit);
+updateSlime = _twBlind(updateSlime); updateSkeleton = _twBlind(updateSkeleton); updateBoar = _twBlind(updateBoar); updateBear = _twBlind(updateBear); updateMatango = _twBlind(updateMatango); updateRabbit = _twBlind(updateRabbit);
 updateFlower = _twBlind(updateFlower); updateCray = _twBlind(updateCray); updateGoblin = _twBlind(updateGoblin); updateSea = _twBlind(updateSea);
 updateSpider = _twBlind(updateSpider); updateCrab = _twBlind(updateCrab); updateDolphin = _twBlind(updateDolphin, c => c === ride.horse); updateWitch = _twBlind(updateWitch); updateOni = _twBlind(updateOni); updateHorse = _twBlind(updateHorse, h => h === ride.horse); updateVillagers = _twBlind(updateVillagers, null, 60);        // 村人は遠すぎると描かれず動作もしないので、60m先にいることにする
