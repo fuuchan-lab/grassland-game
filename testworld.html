@@ -4426,7 +4426,7 @@ function mulberry(a){ return ()=>{ a = a+0x6D2B79F5|0; let t = Math.imul(a^a>>>1
 function cellBumps(cx, cz){
   const key = cx+','+cz; let c = _bumpCache.get(key); if(c) return c; c = [];
   const R = k => cellRand(cx, cz, k);
-  if(R(1) < .5) c.push({x:(cx+R(3))*CELL, z:(cz+R(4))*CELL, r:40+R(2)*35, h:22+R(5)*28, m:true});            // 山（高さ22〜50m、なだらかな裾野）
+  if(R(1) < .28) c.push({x:(cx+R(3))*CELL, z:(cz+R(4))*CELL, r:100+R(2)*70, h:(100+R(2)*70)*(.42+R(5)*.18), m:true});      // 山（高さ42〜102m、広くなだらかな裾野）
   const nh = 1 + (R(6) < .6 ? 1 : 0) + (R(7) < .3 ? 1 : 0);
   for(let i=0;i<nh;i++) c.push({x:(cx+R(11+i*4))*CELL, z:(cz+R(12+i*4))*CELL, r:18+R(10+i*4)*24, h:4+R(13+i*4)*9, m:false});   // 丘
   _bumpCache.set(key, c); return c;
@@ -4442,8 +4442,9 @@ function relief(x, z, raw){
     s += b.m ? b.h*Math.pow(t,1.5)*(.88+.24*ridge) : b.h*t*t*(3-2*t);   // 山も丘もなだらかなこぶ状（起伏をおだやかに）
   }
   if(s > 0 && !raw){                                                   // 川・池の周りは谷や平地になる
-    s *= smooth(RIVER_W*.7, RIVER_W*2, riverLat(x,z));
-    for(const p of pondsNear(x,z)) s *= smooth(p.r, p.r*1.9, pondD(p, x, z));
+    s *= smooth(RIVER_W*.7, RIVER_W*2 + s*1.6, riverLat(x,z));      // 高い山ほど、谷や裾野を広くとる（崖にしない）
+    for(const p of pondsNear(x,z)) s *= smooth(p.r, Math.max(p.r*1.9, Math.min(150, p.r*1.9 + s*1.2)), pondD(p, x, z));
+    if(s > 0) s *= smooth(40, 40 + s*1.6, SEA_COAST - (SEA_DIR.x*x + SEA_DIR.z*z));      // 海へ向かってもゆるやかに下る
   }
   return s;
 }
@@ -4795,8 +4796,8 @@ function buildTerrain(cx, cz){
     pos[v*3] = x; pos[v*3+1] = y; pos[v*3+2] = z; nor[v*3] = nx/nl; nor[v*3+1] = ny; nor[v*3+2] = nz/nl; uv[v*2] = x/9; uv[v*2+1] = z/9;
     const slope = 1 - ny, n = fbm(x*.15, z*.15, 2);
     _cc.setHSL(.25 + (n-.5)*.05, .45, .22 + n*.1);                      // 草色
-    if(y > 22) _cc.lerp(COL.rock, smooth(22, 40, y));                   // 高所は岩
-    if(y > 40) _cc.lerp(COL.snow, smooth(40, 52, y));                   // 山頂は雪
+    if(y > 36) _cc.lerp(COL.rock, smooth(36, 62, y));                   // 高所は岩
+    if(y > 66) _cc.lerp(COL.snow, smooth(66, 82, y));                   // 山頂は雪
     _cc.lerp(COL.dirt, smooth(.25, .5, slope));                         // 急斜面は土
     const wet = smooth(WATER+.8, WATER-.3, y);                          // 水際〜水底は泥・砂
     _cc.lerp(COL.mud, wet);
@@ -4806,8 +4807,8 @@ function buildTerrain(cx, cz){
     sandA[v] = smooth(-SAND_W-8, -SAND_W+4, seaD(x,z)) * (1 - smooth(8, 16, y - WATER));        // 砂地（海から50m）
     col[v*3] = _cc.r; col[v*3+1] = _cc.g; col[v*3+2] = _cc.b;
     const k = .8 + n*.35; _ct.setRGB(k,k,k);                            // 実写テクスチャに掛け合わせる色味
-    if(y > 22) _ct.lerp(COL.tRock, smooth(22, 40, y));
-    if(y > 40) _ct.lerp(COL.tSnow, smooth(40, 52, y));
+    if(y > 36) _ct.lerp(COL.tRock, smooth(36, 62, y));
+    if(y > 66) _ct.lerp(COL.tSnow, smooth(66, 82, y));
     _ct.lerp(COL.tDirt, smooth(.25, .5, slope)); _ct.lerp(COL.tMud, wet*.9); if(dirtMix > 0) _ct.lerp(COL.tDirt, dirtMix*.85);
     colTex[v*3] = _ct.r; colTex[v*3+1] = _ct.g; colTex[v*3+2] = _ct.b;
   }
@@ -6256,7 +6257,7 @@ function updateChunks(px, pz, budget){
     if(c.shNear !== near){ c.shNear = near; for(const o of c.group.children){ if(o.userData.cast === undefined) o.userData.cast = o.castShadow; o.castShadow = near && o.userData.cast; } }
   }
 }
-updateChunks(SPAWN.x, SPAWN.z, 1e9);                                   // 最初はスタート地点のまわりを一気に作る
+// 最初の地形は、スタート地点（START）が決まってから一気に作る
 
 // ---------- 昼夜（5分で1日）----------
 const DAY_LEN = 600;                                                  // 1日の長さ(秒)
@@ -10165,7 +10166,7 @@ function fallTick(){
   const eff = Math.floor(drop + 1e-6) - Math.floor((pstat.maxHp - 10)/2), dmg = eff >= 4 ? Math.floor((eff - 4)/2) + 1 : 0;      // 4m で 1、その後 2m ごとに +1（6m で 2、8m で 3 …）。体力+2 ごとに 1m 強くなる
   if(dmg >= 1){ pstat.inv = 0; hurtPlayer(dmg); toast('落下ダメージ -' + dmg + '（' + drop.toFixed(1) + 'm 落下）'); }
 }
-const RAY_NS = 44, RAY_NV = 22, RAY_W = 1.9, RAY_ALT = 35;
+const RAY_NS = 44, RAY_NV = 22, RAY_W = 1.9, RAY_ALT = 45;
 let rayGeoBase = null, rayTopMat = null, rayBotMat = null, rayTailMat = null, rayEyeMat = null, rayHeadMat = null;
 function rayPlan(s, v){                                                                              // 平面形: s=-1..1（翼ばば）, v=0..1（前→後ろ）
   const as = Math.abs(s);
@@ -10180,12 +10181,12 @@ function rayPlan(s, v){                                                         
 function rayInit(){
   if(rayGeoBase) return;
   const cv = document.createElement('canvas'); cv.width = cv.height = 512; const cx = cv.getContext('2d');
-  const gr = cx.createLinearGradient(0, 0, 512, 0); gr.addColorStop(0, '#6a4c38'); gr.addColorStop(.18, '#3b2f22'); gr.addColorStop(.5, '#201b14'); gr.addColorStop(.82, '#3b2f22'); gr.addColorStop(1, '#6a4c38');   // 写真のエイ: 背は濃い茶褐色、翼のふちは赤みのある明るい茶
+  const gr = cx.createLinearGradient(0, 0, 512, 0); gr.addColorStop(0, '#62b4f5'); gr.addColorStop(.18, '#2a78d6'); gr.addColorStop(.5, '#14489e'); gr.addColorStop(.82, '#2a78d6'); gr.addColorStop(1, '#62b4f5');   // 背は深い青、翼のふちは明るい青
   cx.fillStyle = gr; cx.fillRect(0, 0, 512, 512);
-  const gv = cx.createLinearGradient(0, 0, 0, 512); gv.addColorStop(0, 'rgba(20,16,10,.3)'); gv.addColorStop(.45, 'rgba(20,16,10,0)'); gv.addColorStop(1, 'rgba(150,110,80,.28)'); cx.fillStyle = gv; cx.fillRect(0, 0, 512, 512);
+  const gv = cx.createLinearGradient(0, 0, 0, 512); gv.addColorStop(0, 'rgba(8,20,60,.3)'); gv.addColorStop(.45, 'rgba(8,20,60,0)'); gv.addColorStop(1, 'rgba(110,190,255,.3)'); cx.fillStyle = gv; cx.fillRect(0, 0, 512, 512);
   let sd = 11; const rn = ()=>{ sd = (sd*16807) % 2147483647; return sd/2147483647; };
   for(let i=0;i<90;i++){                                                                              // ぬれたような、やわらかな濃淡のむら（斑点はない）
-    const u = rn(), v = rn(), r = 18 + 40*rn(); const g2 = cx.createRadialGradient(u*512, v*512, 0, u*512, v*512, r); const dk = rn() < .5; g2.addColorStop(0, dk ? 'rgba(10,8,5,.16)' : 'rgba(170,130,95,.1)'); g2.addColorStop(1, 'rgba(0,0,0,0)'); cx.fillStyle = g2; cx.fillRect(u*512 - r, v*512 - r, r*2, r*2); }
+    const u = rn(), v = rn(), r = 18 + 40*rn(); const g2 = cx.createRadialGradient(u*512, v*512, 0, u*512, v*512, r); const dk = rn() < .5; g2.addColorStop(0, dk ? 'rgba(5,15,50,.18)' : 'rgba(150,215,255,.16)'); g2.addColorStop(1, 'rgba(0,0,0,0)'); cx.fillStyle = g2; cx.fillRect(u*512 - r, v*512 - r, r*2, r*2); }
   const tx = new THREE.CanvasTexture(cv); tx.anisotropy = 4;
   const cb = document.createElement('canvas'); cb.width = cb.height = 256; const cc = cb.getContext('2d');
   cc.fillStyle = '#f3f3ef'; cc.fillRect(0, 0, 256, 256); const rg = cc.createRadialGradient(128, 110, 40, 128, 110, 150); rg.addColorStop(0, 'rgba(255,255,255,0)'); rg.addColorStop(1, 'rgba(120,132,145,.75)'); cc.fillStyle = rg; cc.fillRect(0, 0, 256, 256);
@@ -10193,8 +10194,8 @@ function rayInit(){
   const tb = new THREE.CanvasTexture(cb); tb.anisotropy = 4;
   rayTopMat = new THREE.MeshPhongMaterial({map:tx, emissive:0xffffff, emissiveMap:tx, emissiveIntensity:.1, specular:0x2c2a26, shininess:40, side:THREE.DoubleSide});
   rayBotMat = new THREE.MeshLambertMaterial({map:tb, emissive:0xffffff, emissiveMap:tb, emissiveIntensity:.55, side:THREE.DoubleSide});
-  rayHeadMat = new THREE.MeshPhongMaterial({color:0x2e281f, emissive:0x2e281f, emissiveIntensity:.35, specular:0x555048, shininess:45});
-  rayTailMat = new THREE.MeshPhongMaterial({color:0x151517, emissive:0x151517, emissiveIntensity:.4, specular:0x444444, shininess:40});
+  rayHeadMat = new THREE.MeshPhongMaterial({color:0x1c56b0, emissive:0x1c56b0, emissiveIntensity:.35, specular:0x5578aa, shininess:45});
+  rayTailMat = new THREE.MeshPhongMaterial({color:0x14305e, emissive:0x14305e, emissiveIntensity:.4, specular:0x444444, shininess:40});
   rayEyeMat = new THREE.MeshLambertMaterial({color:0x08090b, emissive:0x15171c, emissiveIntensity:.5});
   const nu = RAY_NS + 1, nv = RAY_NV + 1, n = nu*nv, pos = new Float32Array(n*2*3), uv = new Float32Array(n*2*2), base = new Float32Array(n*2*4), idx = [];
   for(let i=0;i<nu;i++) for(let j=0;j<nv;j++){
@@ -10251,7 +10252,7 @@ function rayTick(dt){
   if(near >= 8) return;
   for(let i=0;i<90;i++){
     const a = rndS(0, 6.283), r = rndS(NO_SPAWN, 128), x = player.pos.x + Math.cos(a)*r, z = player.pos.z + Math.sin(a)*r;
-    if(Math.abs(x) > HALF - 10 || Math.abs(z) > HALF - 10 || heightAt(x, z) < RAY_ALT + 2) continue;
+    if(Math.abs(x) > HALF - 10 || Math.abs(z) > HALF - 10 || heightAt(x, z) < RAY_ALT) continue;
     return makeRay(x, z);
   }
 }
@@ -11327,7 +11328,7 @@ function _mapTerrain(cx, cz){
     else if(gy <= WATER + .3){ r = 70; g = 140; b = 190; }
     else if(sd > -SAND_W + 6 && gy < 12){ r = 224; g = 208; b = 150; }
     else if(gy > 62){ r = 236; g = 238; b = 240; }
-    else if(gy > 40){ const k = (gy - 40)/22; r = 120 + k*110; g = 120 + k*112; b = 118 + k*112; }
+    else if(gy > 66){ const k = Math.min(1, (gy - 66)/30); r = 120 + k*110; g = 120 + k*112; b = 118 + k*112; }
     else { const m = hillMask(x, z); r = 108 - m*40; g = 168 - m*52; b = 82 - m*28; }
     const f = Math.max(.62, Math.min(1.35, 1 + sh*.12)); const o = (j*N + i)*4; img.data[o] = Math.min(255, r*f); img.data[o + 1] = Math.min(255, g*f); img.data[o + 2] = Math.min(255, b*f); img.data[o + 3] = 255;
   }
@@ -11523,22 +11524,29 @@ function _vilInside(o, dt){
   if(o.vrm){ if(o.g.visible){ o.g.updateMatrixWorld(true); _vrmPose(o, sw, false, want); } }
   else if(o.legs){ o.legs[0].hp.rotation.x = sw; o.legs[1].hp.rotation.x = -sw; }
 }
-function _vilHurt(o, dmg){                                                 // 村人の体力は、モンスターに対してだけ10
-  if(o.dead || o.gone) return; o.hp -= dmg; const p = new THREE.Vector3(o.x, heightAt(o.x, o.z) + 1.7, o.z); popText(p, `-${dmg}`, '#ff9a8a'); burst(p, 0xaa2a1a, 8, 2.5); Snd.sfx('hit');
+function _vilHurt(o, dmg, by){                                                 // 村人の体力は、モンスターに対してだけ10
+  if(o.dead || o.gone) return; o.hp -= dmg; if(by){ const hx = o.x - by.x, hz = o.z - by.z, hd = Math.hypot(hx, hz) || 1; o._hit = {x:hx/hd, z:hz/hd}; } const p = new THREE.Vector3(o.x, heightAt(o.x, o.z) + 1.7, o.z); popText(p, `-${dmg}`, '#ff9a8a'); burst(p, 0xaa2a1a, 8, 2.5); Snd.sfx('hit');
   if(o.hp <= 0){ o.dead = true; o.deadT = 0; o.moving = false; o.mode = 'day'; o.g.visible = true; (o.v._rs = o.v._rs || []).push({t:90, i:o.idx, spec:o.spec}); }
 }
 // ===== 人型の倒れ方（patch70 が updateVillagers の前に差し込む）=====
 // 膝が抜ける → 腰が落ちる → 上体が倒れて手足が投げ出される → 小さくはずんで動かなくなる。うつ伏せ・仰向け・横向きの3通り。
 // 向きの指定は [外側, 上, 前]（外側 = 左手足なら左、右手足なら右）。
 const _FALL_STAND = {aL:[.12,-1,.04], fL:[.08,-1,.12], aR:[.12,-1,.04], fR:[.08,-1,.12], lL:[.04,-1,0], sL:[0,-1,0], lR:[.04,-1,0], sR:[0,-1,0], spine:0, head:[0,0,0], pitch:0, roll:0};
-function _fallPlan(){
-  const s = Math.random() < .5 ? 1 : -1, r = Math.random(), type = r < .36 ? 'front' : r < .66 ? 'back' : 'side';
+function _fallPlan(hit, yaw){                                              // hit = 最後の攻撃で押される向き（世界の x,z）。その向きへ倒れる
+  let s = Math.random() < .5 ? 1 : -1, type, yaw1 = yaw;
+  if(hit){
+    const fw = hit.x*Math.sin(yaw) + hit.z*Math.cos(yaw), lf = hit.x*Math.cos(yaw) - hit.z*Math.sin(yaw);
+    type = Math.abs(fw) >= .5 ? (fw > 0 ? 'front' : 'back') : 'side';          // 後ろから→うつ伏せ、前から→仰向け、横から→横向き
+    if(type === 'side') s = lf > 0 ? -1 : 1;
+    yaw1 = type === 'front' ? Math.atan2(hit.x, hit.z) : type === 'back' ? Math.atan2(-hit.x, -hit.z) : s > 0 ? Math.atan2(hit.z, -hit.x) : Math.atan2(-hit.z, hit.x);      // 倒れる向きを攻撃の角度にぴったり合わせる
+  } else { const r = Math.random(); type = r < .36 ? 'front' : r < .66 ? 'back' : 'side'; }
+  const dyaw = Math.atan2(Math.sin(yaw1 - yaw), Math.cos(yaw1 - yaw));
   const F = type === 'front' ? {aL:[.55,.75,.25], fL:[.1,1,.15], aR:[.3,-.95,-.15], fR:[.15,-1,-.1], lL:[.12,-1,.02], sL:[.05,-1,-.05], lR:[.55,-.83,.05], sR:[-.2,-.95,-.25], spine:.08, head:[-.15, s, .25*s], pitch:1.5, roll:.14*s}
     : type === 'back' ? {aL:[.95,.3,-.1], fL:[.5,.85,0], aR:[.5,-.85,-.1], fR:[-.2,-.95,.15], lL:[.2,-.75,.62], sL:[0,-.75,-.66], lR:[.22,-.98,0], sR:[.1,-1,0], spine:-.08, head:[-.1, .6*s, .35*s], pitch:-1.5, roll:.14*s}
     : {aL:[.1,-.5,.86], fL:[-.1,.2,1], aR:[.05,-.75,.66], fR:[-.3,0,.95], lL:[.02,-.65,.76], sL:[0,-.75,-.66], lR:[0,-.9,.44], sR:[0,-.7,-.7], spine:.42, head:[.35, 0, .4*s], pitch:.2, roll:1.48*s};
   for(const k of ['aL','fL','aR','fR','lL','sL','lR','sR']) F[k] = F[k].map(v=> v + (Math.random() - .5)*.22);      // 毎回すこしちがう
   const B = {aL:[.25,-1,.1], fL:[.15,-.9,.35], aR:[.3,-1,.05], fR:[.15,-.9,.3], lL:[.1,-.62,.78], sL:[.02,-.7,-.72], lR:[.14,-.7,.7], sR:[0,-.75,-.66], spine:type === 'back' ? .12 : .4, head:[.55, .2*s, .25*s], pitch:F.pitch*.12, roll:F.roll*.1};
-  return {type, s, B, F};
+  return {type, s, B, F, yaw0:yaw, dyaw};
 }
 const _fsm = u=>{ u = Math.max(0, Math.min(1, u)); return u*u*(3 - 2*u); };
 function _fmix(a, b, k){ const o = {}; for(const n in a) o[n] = Array.isArray(a[n]) ? a[n].map((v, i)=> v + (b[n][i] - v)*k) : a[n] + (b[n] - a[n])*k; return o; }
@@ -11565,13 +11573,13 @@ function _fallStep(o, A){                                                  // A:
   const g = o.g, ground = A.ground || heightAt, sc = A.scale || 1;
   if(!f){
     g.rotation.order = 'YXZ'; g.rotation.set(0, A.yaw, 0); g.position.set(A.x, A.y, A.z); g.scale.setScalar(sc); g.updateMatrixWorld(true);
-    f = o._fall = _fallPlan(); f.t = 0; f.done = false;
+    f = o._fall = _fallPlan(o._hit, A.yaw); f.t = 0; f.done = false;
     f.H = A.hip.getWorldPosition(_fV).y - A.y;
     f.foot = A.knees.map(k=> Math.max(.15, (k.getWorldPosition(_fV).y - A.y)/sc - .06));
   }
   f.t = Math.min(1.6, o.deadT);
   const c = _fallSpec(f, f.t); if(A.stiff) _fStiff(c, A.stiff);
-  g.rotation.order = 'YXZ'; g.rotation.set(c.pitch, A.yaw, c.roll); g.scale.setScalar(sc);
+  g.rotation.order = 'YXZ'; g.rotation.set(c.pitch, f.yaw0 + f.dyaw*_fsm(f.t/.3), c.roll); g.scale.setScalar(sc);
   _fV.set(0, f.H, 0).applyQuaternion(g.quaternion); g.position.set(A.x - _fV.x*.45, A.y, A.z - _fV.z*.45);
   A.pose(c); g.updateMatrixWorld(true);
   let lift = -1e9;                                                          // いちばん低いところが地面にちょうど触れるように、高さを合わせる
@@ -12298,11 +12306,11 @@ function _oniStrike(o, type){
   if(type === 'slam'){
     const cx = o.x + fx*1.9*bs, cz = o.z + fz*1.9*bs, R = 2.2*bs;
     burst(new THREE.Vector3(cx, o.y + .3, cz), 0x8a7a5a, 26, 4.5); burst(new THREE.Vector3(cx, o.y + .2, cz), 0x5a4a30, 14, 3); Snd.sfx('hit');
-    for(const e of list){ if(Math.hypot(e.x - cx, e.z - cz) < R && e.y < o.y + 1.2){ if(e.p) hurtPlayer(o.atk, o); else _vilHurt(e.vl, o.atk); } }
+    for(const e of list){ if(Math.hypot(e.x - cx, e.z - cz) < R && e.y < o.y + 1.2){ if(e.p) hurtPlayer(o.atk, o); else _vilHurt(e.vl, o.atk, o); } }
   } else {
     const R = 3.1*bs; Snd.sfx('swing');
     burst(new THREE.Vector3(o.x + fx*2.2*bs, o.y + 1.3*bs, o.z + fz*2.2*bs), 0xddddcc, 10, 3);
-    for(const e of list){ const dx = e.x - o.x, dz = e.z - o.z, d = Math.hypot(dx, dz); if(d > R) continue; let da = Math.atan2(dx, dz) - o.h; da = Math.atan2(Math.sin(da), Math.cos(da)); if(Math.abs(da) > 1.45) continue; if(e.y > o.y + 1.5*bs) continue; if(e.p) hurtPlayer(o.atk, o); else _vilHurt(e.vl, o.atk); }
+    for(const e of list){ const dx = e.x - o.x, dz = e.z - o.z, d = Math.hypot(dx, dz); if(d > R) continue; let da = Math.atan2(dx, dz) - o.h; da = Math.atan2(Math.sin(da), Math.cos(da)); if(Math.abs(da) > 1.45) continue; if(e.y > o.y + 1.5*bs) continue; if(e.p) hurtPlayer(o.atk, o); else _vilHurt(e.vl, o.atk, o); }
   }
 }
 function killOni(o){
@@ -13003,7 +13011,7 @@ function toggleMelee(kind){
 // ---- 侍: 瓦屋根の屋敷に住む。刀を持ち、集落に入ってきた鬼やモンスターを見つけて斬る（体力30・素手3＋刀5・必殺技あり）----
 const _SAM_ATK = 8, _SAM_SP = 16;                                          // 刀の1撃 / 必殺技（居合斬り）のダメージ
 function _samHostiles(){ return [].concat(crabs, onis, slimes, skeletons, goblins, spiders, flowers, boars); }
-function _samHit(T, dmg){ damageCreature(T, dmg); if(T.kind === 'oni') T.provoked = false; }      // 鬼は侍に殴られても、プレイヤーを狙いはじめない
+function _samHit(T, dmg, by){ damageCreature(T, dmg); if(by){ const hx = T.x - by.x, hz = T.z - by.z, hd = Math.hypot(hx, hz) || 1; T._hit = {x:hx/hd, z:hz/hd}; } if(T.kind === 'oni') T.provoked = false; }      // 鬼は侍に殴られても、プレイヤーを狙いはじめない
 const _SK = [  // 構えの鍵: 刀の角度 a（真上から前へ倒す）と、右腕（上腕・前腕）の向き
   {a:1.15, ru:[.15,-1,.3], rf:[-.05,-.35,.9]},        // 0 ふだん: 刀を前へ向けて下げ持つ
   {a:-.25, ru:[-.1,.85,.3], rf:[-.05,1,.15]},         // 1 振りかぶる
@@ -13059,10 +13067,10 @@ function _samUpdate(o, dt){
     const hitAt = S.dur*(S.st === 'sp' ? .5 : .55);
     if(!S.hit && S.t >= hitAt){
       S.hit = true; Snd.sfx(S.st === 'sp' ? 'slash' : 'swing');
-      if(S.st === 'atk'){ if(T && Math.hypot(T.x - o.x, T.z - o.z) < 3.6) _samHit(T, _SAM_ATK); }
+      if(S.st === 'atk'){ if(T && Math.hypot(T.x - o.x, T.z - o.z) < 3.6) _samHit(T, _SAM_ATK, o); }
       else {
         const fx = Math.sin(S.y0), fz = Math.cos(S.y0);
-        for(const c of _samHostiles()){ if(c.dead || c.gone) continue; const dx = c.x - o.x, dz = c.z - o.z, d = Math.hypot(dx, dz); if(d > 6) continue; const an = Math.acos(Math.max(-1, Math.min(1, (dx*fx + dz*fz)/Math.max(d, 1e-3)))); if(an > 1.35) continue; _samHit(c, _SAM_SP); }
+        for(const c of _samHostiles()){ if(c.dead || c.gone) continue; const dx = c.x - o.x, dz = c.z - o.z, d = Math.hypot(dx, dz); if(d > 6) continue; const an = Math.acos(Math.max(-1, Math.min(1, (dx*fx + dz*fz)/Math.max(d, 1e-3)))); if(an > 1.35) continue; _samHit(c, _SAM_SP, o); }
         const m = new THREE.Mesh(new THREE.RingGeometry(1.4, 5.6, 40, 1, Math.PI/2 - 1.3, 2.6).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({color:0xbff0ff, transparent:true, opacity:.55, blending:THREE.AdditiveBlending, side:THREE.DoubleSide, depthWrite:false}));
         m.position.set(o.x, heightAt(o.x, o.z) + 1.0, o.z); m.rotation.y = S.y0; scene.add(m); setTimeout(()=> scene.remove(m), 380);
         burst(new THREE.Vector3(o.x + fx*3, heightAt(o.x, o.z) + 1.1, o.z + fz*3), 0xbff6ff, 18, 4);
@@ -13152,7 +13160,7 @@ const TW_PLACES = [['start', 'はじめの場所'], ['sea', '海辺'], ['river',
 function _twFind(ok){ for(let r=0;r<1600;r+=8) for(let a=0;a<6.28;a+=.15){ const x = SPAWN.x + Math.cos(a)*r, z = SPAWN.z + Math.sin(a)*r; if(ok(x, z)) return {x, z}; } return null; }
 function twGo(k){
   let p = null, look = null;
-  if(k === 'start') p = SPAWN;
+  if(k === 'start') p = START;
   else if(k === 'sea'){ p = _twFind((x, z)=> seaD(x, z) > -30 && seaD(x, z) < 10 && heightAt(x, z) > WATER + .25 && heightAt(x, z) < WATER + .8); if(p) look = {x:p.x + SEA_DIR.x*20, z:p.z + SEA_DIR.z*20}; }
   else if(k === 'river'){ for(let s=0;s<200 && !p;s+=6) for(let off=RIVER_W*.4;off<RIVER_W && !p;off+=1){ const q = riverPt(s, off); if(heightAt(q.x, q.z) > WATER + .1){ p = q; look = riverPt(s + 14); } } }
   else if(k === 'pond'){ for(let r=POND.r*.5;r<POND.r*2.2 && !p;r+=1){ const x = POND.x + r, z = POND.z; if(heightAt(x, z) > WATER + .15){ p = {x:x + 1, z}; look = POND; } } }
@@ -13303,6 +13311,7 @@ function damageCreature(c, dmg, ranged){
   if(c.kind === 'web'){ breakWeb(c); return; }
   if(c.kind === 'sea'){ damageSea(c, dmg); return; }
   c.hp = Math.max(0, +(c.hp - dmg).toFixed(2)); c.barT = 4;
+  { const hx = c.x - player.pos.x, hz = c.z - player.pos.z, hd = Math.hypot(hx, hz) || 1; c._hit = {x:hx/hd, z:hz/hd}; }
   const pos = centerOf(c);
   popText(pos, `-${dmg}`, '#ffffff'); Snd.sfx('hit');
   if(c.kind === 'koi'){ Snd.sfx('splash'); c.fleeT = 3; burst(pos, 0xdff4ff, 8, 2.2); }
@@ -13499,7 +13508,24 @@ function updateCombat(dt, t){
 
 // ---------- プレイヤー ----------
 let EYE_H = 1.55; let EYE = EYE_H; function syncEye(){ EYE_H = (typeof skinId !== 'undefined' && skinId === 'female') ? 1.47 : 1.58; if(!ride.horse) EYE = EYE_H; }                                                         // 目の高さ（馬に乗ると高くなる）
-const player = {pos:new THREE.Vector3(SPAWN.x, 0, SPAWN.z), vy:0, onGround:true, yaw:Math.atan2(SPAWN.x, SPAWN.z), pitch:0};   // 中央を向いて開始
+const START = (()=>{
+  const dry = (x, z)=>{ const y = heightAt(x, z); return y > WATER + .5 && riverLat(x, z) > RIVER_W*.62 && houseDist(x, z) > 7 && Math.abs(heightAt(x + 2, z) - y) < 1.4 && Math.abs(heightAt(x, z + 2) - y) < 1.4 && !cavesNear(x, z).some(c=> Math.hypot(x - c.bx, z - c.bz) < c.BR + 8); };
+  const B = [
+    ['plain', (x, z)=> hillMask(x, z) < .05 && forestAt(x, z) < .1 && seaD(x, z) < -90],
+    ['forest', (x, z)=> forestAt(x, z) > .75],
+    ['hill', (x, z)=>{ const r = relief(x, z); return r > 5 && r < 16; }],
+    ['mountain', (x, z)=>{ const r = relief(x, z); return r > 28 && r < 75; }],
+    ['beach', (x, z)=>{ const d = seaD(x, z); return d > -34 && d < -4; }],
+    ['river', (x, z)=>{ const d = riverLat(x, z); return d < RIVER_W + 3 && seaD(x, z) < -80; }]];
+  const order = B.map(b=>[Math.random(), b]).sort((a, b)=> a[0] - b[0]).map(a=> a[1]);      // くじ引きの順に、見つかるまで探す
+  for(const [biome, ok] of order) for(let i=0;i<1500;i++){
+    const a = Math.random()*6.283, r = 40 + Math.random()*760, x = SPAWN.x + Math.cos(a)*r, z = SPAWN.z + Math.sin(a)*r;
+    if(ok(x, z) && dry(x, z)) return {x, z, biome};
+  }
+  return {x:SPAWN.x, z:SPAWN.z, biome:'plain'};
+})();
+const player = {pos:new THREE.Vector3(START.x, 0, START.z), vy:0, onGround:true, yaw:Math.atan2(SPAWN.x - START.x, SPAWN.z - START.z) + Math.PI, pitch:0};   // はじまりの地（遺跡のある方）を向いて開始
+updateChunks(START.x, START.z, 1e9);
 player.pos.y = heightAt(player.pos.x, player.pos.z) + EYE;
 const keys = {};
 let playing = false, t0 = 0, finished = false;
@@ -13648,7 +13674,7 @@ let skinId = 'male'; try{ skinId = localStorage.getItem('grass_skin') === 'femal
 const skinRigs = {};
 let eyeHex = 'default', bustS = 1, eyeShape = 'std', hairColor = 'default', sailorRibbon = '#c7141f';
 try{ eyeHex = localStorage.getItem('grass_eye') || 'default'; bustS = Math.max(0, Math.min(2.6, +localStorage.getItem('grass_bust'))); if(!(bustS >= 0) || localStorage.getItem('grass_bust') === null) bustS = 1; }catch(e){}
-const GAME_VERSION = '5.2 テスト';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
+const GAME_VERSION = '5.3 テスト';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
 let outfitId = 'default', accHP = false, accGL = false;
 const DESIGN_DEFAULT = {
   blazer:{jacket:'#131317', ribbon:'#c7141f', button:'#d9b333', pattern:'check', skirtBase:'#292930', skirtLine:'#454550', skirtAccent:'#611c2b'},
