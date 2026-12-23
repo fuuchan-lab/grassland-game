@@ -22,6 +22,19 @@ function _twGoblin(x, z){                                                       
   for(let i=0;i<21;i++){ const p = cavePath(c, -10 + 2*i); c.X.push(p.x); c.Z.push(p.z); }
   return makeGoblin(c, 18);
 }
+// 役目のある村人（農民・鍛冶屋）。作るあいだだけ役目を指定する
+function _twRole(x, z, role){ const orig = _vlRole; _vlRole = ()=> role; try{ return _twVillager(x, z); } finally { _vlRole = orig; } }
+const _twFields = [];
+function _twFarmer(x, z){                                                                                     // 農民は、となりに畑をひとつ付けて出す（植えなおしと収穫を試せる）
+  const o = _twRole(x, z, 'farmer'), rx = Math.cos(player.yaw), rz = -Math.sin(player.yaw);
+  if(!_twFields.some(f=> Math.hypot(f.x - x, f.z - z) < 14)){
+    const fx = x + rx*6, fz = z + rz*6;
+    if(heightAt(fx, fz) > WATER + .4) _twFields.push(_sfMakeField(o.v, fx, fz, player.yaw, 'corn', 7.2, 5.2, Math.random));
+  } else { const f = _twFields.find(f=> Math.hypot(f.x - x, f.z - z) < 14); o.v = f.v; }
+  return o;
+}
+const _twSmith = (x, z)=> _twRole(x, z, 'smith');
+function twStock(){ Object.assign(inv, {book:true, iron:20, gold:9999, apple:50, carrot:50, meat:20, potion:9}); renderGear(); if(bagOpen) renderBag(); }
 const TW_EGGS = [
   {name:'スライム', c:'#7be07f', mk:(x, z)=> makeSlime(x, z)},
   {name:'骸骨', c:'#e6dcc0', mk:_twSkel},
@@ -29,6 +42,8 @@ const TW_EGGS = [
   {name:'村人', c:'#e0b890', mk:_twVillager},
   {name:'ゴブリン', c:'#6a9a3a', mk:_twGoblin},
   {name:'侍', c:'#2a3a5e', mk:_twSamurai},
+  {name:'農民（畑つき）', c:'#6d7a3a', mk:_twFarmer},
+  {name:'鍛冶屋', c:'#2e5aa6', mk:_twSmith},
   {name:'ウサギ', c:'#f2e8e0', mk:(x, z)=> makeRabbit(x, z)},
   {name:'花のモンスター', c:'#e85aa0', mk:(x, z)=> makeFlower(x, z)},
   {name:'タランチュラ', c:'#4a3a52', mk:(x, z)=> makeSpider(x, z)},
@@ -72,6 +87,8 @@ function twSpawn(){
 function twClear(){
   for(const L of [slimes, skeletons, boars, rabbits, flowers, spiders, crayfish, goblins, onis, seaMobs, crabs, dolphins, witches]){ for(const m of L){ if(m.g) scene.remove(m.g); m.gone = true; } L.length = 0; }
   for(const o of villagers) if(o.tw){ scene.remove(o.g); o.gone = true; }
+  for(const f of _twFields){ scene.remove(f.grp); const k = _fields.indexOf(f); if(k >= 0) _fields.splice(k, 1); _sfGrow = _sfGrow.filter(q=> q.f !== f); }
+  _twFields.length = 0;
   for(let i=horses.length-1;i>=0;i--){ const h = horses[i]; if(h.tw && h !== ride.horse){ scene.remove(h.g); h.gone = true; horses.splice(i, 1); } }
 }
 function twWeapon(k){
@@ -91,6 +108,8 @@ function twBuildUI(){
   p.innerHTML = '<b>🧪 テストワールド</b><small>あなたは襲われず、生物はあなたに気づきません</small><h4>武器</h4><div class="row" id="twW"><button data-w="fist">素手</button><button data-w="sword">剣</button><button data-w="katana">刀</button><button data-w="bow">弓</button></div>'
     + '<h4>スポーンエッグ（押すと正面に出る）</h4><div class="row" id="twE"></div><h4>個数</h4><div class="row" id="twN"><button data-n="1" class="on">1</button><button data-n="3">3</button><button data-n="5">5</button><button data-n="10">10</button></div>'
     + '<h4>場所の移動</h4><div class="row" id="twP"></div>'
+    + '<h4>持ち物</h4><div class="row"><button id="twStk">持ち物を補充（本・鉄20・リンゴ50など）</button><button id="twBook">本を手放す（遺跡で再入手を試す）</button></div>'
+    + '<h4>魔女の声</h4><div class="row"><button data-l="ufu">ウフフ</button><button data-l="aha">アハハッ</button></div>'
     + '<h4>そのほか</h4><div class="row"><button id="twClr">生物を全部消す</button><button id="twDay">昼</button><button id="twNight">夜</button></div>'
     + '<small>バッグを閉じていても、X: 選んだエッグを出す／Z・C: エッグ切替／T: 剣と弓の持ちかえ</small>';
   const E = p.querySelector('#twE');
@@ -98,6 +117,8 @@ function twBuildUI(){
   const PL = p.querySelector('#twP'); TW_PLACES.forEach(([k, n])=>{ const b = document.createElement('button'); b.textContent = n; b.onclick = ()=> twGo(k); PL.appendChild(b); });
   p.querySelectorAll('#twW button').forEach(b=> b.onclick = ()=> twWeapon(b.dataset.w));
   p.querySelectorAll('#twN button').forEach(b=> b.onclick = ()=>{ TW.n = +b.dataset.n; p.querySelectorAll('#twN button').forEach(x=> x.classList.toggle('on', x === b)); });
+  p.querySelector('#twStk').onclick = twStock; p.querySelector('#twBook').onclick = ()=>{ inv.book = false; renderBag(); };
+  p.querySelectorAll('[data-l]').forEach(b=> b.onclick = ()=> witchLaugh(b.dataset.l, 1));
   p.querySelector('#twClr').onclick = twClear; p.querySelector('#twDay').onclick = ()=>{ tod = .5; }; p.querySelector('#twNight').onclick = ()=>{ tod = .85; };
   for(const ev of ['mousedown', 'mouseup', 'click', 'pointerdown', 'contextmenu', 'wheel', 'dblclick']) p.addEventListener(ev, e=> e.stopPropagation());
   bagEl.appendChild(p); TW.panel = p;
@@ -112,7 +133,7 @@ addEventListener('keydown', e=>{
 hurtPlayer = function(){};                                                                                   // 襲われても痛くない
 setInterval(()=>{
   if(!playing) return;
-  if(!TW.ready){ TW.ready = true; twBuildUI(); inv.sword = inv.katana = inv.bow = true; inv.kind = 'sword'; inv.equipped = true; inv.gold = 9999; inv.potion = 9; inv.meat = 9; renderGear(); }
+  if(!TW.ready){ TW.ready = true; twBuildUI(); inv.sword = inv.katana = inv.bow = true; inv.kind = 'sword'; inv.equipped = true; twStock(); }
   pstat.hp = pstat.maxHp; pstat.dead = false; pstat.inv = Math.max(pstat.inv, .3); inv.arrow = Math.max(inv.arrow, 99);
   const sweep = (L)=>{ for(let i=L.length-1;i>=0;i--){ const m = L[i]; if(!m.tw && !m.dead){ if(m.g) scene.remove(m.g); m.gone = true; L.splice(i, 1); } } };      // ふだんの湧きは消す（出した生物だけを試す）
   for(const L of [slimes, skeletons, boars, rabbits, flowers, spiders, crayfish, goblins, onis, seaMobs, crabs, dolphins, witches]) sweep(L);
