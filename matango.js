@@ -67,7 +67,7 @@ function updateSpores(dt){
     s.seed.forEach((q, k)=>{ const a = q.a + s.t*.35*q.w; P.setXYZ(k, s.x + Math.cos(a)*q.r*spread, (u < 1 ? s.y + (q.y - .8)*spread*.6 : gy + q.y + Math.sin(s.t*1.6*q.w + q.p)*.18), s.z + Math.sin(a)*q.r*spread); });
     P.needsUpdate = true;
     const left = SPORE_FLY + SPORE_STAY - s.t; s.pts.material.opacity = .9*Math.min(1, Math.max(0, left/1.2));
-    if(u > .6 && left > .5 && s.cd <= 0 && !pstat.dead && Math.hypot(player.pos.x - s.x, player.pos.z - s.z) < SPORE_R + .15 && Math.abs(player.pos.y - EYE - gy) < 2.2){ s.cd = 1.3; hurtPlayer(MATANGO_ATK); toast('胞子を吸い込んだ！'); }
+    if(u > .6 && left > .5 && s.cd <= 0 && !pstat.dead && Math.hypot(player.pos.x - s.x, player.pos.z - s.z) < SPORE_R + .15 && Math.abs(player.pos.y - EYE - gy) < 2.2){ s.cd = 1.3; hurtPlayer(MATANGO_ATK); }
     if(left <= 0){ scene.remove(s.pts); s.pts.geometry.dispose(); s.pts.material.dispose(); spores.splice(i,1); }
   }
 }

@@ -78,7 +78,7 @@ rep("  hbCraftRow();\n", "  hbCraftRow(); armorCraftRow();\n");
 rep("else if(type === 'camp'){ o = hbCampModel(); rot = [.5,.4,0]; }",
     "else if(type === 'camp'){ o = hbCampModel(); rot = [.5,.4,0]; }\n    else if(type === 'hide'){ o = buildHideMesh(); rot = [.3,.2,0]; }\n    else if(type === 'helmet'){ o = buildHelmet(.2, .21, .2); rot = [.25,-.6,0]; }\n    else if(type === 'coat'){ o = buildVest(playerRig) || new THREE.Group(); rot = [0,-.4,0]; }");
 rep("function bagExtraSlot(i){", "function bagExtraSlot(i){\n  if(i === 16 && inv.hide > 0) return `${icoImg('hide')}<span class=\"cnt\">${inv.hide}</span>`;\n  if(i === 17 && (inv.helm || inv.coat)) return `${icoImg(inv.helm ? 'helmet' : 'coat')}${(inv.helm && inv.helmOn) || (inv.coat && inv.coatOn) ? '<span class=\"eq\">装備中</span>' : ''}`;");
-rep("function bagExtraDetail(i){", "function bagExtraDetail(i){\n  if(i === 16 && inv.hide > 0) return `<h3>獣皮 <small style=\"font-size:13px;opacity:.8\">×${inv.hide}</small></h3><p class=\"desc\">イノシシやクマの毛皮。${HELM_NEED}枚でヘルメット、${COAT_NEED}枚で毛皮の服が作れる。</p>`;\n  if(i === 17 && (inv.helm || inv.coat)) return armorDetail();");
+rep("function bagExtraDetail(i){", "function bagExtraDetail(i){\n  if(i === 16 && inv.hide > 0) return `<h3>獣皮 <small style=\"font-size:13px;opacity:.8\">×${inv.hide}</small></h3>`;\n  if(i === 17 && (inv.helm || inv.coat)) return armorDetail();");
 rep("function renderBag(){ _renderBag0(); hbBagExtra(); }", "function renderBag(){ _renderBag0(); hbBagExtra(); armorBagExtra(); }");
 rep("hbHandUpdate(playerRig.by);\n", "hbHandUpdate(playerRig.by); armorTick();\n");
 
