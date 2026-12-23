@@ -5139,7 +5139,7 @@ function makeRockKit(){
 }
 function rockTint(r){                                                  // 岩ごとの色: 花崗岩（白っぽい）・褐色・玄武岩（暗く緻密）。位置から決まる
   const k = Math.abs(Math.sin(r.x*12.9898 + r.z*78.233)*43758.5453) % 1, j = Math.abs(Math.sin(r.x*4.1 + r.z*9.3)*9731.7) % 1, c = new THREE.Color();
-  if(r.y < WATER - .8) return c.setRGB(.4 + j*.2, .5 + j*.14, .42 + j*.12);      // 海中の岩は藻がついて緑がかる
+  if(r.y < WATER - .8 && !r.big) return c.setRGB(.4 + j*.2, .5 + j*.14, .42 + j*.12);      // 海中の岩は藻がついて緑がかる
   if(k < .55) c.setRGB(.8 + j*.07, .79 + j*.07, .75 + j*.07); else if(k < .8) c.setRGB(.98 + j*.1, .86 + j*.08, .72 + j*.08); else c.setRGB(.5 + j*.1, .52 + j*.1, .56 + j*.1);
   return c;
 }
@@ -6207,12 +6207,17 @@ function buildChunkRocks(cx, cz){
         list.push({x,y,z,sc,e});
       }
     }
+    for(let i=0;i<8;i++){
+      const x = (cx + Math.random())*CHUNK, z = (cz + Math.random())*CHUNK, y = heightAt(x,z), depth = WATER - y, sd = seaD(x,z), keep = Math.random() < .6, e = [Math.random()*3, Math.random()*3, Math.random()*3];
+      if(!keep || depth < .7 || depth > 2.6 || sd < 0 || sd > 60 || nearRuin(x,z,18) || caveWaterHide(x,z) || Math.hypot(x-SPAWN.x, z-SPAWN.z) < 10) continue;
+      list.push({x, y, z, sc:(depth + .9 + Math.random()*.4)/.8, e, big:true}); break;
+    }
   });
   if(!list.length) return null;
   const im = new THREE.InstancedMesh(ROCK.geo, ROCK.mat, list.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), p = new THREE.Vector3();
   list.forEach((r,i)=>{ q.setFromEuler(e.set(r.e[0]*.08, r.e[1]*2.1, r.e[2]*.08)); s.set(r.sc, r.sc*.7, r.sc); p.set(r.x, r.y + r.sc*.1, r.z); im.setMatrixAt(i, m.compose(p,q,s)); im.setColorAt(i, rockTint(r)); });     // ほぼ水平に置く（上面に苔）
   im.castShadow = true; im.frustumCulled = false;
-  im.userData.rocks = list.map((r,i)=>Object.assign(r, {kind:'rock', name:'岩', baseScale:r.sc, hp:5, maxHp:5, dead:false, im, idx:i, key:Math.round(r.x) + ',' + Math.round(r.z)}));
+  im.userData.rocks = list.map((r,i)=>Object.assign(r, {kind:'rock', name:'岩', baseScale:r.sc, hp:r.big ? 20 : 5, maxHp:r.big ? 20 : 5, dead:false, im, idx:i, key:Math.round(r.x) + ',' + Math.round(r.z)}));
   for(const r of im.userData.rocks) if(typeof rockBroken !== 'undefined' && rockBroken.has(r.key)) hideRock(r);
   return im;
 }
@@ -9392,12 +9397,12 @@ const BW = {drawing:false, t:0, pull:0, cd:0, arrows:[], full:false};
 const bowBarEl = document.createElement('div'); bowBarEl.style.cssText = 'position:fixed;left:50%;bottom:19%;transform:translateX(-50%);width:200px;display:none;text-align:center;color:#fff;font:600 13px sans-serif;text-shadow:0 1px 3px #000;pointer-events:none;z-index:30';
 bowBarEl.innerHTML = '<div id="bwt"></div><div style="height:9px;border:1px solid rgba(255,255,255,.8);border-radius:5px;background:rgba(0,0,0,.4);overflow:hidden;margin-top:3px"><i id="bwf" style="display:block;height:100%;width:0;background:linear-gradient(90deg,#8fe08f,#ffd24a,#ff6a3a)"></i></div>';
 document.body.appendChild(bowBarEl);
-const bowPow = ()=> Math.min(1, BW.t/5);                                                                 // 5秒で最大
+const bowPow = ()=> Math.min(1, BW.t/3);                                                                 // 3秒で最大
 const bowDmg = p=> Math.round(5 + 10*p), bowRange = p=> Math.round(20 + 80*p);                           // 攻撃力5〜15・飛距離 最大100m
 function bowCancel(){ BW.drawing = false; BW.t = 0; }
 function toggleBow(){ if(!inv.bow) return; inv.bowEq = !inv.bowEq; if(inv.bowEq) inv.equipped = false; bowCancel(); renderGear(); if(bagOpen) renderBag(); }
 function bowDown(){
-  if(!inv.bowEq || BW.cd > 0) return;
+  if(!inv.bowEq || BW.cd > 0 || mmLured()) return;
   if(inv.arrow <= 0){ toast('矢がない（バッグで 棒4本と石4個から作れる）'); return; }
   BW.drawing = true; BW.t = 0; Snd.sfx('rustle');
 }
@@ -9909,6 +9914,7 @@ function installMouth(rig, D, idx, pos, base, geo){
     nShut.set([m.x, m.y, m.z], n*3);
   });
   const put = closed=>{ const S = closed ? shut : open, Nn = closed ? nShut : nOpen; all.forEach((v, n)=>{ for(let c=0;c<3;c++){ pos[v*3+c] = base[v*3+c] = S[n*3+c]; na.array[v*3+c] = Nn[n*3+c]; } }); line.visible = closed; geo.attributes.position.needsUpdate = true; na.needsUpdate = true; };
+  rig.setMouth = open=>{ if(!rig.hurt) put(!open); };
   const hurt0 = rig.setHurt; rig.setHurt = on=>{ put(!on); hurt0(on); };
   put(true);
 }
@@ -11123,9 +11129,9 @@ function updateWitches(dt, t, active){
     if(y < WATER + .8 || y > 30 || seaD(x, z) > -SAND_W || inVillage(x, z, 45) || Math.hypot(x - SPAWN.x, z - SPAWN.z) < 40) continue;
     makeWitch(x, z); return; }
 }
-const targetsList = ()=> witches.filter(k=>!k.dead).concat(onis.filter(k=>!k.dead)).concat(nearRockTargets()).concat(webs.filter(k=>!k.broken)).concat(spiders.filter(k=>!k.dead)).concat(seaMobs.filter(k=>!k.dead)).concat(koi.filter(k=>!k.dead)).concat(rfish.filter(k=>!k.dead && !k.gone)).concat(slimes.filter(s=>!s.dead), skeletons.filter(s=>!s.dead), boars.filter(s=>!s.dead), bears.filter(s=>!s.dead), matangos.filter(s=>!s.dead), rabbits.filter(s=>!s.dead), flowers.filter(s=>!s.dead), horses.filter(s=>!s.dead && s !== ride.horse), crayfish.filter(s=>!s.dead), goblins.filter(s=>!s.dead), crabs.filter(s=>!s.dead), dolphins.filter(s=>!s.dead && s !== ride.horse));
-const centerOf = c => c.kind === 'rfish' ? new THREE.Vector3(c.x, c.y, c.z) : c.kind === 'matango' ? new THREE.Vector3(c.x, c.y + .75*c.baseScale, c.z) : c.kind === 'bear' ? new THREE.Vector3(c.x, c.y + .8*c.baseScale, c.z) : c.kind === 'witch' ? new THREE.Vector3(c.x, c.y + .95, c.z) : c.kind === 'dolphin' ? new THREE.Vector3(c.x, c.y, c.z) : c.kind === 'crab' ? new THREE.Vector3(c.x, c.y + .5*c.baseScale, c.z) : c.kind === 'oni' ? new THREE.Vector3(c.x, c.y + 1.05*c.baseScale, c.z) : c.kind === 'rock' ? new THREE.Vector3(c.x, c.y + c.sc*.35, c.z) : c.kind === 'web' ? new THREE.Vector3(c.x, c.cy, c.z) : c.kind === 'spider' ? new THREE.Vector3(c.x, c.y + .32*c.baseScale, c.z) : c.kind === 'sea' ? new THREE.Vector3(c.x, c.y + c.cy, c.z) : c.kind === 'koi' ? c.mesh.position.clone() : c.kind === 'crayfish' ? new THREE.Vector3(c.x, c.y + .07*c.baseScale + .03, c.z) : c.kind === 'goblin' ? new THREE.Vector3(c.x, c.y + .62*c.baseScale, c.z) : c.kind === 'slime' ? new THREE.Vector3(c.x, c.y + .35*c.baseScale, c.z) : c.kind === 'boar' ? new THREE.Vector3(c.x, c.y + .6*c.baseScale, c.z) : c.kind === 'flower' ? new THREE.Vector3(c.x, c.y + .95*c.baseScale, c.z) : c.kind === 'horse' ? new THREE.Vector3(c.x, c.y + 1.05*c.baseScale, c.z) : c.kind === 'rabbit' ? new THREE.Vector3(c.x, c.y + .11*c.baseScale + (c.hopU >= 0 ? .1 : 0), c.z) : new THREE.Vector3(c.x, c.y + .9, c.z);
-const radiusOf = c => c.kind === 'rfish' ? .3 : c.kind === 'matango' ? .5*c.baseScale : c.kind === 'bear' ? .72*c.baseScale : c.kind === 'witch' ? .45 : c.kind === 'dolphin' ? .65*c.baseScale : c.kind === 'crab' ? .62*c.baseScale : c.kind === 'oni' ? .6*c.baseScale : c.kind === 'rock' ? c.sc*.9 : c.kind === 'web' ? c.R*.85 : c.kind === 'spider' ? .5*c.baseScale + .15 : c.kind === 'sea' ? c.rad*c.baseScale : c.kind === 'koi' ? .5*c.mesh.scale.x : c.kind === 'crayfish' ? .3*c.baseScale + .14 : c.kind === 'goblin' ? .5*c.baseScale + .1 : c.kind === 'slime' ? .5*c.baseScale : c.kind === 'boar' ? .62*c.baseScale : c.kind === 'flower' ? .62*c.baseScale : c.kind === 'horse' ? .8*c.baseScale : c.kind === 'rabbit' ? .17*c.baseScale + .12 : .55;
+const targetsList = ()=> mmAll().filter(k=>!k.dead).concat(witches.filter(k=>!k.dead)).concat(onis.filter(k=>!k.dead)).concat(nearRockTargets()).concat(webs.filter(k=>!k.broken)).concat(spiders.filter(k=>!k.dead)).concat(seaMobs.filter(k=>!k.dead)).concat(koi.filter(k=>!k.dead)).concat(rfish.filter(k=>!k.dead && !k.gone)).concat(slimes.filter(s=>!s.dead), skeletons.filter(s=>!s.dead), boars.filter(s=>!s.dead), bears.filter(s=>!s.dead), matangos.filter(s=>!s.dead), rabbits.filter(s=>!s.dead), flowers.filter(s=>!s.dead), horses.filter(s=>!s.dead && s !== ride.horse), crayfish.filter(s=>!s.dead), goblins.filter(s=>!s.dead), crabs.filter(s=>!s.dead), dolphins.filter(s=>!s.dead && s !== ride.horse));
+const centerOf = c => c.kind === 'mermaid' ? new THREE.Vector3(c.x, c.y + .35, c.z) : c.kind === 'rfish' ? new THREE.Vector3(c.x, c.y, c.z) : c.kind === 'matango' ? new THREE.Vector3(c.x, c.y + .75*c.baseScale, c.z) : c.kind === 'bear' ? new THREE.Vector3(c.x, c.y + .8*c.baseScale, c.z) : c.kind === 'witch' ? new THREE.Vector3(c.x, c.y + .95, c.z) : c.kind === 'dolphin' ? new THREE.Vector3(c.x, c.y, c.z) : c.kind === 'crab' ? new THREE.Vector3(c.x, c.y + .5*c.baseScale, c.z) : c.kind === 'oni' ? new THREE.Vector3(c.x, c.y + 1.05*c.baseScale, c.z) : c.kind === 'rock' ? new THREE.Vector3(c.x, c.y + c.sc*.35, c.z) : c.kind === 'web' ? new THREE.Vector3(c.x, c.cy, c.z) : c.kind === 'spider' ? new THREE.Vector3(c.x, c.y + .32*c.baseScale, c.z) : c.kind === 'sea' ? new THREE.Vector3(c.x, c.y + c.cy, c.z) : c.kind === 'koi' ? c.mesh.position.clone() : c.kind === 'crayfish' ? new THREE.Vector3(c.x, c.y + .07*c.baseScale + .03, c.z) : c.kind === 'goblin' ? new THREE.Vector3(c.x, c.y + .62*c.baseScale, c.z) : c.kind === 'slime' ? new THREE.Vector3(c.x, c.y + .35*c.baseScale, c.z) : c.kind === 'boar' ? new THREE.Vector3(c.x, c.y + .6*c.baseScale, c.z) : c.kind === 'flower' ? new THREE.Vector3(c.x, c.y + .95*c.baseScale, c.z) : c.kind === 'horse' ? new THREE.Vector3(c.x, c.y + 1.05*c.baseScale, c.z) : c.kind === 'rabbit' ? new THREE.Vector3(c.x, c.y + .11*c.baseScale + (c.hopU >= 0 ? .1 : 0), c.z) : new THREE.Vector3(c.x, c.y + .9, c.z);
+const radiusOf = c => c.kind === 'mermaid' ? .45 : c.kind === 'rfish' ? .3 : c.kind === 'matango' ? .5*c.baseScale : c.kind === 'bear' ? .72*c.baseScale : c.kind === 'witch' ? .45 : c.kind === 'dolphin' ? .65*c.baseScale : c.kind === 'crab' ? .62*c.baseScale : c.kind === 'oni' ? .6*c.baseScale : c.kind === 'rock' ? c.sc*.9 : c.kind === 'web' ? c.R*.85 : c.kind === 'spider' ? .5*c.baseScale + .15 : c.kind === 'sea' ? c.rad*c.baseScale : c.kind === 'koi' ? .5*c.mesh.scale.x : c.kind === 'crayfish' ? .3*c.baseScale + .14 : c.kind === 'goblin' ? .5*c.baseScale + .1 : c.kind === 'slime' ? .5*c.baseScale : c.kind === 'boar' ? .62*c.baseScale : c.kind === 'flower' ? .62*c.baseScale : c.kind === 'horse' ? .8*c.baseScale : c.kind === 'rabbit' ? .17*c.baseScale + .12 : .55;
 
 // --- ドロップ品（干し肉・魚肉）: 地面に落ち、近づくと拾える。食べると体力が回復（干し肉+2、魚肉+1）---
 const drops = [], HEAL = {meat:4, fish:1}, FOODNAME = {meat:'干し肉', fish:'魚肉', potion:'回復薬', string:'糸', stone:'石', hide:'獣皮'};
@@ -13213,6 +13219,7 @@ function killCreature(c){
   else if(c.kind === 'spider') killSpider(c);
   else if(c.kind === 'oni') killOni(c);
   else if(c.kind === 'witch') killWitch(c);
+  else if(c.kind === 'mermaid') mmKill(c);
   else if(c.kind === 'flower'){ burst(centerOf(c), c.variant.burst, 30, 4); burst(centerOf(c), 0x58b040, 10, 3); Snd.sfx('rustle'); }
   else if(c.kind === 'horse'){ burst(centerOf(c), 0x8a5a38, 16, 3.5); Snd.sfx('hit'); mobVoice(c.x, c.z, 'neigh'); for(let i=0;i<3;i++) dropItem('meat', c.x, c.y + .9, c.z, false); }      // 馬: 干し肉を3つ落とす（スコアなし）
   else if(c.kind === 'goblin'){ burst(centerOf(c), 0x6a9a38, 22, 3.5); burst(centerOf(c), 0x8a6a40, 8, 3); Snd.sfx('hit'); mobVoice(c.x, c.z, 'gobDie'); if(Math.random() < .5) dropItem('meat', c.x, c.y + .6, c.z, false); }      // ゴブリン: ときどき干し肉を落とす
@@ -13221,7 +13228,7 @@ function killCreature(c){
   else if(c.kind === 'crayfish'){ burst(centerOf(c), 0xc83a22, 14, 3); burst(centerOf(c), 0xdff4ff, 8, 2); Snd.sfx('splash'); dropItem('fish', c.x, WATER, c.z, true); }      // ザリガニ: 魚肉を1つ落とす
   else if(c.kind === 'rabbit'){ burst(centerOf(c), c.v.name === 'white' ? 0xffffff : c.v.name === 'black' ? 0x444448 : 0xa87a50, 14, 3); Snd.sfx('hit'); dropItem('meat', c.x, c.y + .5, c.z, false); }    // ウサギ: 干し肉を1つ落とす
   else { c.baseScale = c.mesh.scale.x; burst(c.mesh.position, 0xbfe8ff, 16, 3); dropItem('fish', c.mesh.position.x, c.mesh.position.y + .2, c.mesh.position.z, true); }    // 鯉: 魚肉を1つ落とす
-  const pts = c.kind === 'matango' ? MATANGO_SCORE : c.kind === 'bear' ? BEAR_SCORE : c.kind === 'witch' ? WITCH_SCORE : c.kind === 'slime' ? SCORE_SLIME : c.kind === 'skel' ? SCORE_SKEL : c.kind === 'boar' ? SCORE_BOAR : c.kind === 'rabbit' ? SCORE_RABBIT : c.kind === 'flower' ? SCORE_FLOWER : c.kind === 'horse' ? SCORE_HORSE : c.kind === 'crayfish' ? SCORE_CRAY : c.kind === 'crab' ? CRAB_SCORE : c.kind === 'dolphin' ? 0 : c.kind === 'goblin' ? SCORE_GOB : c.kind === 'oni' ? SCORE_ONI : c.kind === 'spider' ? SCORE_SPIDER : SCORE_KOI;      // 倒すとスコアに加算
+  const pts = c.kind === 'mermaid' ? 0 : c.kind === 'matango' ? MATANGO_SCORE : c.kind === 'bear' ? BEAR_SCORE : c.kind === 'witch' ? WITCH_SCORE : c.kind === 'slime' ? SCORE_SLIME : c.kind === 'skel' ? SCORE_SKEL : c.kind === 'boar' ? SCORE_BOAR : c.kind === 'rabbit' ? SCORE_RABBIT : c.kind === 'flower' ? SCORE_FLOWER : c.kind === 'horse' ? SCORE_HORSE : c.kind === 'crayfish' ? SCORE_CRAY : c.kind === 'crab' ? CRAB_SCORE : c.kind === 'dolphin' ? 0 : c.kind === 'goblin' ? SCORE_GOB : c.kind === 'oni' ? SCORE_ONI : c.kind === 'spider' ? SCORE_SPIDER : SCORE_KOI;      // 倒すとスコアに加算
   popText(centerOf(c), pts ? `${c.name}を倒した！ +${pts}` : `${c.name}を倒した`, '#ffe27a');
   addScore(pts);
 }
@@ -13247,7 +13254,7 @@ function damageCreature(c, dmg, ranged){
 }
 function attack(){
   if(inv.bowEq) return;
-  if(!playing || bagOpen || pstat.dead || pstat.atkCd > 0) return;
+  if(!playing || bagOpen || pstat.dead || pstat.atkCd > 0 || mmLured()) return;
   const kt0 = inv.equipped && inv.kind === 'katana'; pstat.atkCd = kt0 ? .3 : .45; heldSwing = heldMax = (inv.equipped ? (kt0 ? .3 : .42) : .34); swingKind = 0; punchSide ^= 1;
   crossEl.classList.remove('swing'); void crossEl.offsetWidth; crossEl.classList.add('swing');
   const fw = new THREE.Vector3(-Math.sin(player.yaw)*Math.cos(player.pitch), Math.sin(player.pitch), -Math.cos(player.yaw)*Math.cos(player.pitch)), cp = player.pos;
@@ -13266,7 +13273,7 @@ let slashFx = null;
 const slashMats = [new THREE.MeshBasicMaterial({color:0x8fe8ff, transparent:true, opacity:0, blending:THREE.AdditiveBlending, side:THREE.DoubleSide, depthWrite:false}),
                    new THREE.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:0, blending:THREE.AdditiveBlending, side:THREE.DoubleSide, depthWrite:false})];
 function special(){
-  if(!playing || bagOpen || pstat.dead) return;
+  if(!playing || bagOpen || pstat.dead || mmLured()) return;
   if(!inv.equipped){ toast('必殺技には武器の装備が必要（B キーのバッグ）'); return; }
   if(pstat.spCd > 0) return;
   const W = wpn().sp, kt = inv.kind === 'katana'; pstat.spCd = W.cd; heldSwing = heldMax = kt ? .45 : .6; swingKind = 1; pstat.atkCd = kt ? .35 : .5;
@@ -13399,7 +13406,7 @@ function updateCombat(dt, t){
   for(let i=horses.length-1;i>=0;i--) if(horses[i].gone) horses.splice(i,1);
   for(let i=rabbits.length-1;i>=0;i--) if(rabbits[i].gone) rabbits.splice(i,1);
   updateSeaAll(dt, t, playing && !bagOpen); updateEnvLife(dt, t); updateSpiders(dt, t, playing && !bagOpen); updateOnis(dt, t, playing && !bagOpen); updateWitches(dt, t, playing && !bagOpen); shoreTick(dt, t); updateBow(dt, t);
-  updateDrops(dt, t);
+  updateMermaids(dt, t); updateDrops(dt, t);
   for(let i=boars.length-1;i>=0;i--) if(boars[i].gone) boars.splice(i,1);
   for(let i=slimes.length-1;i>=0;i--) if(slimes[i].gone) slimes.splice(i,1);
   for(let i=skeletons.length-1;i>=0;i--) if(skeletons[i].gone) skeletons.splice(i,1);
@@ -13437,11 +13444,7 @@ const START = (()=>{
   const dry = (x, z)=>{ const y = heightAt(x, z); return y > WATER + .5 && y <= 30 && riverLat(x, z) > RIVER_W*.62 && houseDist(x, z) > 7 && Math.abs(heightAt(x + 2, z) - y) < 1.4 && Math.abs(heightAt(x, z + 2) - y) < 1.4 && !cavesNear(x, z).some(c=> Math.hypot(x - c.bx, z - c.bz) < c.BR + 8); };
   const B = [
     ['plain', (x, z)=> hillMask(x, z) < .05 && forestAt(x, z) < .1 && seaD(x, z) < -90],
-    ['forest', (x, z)=> forestAt(x, z) > .75],
-    ['hill', (x, z)=>{ const r = relief(x, z); return r > 5 && r < 16; }],
-    ['mountain', (x, z)=>{ const r = relief(x, z); return r > 16 && r < 29; }],
-    ['beach', (x, z)=>{ const d = seaD(x, z); return d > -34 && d < -4; }],
-    ['river', (x, z)=>{ const d = riverLat(x, z); return d < RIVER_W + 3 && seaD(x, z) < -80; }]];
+    ['beach', (x, z)=>{ const d = seaD(x, z); return d > -34 && d < -4; }]];
   const order = B.map(b=>[Math.random(), b]).sort((a, b)=> a[0] - b[0]).map(a=> a[1]);      // くじ引きの順に、見つかるまで探す
   for(const [biome, ok] of order) for(let i=0;i<1500;i++){
     const a = Math.random()*6.283, r = 40 + Math.random()*760, x = SPAWN.x + Math.cos(a)*r, z = SPAWN.z + Math.sin(a)*r;
@@ -13600,7 +13603,7 @@ let skinId = 'male'; try{ skinId = localStorage.getItem('grass_skin') === 'femal
 const skinRigs = {};
 let eyeHex = 'default', bustS = 1, eyeShape = 'std', hairColor = 'default', sailorRibbon = '#c7141f';
 try{ eyeHex = localStorage.getItem('grass_eye') || 'default'; bustS = Math.max(0, Math.min(2.6, +localStorage.getItem('grass_bust'))); if(!(bustS >= 0) || localStorage.getItem('grass_bust') === null) bustS = 1; }catch(e){}
-const GAME_VERSION = '5.9 テスト';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
+const GAME_VERSION = '6.0 テスト';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
 let outfitId = 'default', accHP = false, accGL = false;
 const DESIGN_DEFAULT = {
   blazer:{jacket:'#131317', ribbon:'#c7141f', button:'#d9b333', pattern:'check', skirtBase:'#292930', skirtLine:'#454550', skirtAccent:'#611c2b'},
@@ -14153,6 +14156,7 @@ function update(dt){
   let dx = (-sin*fx + cos*sx)/len*speed*dt;
   let dz = (-cos*fx - sin*sx)/len*speed*dt;
   if(kbT > 0){ kbT -= dt; const kk = Math.max(0, kbT/.3); dx += kbX*kk*dt; dz += kbZ*kk*dt; }
+  if(mmLured()){ const q = mmPull(dt, speed); dx = q.dx; dz = q.dz; }
 
   syncEye();
   // 急斜面は登れない
@@ -14173,7 +14177,7 @@ function update(dt){
   }
   climbStep(dx, dz, player.pos.x - _cx0, player.pos.z - _cz0);                                   // 登る（前進キーで正面から押しつける）
 
-  const bedY = heightAt(player.pos.x, player.pos.z), deepW = false, swimUp = !_cvDry && keys.Space && !ride.horse && WATER - bedY > 1.0 && (player.pos.y - EYE) < WATER + .2;      // 水深が身長(1.8m)より深い所は、ダッシュ(Shift)中だけ水面に浮かんで泳げる。それ以外は底を歩く
+  const bedY = heightAt(player.pos.x, player.pos.z), deepW = false, swimUp = !_cvDry && keys.Space && !mmLured() && !ride.horse && WATER - bedY > 1.0 && (player.pos.y - EYE) < WATER + .2;      // 水深が身長(1.8m)より深い所は、ダッシュ(Shift)中だけ水面に浮かんで泳げる。それ以外は底を歩く
   const _st = climbTopAt(player.pos.x, player.pos.z, 0), ground = (deepW ? WATER + .15 : (_st !== null && player.pos.y - EYE >= _st - .45 ? Math.max(bedY, _st) : bedY)) + EYE;     // 障害物の天面に立てる
   if(ride.horse && ride.horse.dolphin){                                                               // イルカ: 水の中だけを泳ぐ。Space で浮上、C で潜る
     if(WATER - heightAt(player.pos.x, player.pos.z) < .8){ player.pos.x = nx - dx; player.pos.z = nz - dz; }
@@ -14191,7 +14195,7 @@ function update(dt){
     const pt = Math.abs(player.pitch) < .08 ? 0 : (player.pitch - Math.sign(player.pitch)*.08), up = (keys.Space ? 1 : 0) - (keys.KeyC ? 1 : 0) + Math.max(-1.3, Math.min(1.3, pt*3.2))*((keys.KeyW || keys.ArrowUp) ? 1 : .35); player.vy += (up*8 - player.vy)*Math.min(1, dt*3); player.pos.y = Math.min(260, player.pos.y + player.vy*dt);
     if(player.pos.y < bedY + EYE + 1.3){ player.pos.y = bedY + EYE + 1.3; if(player.vy < 0) player.vy = 0; } player.onGround = false; fallPeak = null; return;
   }
-  if(swimUp){ player.vy = 2.6; player.onGround = false; } else if(keys.Space && player.onGround){ player.vy = 8; player.onGround = false; }
+  if(swimUp){ player.vy = 2.6; player.onGround = false; } else if(keys.Space && !mmLured() && player.onGround){ player.vy = 8; player.onGround = false; }
   player.vy -= 22*dt; if(!_cvDry && (player.pos.y - EYE) < WATER && player.vy < -2.5) player.vy = -2.5;                 // 水中ではゆっくり沈む
   player.pos.y += player.vy*dt;
   breathTick(dt);
@@ -14580,6 +14584,7 @@ const TW_EGGS = [
   {name:'フライングレイ', c:'#5a6a8a', mk:(x, z)=> makeRay(x, z)},
   {name:'イルカ（水上）', c:'#8aa8c0', mk:(x, z)=> heightAt(x, z) < WATER - .9 ? makeDolphin(x, z, false) : null, water:true},
   {name:'ピンクイルカ（水上）', c:'#f0a0b8', mk:(x, z)=> heightAt(x, z) < WATER - .9 ? makeDolphin(x, z, true) : null, water:true},
+  {name:'人魚（水上）', c:'#c86ad0', mk:(x, z)=> heightAt(x, z) < WATER - .9 ? makeMermaid(x, z) : null, water:true},
   {name:'赤鬼', c:'#c4301f', mk:(x, z)=> makeOni(x, z, null, false)},
   {name:'茶鬼', c:'#8a5a30', mk:(x, z)=> makeOni(x, z, null, true)},
 ];
@@ -14611,7 +14616,7 @@ function twSpawn(){
   if(made) Snd.sfx('pick', .6); else popText(new THREE.Vector3(player.pos.x, player.pos.y, player.pos.z), e.water ? '水の上に向けて使う' : '出せませんでした', '#ffb0a0');
 }
 function twClear(){
-  for(const L of [slimes, skeletons, boars, bears, matangos, rabbits, flowers, spiders, crayfish, goblins, onis, seaMobs, crabs, dolphins, witches]){ for(const m of L){ if(m.g) scene.remove(m.g); m.gone = true; } L.length = 0; }
+  for(const L of [slimes, skeletons, boars, bears, matangos, rabbits, flowers, spiders, crayfish, goblins, onis, seaMobs, crabs, dolphins, witches, mmAll()]){ for(const m of L){ if(m.g) scene.remove(m.g); m.gone = true; } L.length = 0; }
   for(const o of villagers) if(o.tw){ scene.remove(o.g); o.gone = true; }
   for(const f of _twFields){ scene.remove(f.grp); const k = _fields.indexOf(f); if(k >= 0) _fields.splice(k, 1); _sfGrow = _sfGrow.filter(q=> q.f !== f); }
   _twFields.length = 0; for(const q of spores) scene.remove(q.pts); spores.length = 0; removeRFish('tw');
@@ -14662,7 +14667,7 @@ setInterval(()=>{
   if(!TW.ready){ TW.ready = true; twBuildUI(); inv.sword = inv.katana = inv.bow = true; inv.kind = 'sword'; inv.equipped = true; twStock(); }
   pstat.hp = pstat.maxHp; pstat.dead = false; pstat.inv = Math.max(pstat.inv, .3); inv.arrow = Math.max(inv.arrow, 99);
   const sweep = (L)=>{ for(let i=L.length-1;i>=0;i--){ const m = L[i]; if(!m.tw && !m.dead){ if(m.g) scene.remove(m.g); m.gone = true; L.splice(i, 1); } } };      // ふだんの湧きは消す（出した生物だけを試す）
-  for(const L of [slimes, skeletons, boars, bears, matangos, rabbits, flowers, spiders, crayfish, goblins, onis, seaMobs, crabs, dolphins, witches]) sweep(L);
+  for(const L of [slimes, skeletons, boars, bears, matangos, rabbits, flowers, spiders, crayfish, goblins, onis, seaMobs, crabs, dolphins, witches, mmAll()]) sweep(L);
   for(const o of villagers) if(!o.tw && !o.gone){ scene.remove(o.g); o.gone = true; }
 }, 400);
 
@@ -14676,7 +14681,7 @@ function _twBlind(f, skip, far){
 }
 updateSlime = _twBlind(updateSlime); updateSkeleton = _twBlind(updateSkeleton); updateBoar = _twBlind(updateBoar); updateBear = _twBlind(updateBear); updateMatango = _twBlind(updateMatango); updateRabbit = _twBlind(updateRabbit);
 updateFlower = _twBlind(updateFlower); updateCray = _twBlind(updateCray); updateGoblin = _twBlind(updateGoblin); updateSea = _twBlind(updateSea);
-updateSpider = _twBlind(updateSpider); updateCrab = _twBlind(updateCrab); updateDolphin = _twBlind(updateDolphin, c => c === ride.horse); updateWitch = _twBlind(updateWitch); updateOni = _twBlind(updateOni); updateHorse = _twBlind(updateHorse, h => h === ride.horse); updateVillagers = _twBlind(updateVillagers, null, 60);        // 村人は遠すぎると描かれず動作もしないので、60m先にいることにする
+updateSpider = _twBlind(updateSpider); updateCrab = _twBlind(updateCrab); updateDolphin = _twBlind(updateDolphin, c => c === ride.horse); updateWitch = _twBlind(updateWitch); updateMermaid = _twBlind(updateMermaid); updateOni = _twBlind(updateOni); updateHorse = _twBlind(updateHorse, h => h === ride.horse); updateVillagers = _twBlind(updateVillagers, null, 60);        // 村人は遠すぎると描かれず動作もしないので、60m先にいることにする
 
 function hbName(id){ return {sword:'剣', katana:'刀', bow:'弓', meat:'干し肉', fish:'魚肉', potion:'回復薬', apple:'リンゴ', carrot:'ニンジン', corn:'トウモロコシ', camp:'焚き火'}[id] || ''; }
 function hbOrder(){ return ['sword','katana','bow','meat','fish','potion','apple','carrot','corn','camp']; }
@@ -15873,6 +15878,276 @@ function perfRender(){
   for(const c of scene.children) if(c.isGroup && c.visible && (c.position.x || c.position.z) && Math.hypot(c.position.x - px, c.position.z - pz) > 260) hide(c);
   renderer.render(scene, camera);
   for(const o of hid) o.visible = true; hid.length = 0;
+}
+
+// ===== 人魚（patch79 が index.html に差し込む）=====
+// 上半身は VRoid の女性モデル、下半身は魚の尾（赤・青・緑）。友好的で襲ってはこないが、歌を聴いた人は体がいうことをきかなくなり、水の中へ引き寄せられる。
+function mmAll(){ return mmState().list; }
+var _mmS;
+function mmState(){ return _mmS || (_mmS = {list:[], sp:3, lure:{on:false, m:null, heard:0}, veil:null, au:null}); }
+const MM_HP = 15, MM_COLORS = [['#b8202c', '#ff8a7a'], ['#1c4fb0', '#7ac8ff'], ['#127a48', '#8af0b0']];
+const _mmLen = 1.25, _mmN = 28, _mmM = 22;
+const _mmProf = [[0, .118, .095], [.1, .176, .135], [.24, .152, .12], [.5, .098, .086], [.74, .058, .052], [.9, .036, .03], [1, .032, .022]];
+function _mmRad(u){ for(let i=1;i<_mmProf.length;i++) if(u <= _mmProf[i][0]){ const a = _mmProf[i-1], b = _mmProf[i], k = (u - a[0])/(b[0] - a[0]); return [a[1] + (b[1] - a[1])*k, a[2] + (b[2] - a[2])*k]; } return [.03, .02]; }
+function _mmScaleTex(c0, c1){
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256; const c = cv.getContext('2d'); c.fillStyle = c0; c.fillRect(0, 0, 256, 256);
+  for(let j=-1;j<17;j++) for(let i=-1;i<17;i++){ const x = i*16 + (j & 1)*8, y = j*16; const g = c.createRadialGradient(x, y - 3, 1, x, y, 11); g.addColorStop(0, c1); g.addColorStop(.55, c0); g.addColorStop(1, 'rgba(0,0,0,.55)'); c.fillStyle = g; c.beginPath(); c.arc(x, y, 10.5, 0, Math.PI); c.fill();
+    c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 1.2; c.beginPath(); c.arc(x, y, 9.5, .25, Math.PI - .25); c.stroke(); }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
+}
+function _mmTail(col){
+  const tex = _mmScaleTex(col[0], col[1]), mat = new THREE.MeshPhongMaterial({map:tex, shininess:70, specular:0x668888, emissive:0xffffff, emissiveMap:tex, emissiveIntensity:.18, side:THREE.DoubleSide});
+  const pos = new Float32Array((_mmN + 1)*(_mmM + 1)*3), uv = new Float32Array((_mmN + 1)*(_mmM + 1)*2), idx = [];
+  for(let i=0;i<=_mmN;i++) for(let j=0;j<=_mmM;j++){ const k = i*(_mmM + 1) + j; uv[k*2] = j/_mmM*3; uv[k*2+1] = -i/_mmN*4;
+    if(i < _mmN && j < _mmM) idx.push(k, k + _mmM + 1, k + 1, k + 1, k + _mmM + 1, k + _mmM + 2); }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx);
+  const body = new THREE.Mesh(geo, mat); body.frustumCulled = false;
+  // 尾びれ: 左右に分かれた半透明のひれ
+  const sh = new THREE.Shape(); sh.moveTo(-.03, -.04); sh.quadraticCurveTo(-.14, .08, -.34, .34); sh.quadraticCurveTo(-.16, .27, 0, .15); sh.quadraticCurveTo(.16, .27, .34, .34); sh.quadraticCurveTo(.14, .08, .03, -.04); sh.lineTo(-.03, -.04);
+  const fg = new THREE.ShapeGeometry(sh, 10), fp = fg.attributes.position, base = [];
+  for(let i=0;i<fp.count;i++) base.push([fp.getX(i), fp.getY(i)]);
+  const fm = new THREE.MeshPhongMaterial({color:col[1], emissive:col[0], emissiveIntensity:.45, transparent:true, opacity:.85, shininess:60, side:THREE.DoubleSide, depthWrite:false});
+  const fluke = new THREE.Mesh(fg, fm); fluke.frustumCulled = false;
+  return {body, fluke, base};
+}
+// θ(s): 尾の向き（0=真下、+で体の前へ曲がる）
+function _mmShape(tail, th){
+  const P = tail.body.geometry.attributes.position, ds = _mmLen/_mmN; let y = .1, z = .002, T = 0;
+  for(let i=0;i<=_mmN;i++){ const u = i/_mmN; T = th(u*_mmLen); const c = Math.cos(T), s = Math.sin(T), r = _mmRad(u);
+    for(let j=0;j<=_mmM;j++){ const a = j/_mmM*6.2832, k = i*(_mmM + 1) + j, rx = r[0]*Math.cos(a), rz = r[1]*Math.sin(a); P.setXYZ(k, rx, y + s*rz, z + c*rz); }
+    if(i < _mmN){ y -= c*ds; z += s*ds; } }
+  P.needsUpdate = true; tail.body.geometry.computeVertexNormals();
+  const F = tail.fluke.geometry.attributes.position, c = Math.cos(T), s = Math.sin(T);
+  tail.base.forEach((p, i)=> F.setXYZ(i, p[0], y - c*p[1], z + s*p[1]));
+  F.needsUpdate = true; tail.fluke.geometry.computeVertexNormals();
+}
+// 肩・胸・おなかは素肌の色にする（上の服の形を肌として使うので、肩にすき間ができない）
+function _mmDress(rig){
+  const names = rig.D.bones.map(b=>b.n), mesh = rig.root.children.find(c=>c.isSkinnedMesh), bi = rig.D.mats.findIndex(x=>/_Body_/.test(x.n));
+  if(!mesh || bi < 0) return;
+  const g = mesh.geometry, si = g.attributes.skinIndex.array, sw = g.attributes.skinWeight.array, uv = g.attributes.uv, gr = rig.D.groups[bi], I = g.index, arm = [];
+  for(let q=gr[0];q<gr[0]+gr[1];q++){ const v = I.getX(q); if(/foreArm/.test(names[si[v*4]]) && sw[v*4] > .9) arm.push(v); }
+  if(!arm.length) return; const v = arm[arm.length >> 1], skin = rig.mats[bi];
+  _mmSlim(rig, g);
+  const U = {uSkinMap:{value:skin.map}, uSkinUV:{value:new THREE.Vector2(uv.getX(v), uv.getY(v))}, uSkinTint:{value:skin.color}};
+  rig.D.mats.forEach((m,i)=>{ if(i !== bi && !/Tops/.test(m.n)) return; const mt = rig.mats[i];
+    mt.onBeforeCompile = s=>{ Object.assign(s.uniforms, U);
+      s.fragmentShader = 'uniform sampler2D uSkinMap; uniform vec2 uSkinUV; uniform vec3 uSkinTint;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        { vec3 sk = texture2D(uSkinMap, uSkinUV).rgb; diffuseColor = vec4(sk*uSkinTint, 1.); totalEmissiveRadiance = sk*.22; }`); };
+    mt.alphaTest = 0; mt.needsUpdate = true; });
+}
+// 服の形を肌に使うので、ゆったりした袖と、おなかまわりは体に沿うまで細くする
+function _mmSlim(rig, g){
+  const P = g.attributes.position, I = g.index, si = g.attributes.skinIndex.array, sw = g.attributes.skinWeight.array, names = rig.D.bones.map(b=>b.n), neck = _wiBoneY(rig, 'head'), done = new Set();
+  const at = n=>{ const v = new THREE.Vector3(); for(let b = rig.D.bones.find(q=>q.n === n); b; b = b.p ? rig.D.bones.find(q=>q.n === b.p) : null) v.add(new THREE.Vector3(b.o[0], b.o[1], b.o[2])); return v; };
+  const arm = {}; for(const s of ['R', 'L']){ const a = at('upperArm' + s), d = at('foreArm' + s).sub(a); arm['upperArm' + s] = {a, d:d.normalize()}; }
+  const p = new THREE.Vector3(), c = new THREE.Vector3();
+  rig.D.mats.forEach((m,i)=>{ if(!/Tops/.test(m.n)) return; const gr = rig.D.groups[i];
+    for(let q=gr[0];q<gr[0]+gr[1];q++){ const v = I.getX(q); if(done.has(v)) continue; done.add(v); p.fromBufferAttribute(P, v);
+            let sleeve = false;                                                     // 肩から先の袖は、ひじに向かって細くなる腕の太さに締める
+      for(const n in arm){ const B = arm[n]; let w = 0; for(let k=0;k<4;k++) if(names[si[v*4+k]] === n) w += sw[v*4+k]; const out = p.x*Math.sign(B.a.x);
+        if(out < 0 || p.y < B.a.y - .19 || (w < .2 && out < Math.abs(B.a.x) - .02)) continue;
+        const u = p.clone().sub(B.a).dot(B.d), k = Math.max(w > .2 ? Math.min(1, (w - .2)/.3) : 0, Math.min(1, (u + .015)/.04)); if(k <= 0) continue;
+        c.copy(B.d).multiplyScalar(Math.max(0, u)).add(B.a); const r = p.distanceTo(c), R = .036 - .012*Math.max(0, Math.min(1, u/.11));
+        if(r > R){ p.lerp(c, (1 - R/r)*k); P.setXYZ(v, p.x, p.y, p.z); } sleeve = true; }
+      if(sleeve) continue;
+      if(p.y >= neck - .34) continue;
+      { const k = Math.min(1, (neck - .34 - p.y)/.06)*.13; P.setXYZ(v, p.x*(1 - k), p.y, p.z*(1 - k)); } } });
+  P.needsUpdate = true;
+}
+// 胸を隠すヒトデ: 胸の表面の形に沿わせて作り、胴の骨につける
+function _mmStars(rig){
+  const mesh = rig.root.children.find(c=>c.isSkinnedMesh); if(!mesh) return;
+  const g = mesh.geometry, P = g.attributes.position, I = g.index, neck = _wiBoneY(rig, 'head'), tris = [];
+  rig.D.mats.forEach((m,i)=>{ if(!/_Body_|Tops/.test(m.n)) return; const gr = rig.D.groups[i]; for(let q=gr[0];q<gr[0]+gr[1];q+=3){ const f = [I.getX(q), I.getX(q+1), I.getX(q+2)];      // 胸のまわりの面だけ調べる（速くする）
+    if(f.some(v=> P.getY(v) > neck - .45 && P.getY(v) < neck - .05 && P.getZ(v) > 0 && Math.abs(P.getX(v)) < .2)) tris.push(...f); } });
+  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', P); sg.setIndex(tris); sg.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 3);
+  const probe = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({side:THREE.DoubleSide})), ray = new THREE.Raycaster(), from = new THREE.Vector3(), dir = new THREE.Vector3(0, 0, -1);
+  const surf = (x, y)=>{ ray.set(from.set(x, y, 1), dir); const h = ray.intersectObject(probe); return h.length ? h[0].point.z : null; };
+  const tb = new THREE.Vector3(); for(let b = rig.D.bones.find(q=>q.n === 'torso'); b; b = b.p ? rig.D.bones.find(q=>q.n === b.p) : null) tb.add(new THREE.Vector3(b.o[0], b.o[1], b.o[2]));
+  const mat = new THREE.MeshPhongMaterial({color:0xf2913a, emissive:0x5a2a08, shininess:25, side:THREE.DoubleSide}), dot = new THREE.MeshPhongMaterial({color:0xffd9a0, emissive:0x5a3a18});
+  for(const sgn of [-1, 1]){
+    let cx = 0, cy = 0, best = -9; for(const v of tris){ const x = P.getX(v), y = P.getY(v), z = P.getZ(v); if(x*sgn > .03 && x*sgn < .11 && y > neck - .34 && y < neck - .12 && z > best){ best = z; cx = x; cy = y; } }
+    if(best < -8) continue;
+    const N = 60, M = 5, pos = [], idx = [], rot = sgn*.3, rad = a=> .04 + .04*Math.pow(Math.max(0, Math.cos(2.5*(a - Math.PI/2 - rot))**2*2 - 1), 1.3);
+    let last = best;
+    for(let i=0;i<=M;i++) for(let j=0;j<=N;j++){ const a = j/N*6.28318, r = rad(a)*i/M, x = cx + Math.cos(a)*r, y = cy + Math.sin(a)*r, z = surf(x, y); if(z !== null) last = z;
+      pos.push(x - tb.x, y - tb.y, (z === null ? last : z) + .004 + .012*(1 - (i/M)**2) - tb.z);
+      if(i < M && j < N){ const k = i*(N + 1) + j; idx.push(k, k + N + 1, k + 1, k + 1, k + N + 1, k + N + 2); } }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+    const star = new THREE.Mesh(geo, mat); star.frustumCulled = false; rig.by.torso.add(star);
+    for(let k=0;k<5;k++){ const a = Math.PI/2 + rot + k*1.25664; for(const f of [0, .3, .55]){ if(k && !f) continue; const x = cx + Math.cos(a)*.08*f, y = cy + Math.sin(a)*.08*f, z = surf(x, y); if(z === null) continue;
+      const q = f/(rad(a)/.08 || 1), s = new THREE.Mesh(new THREE.SphereGeometry(f ? .0042 : .006, 8, 6), dot); s.position.set(x - tb.x, y - tb.y, z + .004 + .012*(1 - q*q) - tb.z); rig.by.torso.add(s); } }
+  }
+}
+function makeMermaid(x, z, colorIdx){
+  const rig = buildPlayerRig(PLAYER_SKINS.female); rig.irisKey = PLAYER_SKINS.female.mats.find(m=>/EyeIris/.test(m.n)).t;
+  if(rig.setHair) rig.setHair('long'); if(rig.setEyeShape) rig.setEyeShape('tare');
+  const ci = colorIdx === undefined ? Math.floor(Math.random()*3) : colorIdx, col = MM_COLORS[ci];
+  rig.D.mats.forEach((m,i)=>{ if(/Bottoms|Shoes/.test(m.n)) rig.mats[i].visible = false; });
+  if(rig.setBust) rig.setBust(1.6);
+  _mmDress(rig); _mmStars(rig);
+  rig.by.thighR.scale.setScalar(.001); rig.by.thighL.scale.setScalar(.001);                       // 脚は尾の中にしまう
+  const hipY = _wiBoneY(rig, 'hips'), g = new THREE.Group(); rig.root.visible = true; rig.root.position.set(0, -hipY, 0); g.add(rig.root);
+  const tail = _mmTail(col); rig.by.hips.add(tail.body); rig.by.hips.add(tail.fluke);
+  const o = {g, rig, tail, color:ci, name:'人魚', kind:'mermaid', hp:MM_HP, maxHp:MM_HP, dead:false, deadT:0, x, z, y:WATER - 1.2, h:Math.random()*6.28, flash:0, kb:null, barT:0, baseScale:1, gone:false,
+    state:'swim', rock:null, st:6 + Math.random()*10, tx:x, tz:z, ph:Math.random()*6, pitch:0, singT:0, quiet:0, singing:false};
+  _mmShape(tail, ()=>0);
+  g.rotation.order = 'YXZ'; g.position.set(x, o.y, z); scene.add(g); mmAll().push(o); return o;
+}
+function _mmFree(o){ scene.remove(o.g); o.gone = true; o.g.traverse(m=>{ if(m.isMesh){ m.geometry.dispose(); for(const t of Array.isArray(m.material) ? m.material : [m.material]) t.dispose(); } }); }
+function mmKill(o){
+  const pos = new THREE.Vector3(o.x, o.y + .4, o.z); burst(pos, 0xdff4ff, 26, 4); Snd.sfx('splash'); o.singing = false;
+  if(o.rock){ const r = o.rock; o.x = r.x + Math.sin(o.h)*r.sc*1.4; o.z = r.z + Math.cos(o.h)*r.sc*1.4; o.y = WATER - .2; o.rock = null; }
+  for(let i=0, n=2 + Math.floor(Math.random()*2); i<n; i++) dropItem('fish', o.x, WATER, o.z, true);
+  inv.potion++; renderGear(); if(bagOpen) renderBag(); popText(new THREE.Vector3(o.x, o.y + 1.3, o.z), '回復薬 +1', '#ffd24a');
+}
+function _mmTop(){                                                        // 岩の中心あたりの高さ（形の頂点から）
+  const st = mmState(); if(st.topK === undefined){ let k = 0; const P = ROCK.geo.attributes.position; for(let i=0;i<P.count;i++) if(Math.abs(P.getX(i)) < .3 && Math.abs(P.getZ(i)) < .3) k = Math.max(k, P.getY(i)); st.topK = k || .9; } return st.topK;
+}
+const _mmRockY = r=> r.y + r.sc*.1 + r.sc*.7*_mmTop();
+function _mmFindRock(o){
+  let best = null, bd = 45;
+  for(const c of chunks.values()){ if(!c.rocks) continue; for(const r of c.rocks){ if(!r.big || r.dead || mmAll().some(m=> m !== o && !m.dead && m.rock === r)) continue; const d = Math.hypot(r.x - o.x, r.z - o.z); if(d < bd){ bd = d; best = r; } } }
+  return best;
+}
+const _mmWet = (x, z)=> seaD(x, z) > -4 && WATER - heightAt(x, z) > .9;
+function updateMermaid(o, dt, t){
+  if(o.dead){
+    o.deadT += dt; o.y += (WATER - .15 - o.y)*Math.min(1, dt*2) - (o.deadT > 4 ? dt*.5 : 0); o.pitch += (-1.45 - o.pitch)*Math.min(1, dt*2);
+    o.g.position.set(o.x, o.y, o.z); o.g.rotation.set(o.pitch, o.h, 0); if(o.rig.setHurt && !o.hurtFace){ o.hurtFace = true; o.rig.setHurt(true); }
+    if(o.deadT > 4.5) o.g.scale.setScalar(Math.max(0, 1 - (o.deadT - 4.5)/1.2));
+    if(o.deadT > 5.8 && !o.gone) _mmFree(o);
+    return;
+  }
+  const S = mmState(), px = player.pos.x, pz = player.pos.z, d = Math.hypot(px - o.x, pz - o.z) || 1, lured = S.lure.on && S.lure.m === o;
+  o.flash = Math.max(0, o.flash - dt); o.barT = o.barT || 0;
+  // 歌: プレイヤーを見つけると歌い出す。ひとふし歌うと、しばらく黙る
+  o.quiet = Math.max(0, o.quiet - dt);
+  const see = !pstat.dead && d < 40;
+  if(!o.singing && see && o.quiet <= 0){ o.singing = true; o.singT = 18; }
+  if(o.singing){ o.singT -= dt; if(o.singT <= 0 || pstat.dead || d > 55){ o.singing = false; o.quiet = 14; } }
+  if(lured && o.rock) o.rock = null, o.state = 'swim';                      // 引き込むときは、岩から海へ下りる
+  o.st -= dt;
+  if(o.rock && (o.rock.dead || o.st <= 0 && !o.singing)){ o.rock = null; o.state = 'swim'; o.st = 18 + Math.random()*14; o.y = WATER - .5; }
+  else if(!o.rock && o.st <= 0 && !lured){ const r = o.state === 'torock' ? null : _mmFindRock(o); if(r){ o.state = 'torock'; o.goal = r; o.st = 20; } else { o.state = 'swim'; o.st = 8 + Math.random()*8; } }
+  if(o.kb){ o.kb.t -= dt; const nx = o.x + o.kb.x*dt*.5, nz = o.z + o.kb.z*dt*.5; if(!o.rock && _mmWet(nx, nz)){ o.x = nx; o.z = nz; } if(o.kb.t <= 0) o.kb = null; }
+  let speed = 0, face = o.h, ty = o.y, pitch = 0;
+  if(o.rock){
+    const r = o.rock; o.x = r.x; o.z = r.z; ty = _mmRockY(r) + .11; if(see) face = Math.atan2(px - o.x, pz - o.z);
+  } else if(o.state === 'torock' && o.goal && !o.goal.dead && !lured){
+    const r = o.goal, dx = r.x - o.x, dz = r.z - o.z, rd = Math.hypot(dx, dz);
+    if(rd < r.sc*1.1){ o.rock = r; o.state = 'rest'; o.st = 16 + Math.random()*12; burst(new THREE.Vector3(o.x, WATER + .2, o.z), 0xeef8ff, 14, 2.5); o.y = _mmRockY(r) + .11; ty = o.y; }
+    else { face = Math.atan2(dx, dz); speed = 2.6; ty = WATER - .35; pitch = 1.25; }
+  } else if(lured){
+    face = Math.atan2(px - o.x, pz - o.z); ty = WATER - .12;
+    if(d < 3 && player.pos.y - EYE < WATER - .3){ const nx = o.x + SEA_DIR.x*dt*.8, nz = o.z + SEA_DIR.z*dt*.8; o.x = nx; o.z = nz; ty = Math.max(heightAt(o.x, o.z) + .5, player.pos.y - .7); }     // 手を取って深い方へ
+  } else if(o.singing){
+    face = Math.atan2(px - o.x, pz - o.z); ty = WATER - .1;
+    if(d > 16){ const nx = o.x + (px - o.x)/d*dt*1.4, nz = o.z + (pz - o.z)/d*dt*1.4; if(_mmWet(nx, nz)){ o.x = nx; o.z = nz; speed = .6; } }
+  } else {
+    if(Math.hypot(o.tx - o.x, o.tz - o.z) < 1.5 || !_mmWet(o.tx, o.tz)){ const a = Math.random()*6.28, r = 4 + Math.random()*14, x = o.x + Math.cos(a)*r, z = o.z + Math.sin(a)*r; if(_mmWet(x, z)){ o.tx = x; o.tz = z; } }
+    else { face = Math.atan2(o.tx - o.x, o.tz - o.z); speed = 1.8; }
+    ty = Math.max(heightAt(o.x, o.z) + .55, WATER - .75 + Math.sin(t*.4 + o.ph)*.35); pitch = speed ? 1.25 : .2;
+  }
+  let da = face - o.h; da = Math.atan2(Math.sin(da), Math.cos(da)); o.h += da*Math.min(1, dt*3.5);
+  if(speed > 1){ const nx = o.x + Math.sin(o.h)*speed*dt, nz = o.z + Math.cos(o.h)*speed*dt; if(_mmWet(nx, nz)){ o.x = nx; o.z = nz; } else { o.tx = o.x - Math.sin(o.h)*6; o.tz = o.z - Math.cos(o.h)*6; } }
+  if(!o.rock) o.y += (ty - o.y)*Math.min(1, dt*2); else o.y = ty;
+  o.pitch += (pitch - o.pitch)*Math.min(1, dt*3); o.ph += dt*(1.6 + speed*2);
+  o.g.position.set(o.x, o.y, o.z); o.g.rotation.set(o.pitch, o.h, 0); o.g.scale.setScalar(o.flash > 0 ? 1.04 : 1);
+  if(Math.hypot(o.x - px, o.z - pz) > 90){ o.g.updateMatrixWorld(true); return; }
+  // 尾の形
+  const sit = !!o.rock, moving = o.pitch > .6, amp = moving ? .55 : .22, ph = o.ph;
+  const sm = k=>{ k = Math.max(0, Math.min(1, k)); return k*k*(3 - 2*k); };
+  _mmShape(o.tail, sit ? s=> 1.58*sm(s/.42) + .55*sm((s - .8)/.45) + .2*Math.sin(t*1.7 + o.ph - s*2)*sm((s - .7)/.5)
+                       : s=> amp*Math.sin(ph*1.6 - s*4)*(s/_mmLen) + (moving ? 0 : -.3*sm(s/_mmLen)));
+  // 腕・顔
+  const B = o.rig.by;
+  B.torso.rotation.x = sit ? -.08 : 0; B.head.rotation.x = moving ? -.9 : o.singing ? -.14 + Math.sin(t*1.3)*.05 : 0; B.head.rotation.z = o.singing ? Math.sin(t*.9)*.12 : 0;
+  o.g.updateMatrixWorld(true);
+  const A = (side, up, fore)=>{ const L = limbEnd(o.rig, 'foreArm' + side); if(!L) return; _wiAim(o, 'upperArm' + side, B['foreArm' + side].position, up); _wiAim(o, 'foreArm' + side, L.hand.ctr, fore); };
+  const sw = Math.sin(t*1.1 + o.ph*.1)*.12;
+  if(o.singing && !moving){ A('R', [-.42, -.85, .25], [.62, .42, .55]); A('L', [.6, -.7 + sw, .35], [.35, .1 + sw*2, .9]); }
+  else if(moving){ A('R', [-.22, -1, -.08], [-.1, -1, .05]); A('L', [.22, -1, -.08], [.1, -1, .05]); }
+  else { A('R', [-.35, -.9, -.2], [-.12, -.98, .02]); A('L', [.35, -.9, -.2], [.12, -.98, .02]); }
+  if(o.rig.setMouth) o.rig.setMouth(o.singing && Math.sin(t*5.2 + o.ph*.3) > -.55);
+}
+function updateMermaids(dt, t){
+  const S = mmState(), L = S.list, active = playing && !bagOpen;
+  for(const o of L) if(active || o.dead) updateMermaid(o, dt, t);
+  for(let i=L.length-1;i>=0;i--){ const o = L[i]; if(o.gone){ L.splice(i, 1); continue; } if(!o.dead && Math.hypot(o.x - player.pos.x, o.z - player.pos.z) > 210) _mmFree(o); }
+  _mmLureTick(dt, active); _mmSongTick(active);
+  if(!active) return;
+  S.sp -= dt; if(S.sp > 0) return; S.sp = 9;
+  if(L.filter(o=>!o.dead).length >= 3 || seaD(player.pos.x, player.pos.z) < -130) return;
+  for(let k=0;k<50;k++){ const a = Math.random()*6.283, r = NO_SPAWN + Math.random()*60, x = player.pos.x + Math.cos(a)*r, z = player.pos.z + Math.sin(a)*r;
+    if(seaD(x, z) < 3 || WATER - heightAt(x, z) < 1.4) continue;
+    makeMermaid(x, z); return; }
+}
+// ---- 魅了: 歌を聴き続けると、体が勝手に歌い手の方へ向かう ----
+function _mmLureTick(dt, active){
+  const S = mmState(), Q = S.lure, P = player.pos;
+  let near = null, nd = 28;
+  for(const o of S.list) if(o.singing && !o.dead){ const d = Math.hypot(o.x - P.x, o.z - P.z); if(d < nd){ nd = d; near = o; } }
+  if(Q.on && (!Q.m.singing || Q.m.dead || Q.m.gone || pstat.dead)){ Q.on = false; Q.m = null; Q.heard = 0; }
+  if(active && !Q.on){
+    Q.heard = near ? Q.heard + dt : Math.max(0, Q.heard - dt);
+    if(near && Q.heard > 2.5 && !pstat.dead){ Q.on = true; Q.m = near; if(ride.horse){ ride.horse.state = 'graze'; ride.horse = null; syncEye(); } bowCancel(); }
+  }
+  if(!S.veil){ S.veil = document.createElement('div'); S.veil.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:4;opacity:0;transition:opacity .8s;background:radial-gradient(ellipse at center, rgba(255,160,230,0) 42%, rgba(170,110,255,.55) 100%)'; document.body.appendChild(S.veil); }
+  S.veil.style.opacity = Q.on ? '1' : near ? '.3' : '0';
+}
+function mmLured(){ return mmState().lure.on; }
+function mmPull(dt, speed){
+  const o = mmState().lure.m, P = player.pos, dx = o.x - P.x, dz = o.z - P.z, d = Math.hypot(dx, dz) || 1;
+  let da = Math.atan2(-dx, -dz) - player.yaw; da = Math.atan2(Math.sin(da), Math.cos(da)); player.yaw += da*Math.min(1, dt*2.5);      // 目は歌い手から離せない
+  if(P.y - EYE < WATER - .1) player.vy = Math.min(player.vy, -2);                                                                        // 水に入ると沈んでいく
+  const v = d > 1.3 ? Math.min(speed, 6)*.55*dt : 0;
+  return {dx:dx/d*v, dz:dz/d*v};
+}
+// ---- 歌声: 少女の合唱（澄んだ母音の重なり）とハープ。Web Audio で作るオリジナルの旋律 ----
+const _MM_STEP = 60/66;
+const _MM_SONG = [[76,2],[79,1],[83,1],[81,3],[79,1],[78,2],[76,1],[74,1],[76,4],[79,2],[81,1],[83,1],[86,3],[84,1],[83,2],[81,1],[79,1],[81,4]];
+const _MM_CHORD = [[52,59,64,67],[48,55,60,64],[50,57,62,66],[52,59,64,67],[55,62,67,71],[50,57,62,66],[48,55,60,64],[57,60,64,69]];
+function _mmAudio(){
+  const S = mmState(), s = Snd.ctxGet && Snd.ctxGet(); if(!s) return null;
+  if(S.au && S.au.c === s.ctx) return S.au;
+  const c = s.ctx, out = c.createGain(); out.gain.value = 0; out.connect(s.master);
+  const bus = c.createGain(); bus.connect(out);
+  const L = Math.floor(c.sampleRate*3.2), ir = c.createBuffer(2, L, c.sampleRate);
+  for(let ch=0;ch<2;ch++){ const d = ir.getChannelData(ch); for(let i=0;i<L;i++) d[i] = (Math.random()*2 - 1)*Math.pow(1 - i/L, 2.8); }
+  const cv = c.createConvolver(); cv.buffer = ir; const wet = c.createGain(); wet.gain.value = .5; bus.connect(cv); cv.connect(wet); wet.connect(out);
+  const vow = {}; for(const [k, F] of [['a', [[950, 7, 1], [1450, 9, .55], [3000, 12, .22]]], ['u', [[450, 6, 1], [1000, 9, .35], [2900, 12, .1]]]]){
+    const inp = c.createGain(); vow[k] = inp; for(const [f, q, a] of F){ const b = c.createBiquadFilter(), g = c.createGain(); b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; g.gain.value = a*2.2; inp.connect(b).connect(g).connect(bus); } }
+  const lfo = c.createOscillator(); lfo.frequency.value = 5.4; lfo.start();
+  return S.au = {c, out, bus, vow, lfo, T:0, i:0, beat:0};
+}
+function _mmSing(A, t, midi, dur, vol, vowel){
+  const c = A.c, g = c.createGain(), lg = c.createGain(), f = 440*Math.pow(2, (midi - 69)/12);
+  g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(.3, dur*.4)); g.gain.setValueAtTime(vol, t + dur*.8); g.gain.linearRampToValueAtTime(.0001, t + dur + .35); g.connect(A.vow[vowel]);
+  lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(22, t + Math.min(.7, dur)); A.lfo.connect(lg);
+  [['triangle', -7, 1], ['sawtooth', 6, .28], ['sine', 0, .9]].forEach(([type, det, a], k)=>{ const o = c.createOscillator(), og = c.createGain(); o.type = type; og.gain.value = a; o.frequency.setValueAtTime(f*.985, t); o.frequency.linearRampToValueAtTime(f, t + .12); o.detune.value = det; lg.connect(o.detune); o.connect(og).connect(g); o.start(t); o.stop(t + dur + .4); if(!k) o.onended = ()=>{ A.lfo.disconnect(lg); g.disconnect(); }; });
+}
+function _mmHarp(A, t, midi, vol){
+  const c = A.c, o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = 440*Math.pow(2, (midi - 69)/12);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + 1.6); o.connect(g).connect(A.bus); o.start(t); o.stop(t + 1.65);
+}
+function _mmSongTick(active){
+  const S = mmState(); let vol = 0;
+  if(active) for(const o of S.list) if(o.singing && !o.dead) vol = Math.max(vol, Math.max(0, 1 - Math.hypot(o.x - player.pos.x, o.z - player.pos.z)/50));
+  if(!vol && !S.au) return;
+  const A = _mmAudio(); if(!A || A.c.state !== 'running') return;
+  const now = A.c.currentTime; A.out.gain.setTargetAtTime(Math.min(1, vol*1.5), now, .4);
+  if(!vol) return;
+  if(A.T < now){ A.T = now + .1; A.i = 0; A.beat = 0; }
+  while(A.T < now + .4){
+    const [m, len] = _MM_SONG[A.i], dur = len*_MM_STEP;
+    _mmSing(A, A.T, m, dur, .12, 'a'); _mmSing(A, A.T + .04, m - (m % 12 === 4 || m % 12 === 11 ? 4 : 5), dur, .07, 'u');                // 主旋律と下のハーモニー
+    const ch = _MM_CHORD[Math.floor(A.beat/4) % _MM_CHORD.length];
+    if(A.beat % 4 === 0){ _mmSing(A, A.T, ch[2] + 12, _MM_STEP*4, .045, 'u'); _mmSing(A, A.T, ch[1] + 12, _MM_STEP*4, .045, 'u'); }
+    for(let k=0;k<len*2;k++) _mmHarp(A, A.T + k*_MM_STEP/2, ch[k % ch.length] + 12, .05);
+    A.T += dur; A.beat += len; A.i = (A.i + 1) % _MM_SONG.length;
+  }
 }
 
 </script>
