@@ -104,8 +104,8 @@ function updateBear(b, dt, t){
       if(b.voiceT < 0){ mobVoice(b.x, b.z, 'bear', 40); b.voiceT = rndS(12,24); }
       break;
     case 'alert':                                                          // 後ろ脚で立ち上がって、相手を見さだめる
-      face = Math.atan2(p.x-b.x, p.z-b.z); rear = 1; headX = .5; jawO = b.t > .5 ? .35 : 0;
-      if(b.t > 1.3 || d < 3){ b.state = 'chase'; b.t = 0; }
+      face = Math.atan2(p.x-b.x, p.z-b.z); rear = 1; headX = .5; jawO = b.t > .2 ? .35 : 0;
+      if(b.t > .55 || d < 3){ b.state = 'chase'; b.t = 0; }
       break;
     case 'chase':
       face = Math.atan2(p.x-b.x, p.z-b.z); speed = d > 2.0*b.baseScale ? 5.8 : 0; headX = .2;
@@ -113,11 +113,11 @@ function updateBear(b, dt, t){
       else if(b.t > 16 && !b.retal){ b.foe = null; b.calm = 6; b.state = 'wander'; b.tt = 0; }      // 追いつけなければあきらめる
       break;
     case 'attack':{                                                        // 立ち上がって、前脚でなぎはらう
-      face = Math.atan2(p.x-b.x, p.z-b.z); const u = Math.min(1, b.t/.95);
+      face = Math.atan2(p.x-b.x, p.z-b.z); const u = Math.min(1, b.t/.5);
       rear = .62*Math.sin(Math.min(1, u*1.15)*Math.PI); jawO = .55*Math.sin(u*Math.PI);
-      swipe = u < .45 ? -2.3*(u/.45) : u < .65 ? -2.3 + 2.7*((u - .45)/.2) : .4*(1 - (u - .65)/.35);
-      if(u > .55 && !b.atkHit){ b.atkHit = true; _bearHit(b); }
-      if(u >= 1){ b.state = 'chase'; b.t = 0; b.atkCd = .7; }
+      swipe = u < .3 ? -2.3*(u/.3) : u < .55 ? -2.3 + 2.7*((u - .3)/.25) : .4*(1 - (u - .55)/.45);
+      if(u > .42 && !b.atkHit){ b.atkHit = true; _bearHit(b); }
+      if(u >= 1){ b.state = 'chase'; b.t = 0; b.atkCd = .45; }
       break; }
   }
   if(speed > 0){
@@ -129,14 +129,14 @@ function updateBear(b, dt, t){
   b.y = heightAt(b.x, b.z);
   let dh = face - b.g.rotation.y; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); b.g.rotation.y += dh*Math.min(1, dt*(speed > 3 ? 8 : 5));
   b.v += (speed - b.v)*Math.min(1, dt*5);
-  b.rear += (rear - b.rear)*Math.min(1, dt*(b.state === 'attack' ? 12 : 6));
+  b.rear += (rear - b.rear)*Math.min(1, dt*(b.state === 'attack' ? 20 : 9));
   b.gph += dt*(b.v > .1 ? 1.8 + b.v*1.55 : 0);
   const gallop = b.v > 3.5, amp = gallop ? .75 : .42, k = Math.min(1, b.v/.6), offs = gallop ? [0, .35, 1.9, 2.25] : [0, Math.PI, Math.PI*1.45, Math.PI*.45];
   P.legs.forEach((l,i)=>{ const s = Math.sin(b.gph + offs[i]); let a = s*amp*k, lo = Math.max(0, -Math.sin(b.gph + offs[i] + .6))*amp*1.1*k;
     if(i < 2){ a += b.rear*.55; lo -= b.rear*.5;                            // 立ち上がると前脚は前に下げる
       if(b.state === 'attack' && i === b.arm){ a = b.rear*.55 + swipe; lo = -.35; } }
     else { a += 0; }
-    l.pv.rotation.x = a; l.lo.rotation.x = lo; l.pv.rotation.z = b.state === 'attack' && i === b.arm ? (i ? 1 : -1)*.25*Math.sin(Math.min(1, b.t/.95)*Math.PI) : 0; });
+    l.pv.rotation.x = a; l.lo.rotation.x = lo; l.pv.rotation.z = b.state === 'attack' && i === b.arm ? (i ? 1 : -1)*.25*Math.sin(Math.min(1, b.t/.5)*Math.PI) : 0; });
   P.body.rotation.x = -1.1*b.rear + (gallop ? Math.sin(b.gph)*.07 : 0);
   b.g.children.forEach(c=>{ if(c !== P.body) c.position.y = .64 + (gallop ? Math.abs(Math.sin(b.gph))*.04 : 0); });
   P.body.position.y = .62 + (gallop ? Math.abs(Math.sin(b.gph))*.07 : b.v > .3 ? Math.abs(Math.sin(b.gph))*.018 : 0);

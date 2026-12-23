@@ -41,6 +41,7 @@ const TW_EGGS = [
   {name:'イノシシ', c:'#7a5636', mk:(x, z)=> makeBoar(x, z)},
   {name:'クマ', c:'#2a2630', mk:(x, z)=> makeBear(x, z)},
   {name:'マタンゴ', c:'#6b3a5c', mk:(x, z)=> makeMatango(x, z)},
+  ...['ugui','oikawa','funa'].map(sp=>({name:{ugui:'ウグイ',oikawa:'オイカワ',funa:'フナ'}[sp] + '（水上）', c:'#9ab8b0', mk:(x, z)=>{ if(heightAt(x, z) > WATER - .5) return null; addRFishSchool(x, z, sp, 6, 'tw'); return rfish[rfish.length-1]; }, water:true})),
   {name:'村人', c:'#e0b890', mk:_twVillager},
   {name:'ゴブリン', c:'#6a9a3a', mk:_twGoblin},
   {name:'侍', c:'#2a3a5e', mk:_twSamurai},
@@ -90,7 +91,7 @@ function twClear(){
   for(const L of [slimes, skeletons, boars, bears, matangos, rabbits, flowers, spiders, crayfish, goblins, onis, seaMobs, crabs, dolphins, witches]){ for(const m of L){ if(m.g) scene.remove(m.g); m.gone = true; } L.length = 0; }
   for(const o of villagers) if(o.tw){ scene.remove(o.g); o.gone = true; }
   for(const f of _twFields){ scene.remove(f.grp); const k = _fields.indexOf(f); if(k >= 0) _fields.splice(k, 1); _sfGrow = _sfGrow.filter(q=> q.f !== f); }
-  _twFields.length = 0; for(const q of spores) scene.remove(q.pts); spores.length = 0;
+  _twFields.length = 0; for(const q of spores) scene.remove(q.pts); spores.length = 0; removeRFish('tw');
   for(let i=horses.length-1;i>=0;i--){ const h = horses[i]; if(h.tw && h !== ride.horse){ scene.remove(h.g); h.gone = true; horses.splice(i, 1); } }
 }
 function twWeapon(k){

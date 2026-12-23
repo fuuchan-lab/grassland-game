@@ -5,6 +5,13 @@ function armorCut(dmg){
   const k = 1 - (inv.helm && inv.helmOn ? ARMOR_CUT : 0) - (inv.coat && inv.coatOn ? ARMOR_CUT : 0);
   return Math.round(dmg*k*10)/10;
 }
+var _noWear;                                                               // 落下などの、攻撃ではないダメージでは減らない
+function armorWear(){                                                       // 身につけた防具は、攻撃を1回受けるごとに耐久が1減り、200回で壊れる
+  if(_noWear) return;
+  for(const k of ['helm','coat']){ if(!inv[k] || !inv[k + 'On']) continue;
+    const d = (inv[k + 'Dur'] === undefined ? ARMOR_DUR : Math.ceil(inv[k + 'Dur'])) - 1; inv[k + 'Dur'] = d;
+    if(d <= 0){ inv[k] = 0; inv[k + 'On'] = 0; delete inv[k + 'Dur']; Snd.sfx('rockBreak', .5); armorTick(); renderGear(); if(bagOpen) renderBag(); } }
+}
 function armorMats(){
   if(_armM) return _armM;
   const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d');
@@ -78,7 +85,7 @@ function armorCraftRow(){
   const up = document.getElementById('upg'); if(!up) return;
   const row = (id, icon, name, need, has)=> `<div class="urow"><span>${icoImg(icon,26)}${name}を作る <small>獣皮${need}枚（所持 ${inv.hide}）受けるダメージ20%減${has ? '　作成済み' : ''}</small></span><button id="${id}" ${!has && inv.hide >= need ? '' : 'disabled'}>作る</button></div>`;
   up.insertAdjacentHTML('beforeend', row('craftHelm', 'helmet', 'ヘルメット', HELM_NEED, inv.helm) + row('craftCoat', 'coat', '毛皮の服', COAT_NEED, inv.coat));
-  const make = (id, key, need, name)=>{ document.getElementById(id).onclick = ()=>{ if(inv[key] || inv.hide < need) return; inv.hide -= need; inv[key] = 1; inv[key + 'On'] = 1; Snd.sfx('coin'); toast(`${name}を作って身につけた（ダメージ20%減）`); renderGear(); renderBag(); }; };
+  const make = (id, key, need, name)=>{ document.getElementById(id).onclick = ()=>{ if(inv[key] || inv.hide < need) return; inv.hide -= need; inv[key] = 1; inv[key + 'On'] = 1; inv[key + 'Dur'] = ARMOR_DUR; Snd.sfx('coin'); toast(`${name}を作って身につけた（ダメージ20%減）`); renderGear(); renderBag(); }; };
   make('craftHelm', 'helm', HELM_NEED, 'ヘルメット'); make('craftCoat', 'coat', COAT_NEED, '毛皮の服');
 }
 function armorBagExtra(){                                                  // バッグの防具の枠: 着る・脱ぐ
@@ -86,7 +93,7 @@ function armorBagExtra(){                                                  // �
   detailEl.querySelectorAll('[data-arm]').forEach(b=> b.onclick = ()=>{ const k = b.dataset.arm + 'On'; inv[k] = inv[k] ? 0 : 1; armorTick(); renderGear(); renderBag(); });
 }
 function armorDetail(){
-  const line = (k, name)=> inv[k] ? `<div style="margin:6px 0">${name}（20%減）${inv[k + 'On'] ? '<b>装備中</b>' : '外している'} <button data-arm="${k}">${inv[k + 'On'] ? '外す' : '装備する'}</button></div>` : '';
+  const line = (k, name)=> inv[k] ? `<div style="margin:6px 0">${name}（20%減）耐久 ${Math.ceil(inv[k + 'Dur'] === undefined ? ARMOR_DUR : inv[k + 'Dur'])}/${ARMOR_DUR} ${inv[k + 'On'] ? '<b>装備中</b>' : '外している'} <button data-arm="${k}">${inv[k + 'On'] ? '外す' : '装備する'}</button></div>` : '';
   const cut = Math.round((1 - armorCut(10)/10)*100);
   return `<h3>防具</h3><p class="desc">獣皮で作った防具。いま受けるダメージは ${cut}% 軽くなる（溺れたときは別）。</p>${line('helm', 'ヘルメット')}${line('coat', '毛皮の服')}`;
 }
