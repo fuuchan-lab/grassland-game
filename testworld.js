@@ -57,6 +57,7 @@ const TW_EGGS = [
   {name:'フライングレイ', c:'#5a6a8a', mk:(x, z)=> makeRay(x, z)},
   {name:'イルカ（水上）', c:'#8aa8c0', mk:(x, z)=> heightAt(x, z) < WATER - .9 ? makeDolphin(x, z, false) : null, water:true},
   {name:'ピンクイルカ（水上）', c:'#f0a0b8', mk:(x, z)=> heightAt(x, z) < WATER - .9 ? makeDolphin(x, z, true) : null, water:true},
+  {name:'人魚（水上）', c:'#c86ad0', mk:(x, z)=> heightAt(x, z) < WATER - .9 ? makeMermaid(x, z) : null, water:true},
   {name:'赤鬼', c:'#c4301f', mk:(x, z)=> makeOni(x, z, null, false)},
   {name:'茶鬼', c:'#8a5a30', mk:(x, z)=> makeOni(x, z, null, true)},
 ];
@@ -88,7 +89,7 @@ function twSpawn(){
   if(made) Snd.sfx('pick', .6); else popText(new THREE.Vector3(player.pos.x, player.pos.y, player.pos.z), e.water ? '水の上に向けて使う' : '出せませんでした', '#ffb0a0');
 }
 function twClear(){
-  for(const L of [slimes, skeletons, boars, bears, matangos, rabbits, flowers, spiders, crayfish, goblins, onis, seaMobs, crabs, dolphins, witches]){ for(const m of L){ if(m.g) scene.remove(m.g); m.gone = true; } L.length = 0; }
+  for(const L of [slimes, skeletons, boars, bears, matangos, rabbits, flowers, spiders, crayfish, goblins, onis, seaMobs, crabs, dolphins, witches, mmAll()]){ for(const m of L){ if(m.g) scene.remove(m.g); m.gone = true; } L.length = 0; }
   for(const o of villagers) if(o.tw){ scene.remove(o.g); o.gone = true; }
   for(const f of _twFields){ scene.remove(f.grp); const k = _fields.indexOf(f); if(k >= 0) _fields.splice(k, 1); _sfGrow = _sfGrow.filter(q=> q.f !== f); }
   _twFields.length = 0; for(const q of spores) scene.remove(q.pts); spores.length = 0; removeRFish('tw');
@@ -139,7 +140,7 @@ setInterval(()=>{
   if(!TW.ready){ TW.ready = true; twBuildUI(); inv.sword = inv.katana = inv.bow = true; inv.kind = 'sword'; inv.equipped = true; twStock(); }
   pstat.hp = pstat.maxHp; pstat.dead = false; pstat.inv = Math.max(pstat.inv, .3); inv.arrow = Math.max(inv.arrow, 99);
   const sweep = (L)=>{ for(let i=L.length-1;i>=0;i--){ const m = L[i]; if(!m.tw && !m.dead){ if(m.g) scene.remove(m.g); m.gone = true; L.splice(i, 1); } } };      // ふだんの湧きは消す（出した生物だけを試す）
-  for(const L of [slimes, skeletons, boars, bears, matangos, rabbits, flowers, spiders, crayfish, goblins, onis, seaMobs, crabs, dolphins, witches]) sweep(L);
+  for(const L of [slimes, skeletons, boars, bears, matangos, rabbits, flowers, spiders, crayfish, goblins, onis, seaMobs, crabs, dolphins, witches, mmAll()]) sweep(L);
   for(const o of villagers) if(!o.tw && !o.gone){ scene.remove(o.g); o.gone = true; }
 }, 400);
 
@@ -153,4 +154,4 @@ function _twBlind(f, skip, far){
 }
 updateSlime = _twBlind(updateSlime); updateSkeleton = _twBlind(updateSkeleton); updateBoar = _twBlind(updateBoar); updateBear = _twBlind(updateBear); updateMatango = _twBlind(updateMatango); updateRabbit = _twBlind(updateRabbit);
 updateFlower = _twBlind(updateFlower); updateCray = _twBlind(updateCray); updateGoblin = _twBlind(updateGoblin); updateSea = _twBlind(updateSea);
-updateSpider = _twBlind(updateSpider); updateCrab = _twBlind(updateCrab); updateDolphin = _twBlind(updateDolphin, c => c === ride.horse); updateWitch = _twBlind(updateWitch); updateOni = _twBlind(updateOni); updateHorse = _twBlind(updateHorse, h => h === ride.horse); updateVillagers = _twBlind(updateVillagers, null, 60);        // 村人は遠すぎると描かれず動作もしないので、60m先にいることにする
+updateSpider = _twBlind(updateSpider); updateCrab = _twBlind(updateCrab); updateDolphin = _twBlind(updateDolphin, c => c === ride.horse); updateWitch = _twBlind(updateWitch); updateMermaid = _twBlind(updateMermaid); updateOni = _twBlind(updateOni); updateHorse = _twBlind(updateHorse, h => h === ride.horse); updateVillagers = _twBlind(updateVillagers, null, 60);        // 村人は遠すぎると描かれず動作もしないので、60m先にいることにする
