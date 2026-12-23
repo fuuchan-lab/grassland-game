@@ -63,7 +63,7 @@ const TW_PLACES = [['start', 'はじめの場所'], ['sea', '海辺'], ['river',
 function _twFind(ok){ for(let r=0;r<1600;r+=8) for(let a=0;a<6.28;a+=.15){ const x = SPAWN.x + Math.cos(a)*r, z = SPAWN.z + Math.sin(a)*r; if(ok(x, z)) return {x, z}; } return null; }
 function twGo(k){
   let p = null, look = null;
-  if(k === 'start') p = SPAWN;
+  if(k === 'start') p = START;
   else if(k === 'sea'){ p = _twFind((x, z)=> seaD(x, z) > -30 && seaD(x, z) < 10 && heightAt(x, z) > WATER + .25 && heightAt(x, z) < WATER + .8); if(p) look = {x:p.x + SEA_DIR.x*20, z:p.z + SEA_DIR.z*20}; }
   else if(k === 'river'){ for(let s=0;s<200 && !p;s+=6) for(let off=RIVER_W*.4;off<RIVER_W && !p;off+=1){ const q = riverPt(s, off); if(heightAt(q.x, q.z) > WATER + .1){ p = q; look = riverPt(s + 14); } } }
   else if(k === 'pond'){ for(let r=POND.r*.5;r<POND.r*2.2 && !p;r+=1){ const x = POND.x + r, z = POND.z; if(heightAt(x, z) > WATER + .15){ p = {x:x + 1, z}; look = POND; } } }

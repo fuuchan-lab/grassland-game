@@ -2,14 +2,21 @@
 // 膝が抜ける → 腰が落ちる → 上体が倒れて手足が投げ出される → 小さくはずんで動かなくなる。うつ伏せ・仰向け・横向きの3通り。
 // 向きの指定は [外側, 上, 前]（外側 = 左手足なら左、右手足なら右）。
 const _FALL_STAND = {aL:[.12,-1,.04], fL:[.08,-1,.12], aR:[.12,-1,.04], fR:[.08,-1,.12], lL:[.04,-1,0], sL:[0,-1,0], lR:[.04,-1,0], sR:[0,-1,0], spine:0, head:[0,0,0], pitch:0, roll:0};
-function _fallPlan(){
-  const s = Math.random() < .5 ? 1 : -1, r = Math.random(), type = r < .36 ? 'front' : r < .66 ? 'back' : 'side';
+function _fallPlan(hit, yaw){                                              // hit = 最後の攻撃で押される向き（世界の x,z）。その向きへ倒れる
+  let s = Math.random() < .5 ? 1 : -1, type, yaw1 = yaw;
+  if(hit){
+    const fw = hit.x*Math.sin(yaw) + hit.z*Math.cos(yaw), lf = hit.x*Math.cos(yaw) - hit.z*Math.sin(yaw);
+    type = Math.abs(fw) >= .5 ? (fw > 0 ? 'front' : 'back') : 'side';          // 後ろから→うつ伏せ、前から→仰向け、横から→横向き
+    if(type === 'side') s = lf > 0 ? -1 : 1;
+    yaw1 = type === 'front' ? Math.atan2(hit.x, hit.z) : type === 'back' ? Math.atan2(-hit.x, -hit.z) : s > 0 ? Math.atan2(hit.z, -hit.x) : Math.atan2(-hit.z, hit.x);      // 倒れる向きを攻撃の角度にぴったり合わせる
+  } else { const r = Math.random(); type = r < .36 ? 'front' : r < .66 ? 'back' : 'side'; }
+  const dyaw = Math.atan2(Math.sin(yaw1 - yaw), Math.cos(yaw1 - yaw));
   const F = type === 'front' ? {aL:[.55,.75,.25], fL:[.1,1,.15], aR:[.3,-.95,-.15], fR:[.15,-1,-.1], lL:[.12,-1,.02], sL:[.05,-1,-.05], lR:[.55,-.83,.05], sR:[-.2,-.95,-.25], spine:.08, head:[-.15, s, .25*s], pitch:1.5, roll:.14*s}
     : type === 'back' ? {aL:[.95,.3,-.1], fL:[.5,.85,0], aR:[.5,-.85,-.1], fR:[-.2,-.95,.15], lL:[.2,-.75,.62], sL:[0,-.75,-.66], lR:[.22,-.98,0], sR:[.1,-1,0], spine:-.08, head:[-.1, .6*s, .35*s], pitch:-1.5, roll:.14*s}
     : {aL:[.1,-.5,.86], fL:[-.1,.2,1], aR:[.05,-.75,.66], fR:[-.3,0,.95], lL:[.02,-.65,.76], sL:[0,-.75,-.66], lR:[0,-.9,.44], sR:[0,-.7,-.7], spine:.42, head:[.35, 0, .4*s], pitch:.2, roll:1.48*s};
   for(const k of ['aL','fL','aR','fR','lL','sL','lR','sR']) F[k] = F[k].map(v=> v + (Math.random() - .5)*.22);      // 毎回すこしちがう
   const B = {aL:[.25,-1,.1], fL:[.15,-.9,.35], aR:[.3,-1,.05], fR:[.15,-.9,.3], lL:[.1,-.62,.78], sL:[.02,-.7,-.72], lR:[.14,-.7,.7], sR:[0,-.75,-.66], spine:type === 'back' ? .12 : .4, head:[.55, .2*s, .25*s], pitch:F.pitch*.12, roll:F.roll*.1};
-  return {type, s, B, F};
+  return {type, s, B, F, yaw0:yaw, dyaw};
 }
 const _fsm = u=>{ u = Math.max(0, Math.min(1, u)); return u*u*(3 - 2*u); };
 function _fmix(a, b, k){ const o = {}; for(const n in a) o[n] = Array.isArray(a[n]) ? a[n].map((v, i)=> v + (b[n][i] - v)*k) : a[n] + (b[n] - a[n])*k; return o; }
@@ -36,13 +43,13 @@ function _fallStep(o, A){                                                  // A:
   const g = o.g, ground = A.ground || heightAt, sc = A.scale || 1;
   if(!f){
     g.rotation.order = 'YXZ'; g.rotation.set(0, A.yaw, 0); g.position.set(A.x, A.y, A.z); g.scale.setScalar(sc); g.updateMatrixWorld(true);
-    f = o._fall = _fallPlan(); f.t = 0; f.done = false;
+    f = o._fall = _fallPlan(o._hit, A.yaw); f.t = 0; f.done = false;
     f.H = A.hip.getWorldPosition(_fV).y - A.y;
     f.foot = A.knees.map(k=> Math.max(.15, (k.getWorldPosition(_fV).y - A.y)/sc - .06));
   }
   f.t = Math.min(1.6, o.deadT);
   const c = _fallSpec(f, f.t); if(A.stiff) _fStiff(c, A.stiff);
-  g.rotation.order = 'YXZ'; g.rotation.set(c.pitch, A.yaw, c.roll); g.scale.setScalar(sc);
+  g.rotation.order = 'YXZ'; g.rotation.set(c.pitch, f.yaw0 + f.dyaw*_fsm(f.t/.3), c.roll); g.scale.setScalar(sc);
   _fV.set(0, f.H, 0).applyQuaternion(g.quaternion); g.position.set(A.x - _fV.x*.45, A.y, A.z - _fV.z*.45);
   A.pose(c); g.updateMatrixWorld(true);
   let lift = -1e9;                                                          // いちばん低いところが地面にちょうど触れるように、高さを合わせる
