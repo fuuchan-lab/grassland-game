@@ -184,7 +184,10 @@
     <div class="row" id="bustrow"><span>胸の大きさ</span><input type="range" id="bustrange" min="0" max="260" step="5" value="100"><b id="bustval">100%</b></div>
     <div class="row" id="hairrow"><span>髪型</span><div class="btns" id="hairsel"><button data-h="std">標準（既存）</button><button data-h="short">ショート</button><button data-h="twin">ツインテール</button><button data-h="long">ストレートロング</button><button data-h="braid">三つ編み</button></div></div>
     <div class="row" id="sailorribrow" style="display:none"><span>セーラー服のリボン</span><input type="color" id="sailorrib" value="#c7141f"></div>
-    <div class="row"><span>服装</span><div class="btns" id="outfitsel"><button data-o="default">標準</button><button data-o="blazer">ブレザー</button><button data-o="hoodie">パーカー</button><button data-o="dress">ワンピース</button><button data-o="sailorW">セーラー服(白)</button><button data-o="sailorB">セーラー服(黒)</button><button data-o="gym">体操着</button><button data-o="bloomers">ブルマ</button><button data-o="gi">道着</button></div></div>
+    <div class="row"><span>服装</span><div class="btns" id="outfitsel"><button data-o="default">標準</button><button data-o="blazer">ブレザー</button><button data-o="jacket">ジャケット</button><button data-o="hoodie">パーカー</button><button data-o="dress">ワンピース</button><button data-o="sailorW">セーラー服(白)</button><button data-o="sailorB">セーラー服(黒)</button><button data-o="gym">体操着</button><button data-o="bloomers">ブルマ</button><button data-o="gi">道着</button></div></div>
+    <div class="row" id="jackrow" style="display:none"><span>ジャケット</span><input type="color" id="jackcol"><span>シャツ</span><input type="color" id="shirtcol"><div class="btns" id="jackbtm"><button data-sk="1">スカート</button><button data-sk="0">ズボン</button></div></div>
+    <div class="row" id="skirtrow" style="display:none"><span>スカート丈</span><input type="range" id="skirtlen" min="60" max="180" step="5" value="100"></div>
+    <div class="row"><span>靴下</span><input type="color" id="sockcol" value="#f4f4f2"><input type="range" id="socklen" min="0" max="100" step="2" value="0"></div>
     <div class="row"><span>装飾</span><div class="btns" id="accsel"><button data-acc="hp">🎧 ヘッドホン</button><button data-acc="gl">👓 眼鏡</button><button data-acc="hat">🎩 ハット</button><button data-acc="cap">🧢 キャップ</button><button data-acc="santa">🎅 サンタ帽</button></div></div>
     <div class="row"><span>保存</span><div id="slotsel"><div class="slot" data-i="0"><i>①</i><button class="save">保存</button><button class="load">呼出</button><em class="sum"></em></div><div class="slot" data-i="1"><i>②</i><button class="save">保存</button><button class="load">呼出</button><em class="sum"></em></div><div class="slot" data-i="2"><i>③</i><button class="save">保存</button><button class="load">呼出</button><em class="sum"></em></div></div></div>
     <div class="row filebtns"><button id="avexport">📤 ファイルに書き出し</button><button id="avimport">📥 ファイルから読み込み</button><input type="file" id="avfile" accept=".json,application/json" style="display:none"></div>
@@ -6683,7 +6686,7 @@ function buildFish(){                                                  // 魚肉
 
 // ---------- 遺跡（参考イラスト: 柱とペディメントの正面、アーチ門、両脇の壁龕、崩れた石積み）----------
 // スタート付近の1か所に加えて、世界のあちこちに、まれに遺跡がある。近づくとその場所のチャンクと一緒に現れる。
-const inv = {sword:true, equipped:true, book:false, iron:0, gold:0, upg:{sword:0}, meat:0, fish:0, potion:0, stick:0, mana:0, string:0, stone:0, arrow:0, bow:false, bowEq:false, katana:false, kind:'sword', carrot:0, corn:0, hide:0, helm:0, coat:0, helmOn:0, coatOn:0, camp:0, slots:['sword', null, null, null, null, null], hand:0, seen:{sword:1}};      // 剣は枠に入り、金貨・干し肉・魚肉は個数で持つ
+const inv = {sword:true, equipped:true, book:false, iron:0, gold:0, upg:{sword:0, katana:0}, meat:0, fish:0, potion:0, stick:0, mana:0, string:0, stone:0, arrow:0, bow:false, bowEq:false, katana:false, kind:'sword', carrot:0, corn:0, hide:0, helm:0, coat:0, helmOn:0, coatOn:0, camp:0, slots:['sword', null, null, null, null, null], hand:0, seen:{sword:1}};      // 剣は枠に入り、金貨・干し肉・魚肉は個数で持つ
 let bagOpen = false;
 scene.add(camera);                                                     // 手に持つ剣をカメラに付けるため
 const ruinState = new Map();                                           // 宝箱を開けたかどうか（遺跡ごとに覚えておく）
@@ -7018,7 +7021,7 @@ const WEAPONS = {sword:{name:'普通の剣', atk:5, reach:.8, sp:{name:'広範�
 // 武器を持つモンスターは、武器の攻撃力を引き継ぐ（攻撃力 = 素の攻撃力 + 武器の攻撃力）。骸骨は素の2 + 普通の剣の5 = 7
 const MOB_BASE_ATK = {skel:2};
 const wpn = ()=> WEAPONS[inv.kind] || WEAPONS.sword;
-const atkPower = ()=> ATK_BARE + (inv.equipped ? wpn().atk + inv.upg.sword : 0);
+const atkPower = ()=> ATK_BARE + (inv.equipped ? wpn().atk + (inv.kind === 'katana' ? inv.upg.katana : inv.upg.sword) : 0);
 const reachNow = ()=> REACH_BARE + (inv.equipped ? wpn().reach : 0);
 const pstat = {hp:20, maxHp:20, inv:0, atkCd:0, spCd:0, dead:false, startedAt:0};
 const hpEl = document.getElementById('hp'), flashEl = document.getElementById('flash'), crossEl = document.getElementById('cross'), toastEl = document.getElementById('toast');
@@ -7035,7 +7038,7 @@ function toast(text){ toastEl.textContent = text; toastEl.classList.add('show');
 const SCORE_SLIME = 50, SCORE_SKEL = 75, SCORE_KOI = 30;
 // 強化ポイントは、スコアとは別の貯金。スコアが増えるのと同じ量だけ増え、強化に使うと減る（体力+1は100pt、武器の攻撃力+1は200pt）
 const score = {pts:0}, up = {pts:0}, HP_COST = 100, W_COST = 200;
-const canHp = ()=> up.pts >= HP_COST, canW = ()=> up.pts >= W_COST && inv.sword;
+const canHp = ()=> up.pts >= HP_COST, canW = ()=> up.pts >= W_COST && (inv.sword || inv.katana);
 const scoreEl = document.getElementById('score');
 let best = 0; try{ best = +localStorage.getItem('grass_best') || 0; }catch(e){}
 function renderScore(){
@@ -7050,7 +7053,7 @@ function addScore(n){
 }
 renderScore(); renderGear();
 function upgradeHp(){ if(!canHp()) return; up.pts -= HP_COST; pstat.maxHp++; pstat.hp = Math.min(pstat.maxHp, pstat.hp + 1); renderHp(); renderScore(); renderBag(); Snd.sfx('coin'); }
-function upgradeWeapon(){ if(!canW()) return; up.pts -= W_COST; inv.upg.sword++; renderGear(); renderScore(); renderBag(); Snd.sfx('coin'); }
+function upgradeWeapon(k){ if(!canW()) return; up.pts -= W_COST; inv.upg[k === 'katana' ? 'katana' : 'sword']++; renderGear(); renderScore(); renderBag(); Snd.sfx('coin'); }
 // --- スライム（体力9・攻撃力1）: ゲル状の半透明。環境の映り込み・縁の光（フレネル）・内部の核と気泡で、厚みのある濡れた質感に ---
 const slimes = [];
 const slimeBump = (()=>{                                               // ぬるっとした表面のわずかな凹凸
@@ -9509,10 +9512,10 @@ function bagExtraDetail(i){
   if(i === 9 && inv.apple > 0) return `<h3>リンゴ <small style="font-size:13px;opacity:.8">×${inv.apple}</small></h3><p class="desc">リンゴの木からもいだ実。ふっくらと丸く、赤く色づいた皮はつやがある。かじるとみずみずしい。</p><ul><li>食べると体力 <b>+2</b></li><li>スロットに入れて持ち、番号キーをもう一度押すと食べる</li></ul><button id="appleEatBtn">食べる</button>`;
   if(i === 10 && inv.carrot > 0) return `<h3>ニンジン <small style="font-size:13px;opacity:.8">×${inv.carrot}</small></h3><p class="desc">村の畑で育ったニンジン。あまくて、かじるとぽりぽり音がする。</p><ul><li>食べると体力 <b>+2</b></li><li>スロットに入れて持ち、番号キーをもう一度押すと食べる</li></ul><button id="carEatBtn">食べる</button>`;
   if(i === 11 && inv.corn > 0) return `<h3>トウモロコシ <small style="font-size:13px;opacity:.8">×${inv.corn}</small></h3><p class="desc">村の畑でもいだトウモロコシ。粒がぎっしり詰まっていて、ほんのり甘い。</p><ul><li>食べると体力 <b>+2</b></li><li>スロットに入れて持ち、番号キーをもう一度押すと食べる</li></ul><button id="cornEatBtn">食べる</button>`;
-  if(i === 12 && inv.katana){ const W = WEAPONS.katana; return `<h3>刀 <small style="font-size:13px;opacity:.8">+${inv.upg.sword}</small></h3><p class="desc">鍛冶屋が打った日本刀。ゆるやかに反った刃は、剣よりも軽く、すばやく振れる。</p><ul><li>攻撃力 <b>+${W.atk + inv.upg.sword}</b>（剣と同じ）</li><li>リーチ <b>+${W.reach}m</b></li><li>攻撃の速さ <b>剣より速い</b></li><li>必殺技 <b>${W.sp.name}</b>（右クリック / R・攻撃力×${W.sp.mult}・再使用 ${W.sp.cd}秒。剣は ${WEAPONS.sword.sp.cd}秒）</li></ul><button id="katEqBtn">${inv.equipped && inv.kind === 'katana' ? 'はずす' : '装備する'}</button>`; }
+  if(i === 12 && inv.katana){ const W = WEAPONS.katana; return `<h3>刀 <small style="font-size:13px;opacity:.8">+${inv.upg.katana}</small></h3><p class="desc">鍛冶屋が打った日本刀。ゆるやかに反った刃は、剣よりも軽く、すばやく振れる。</p><ul><li>攻撃力 <b>+${W.atk + inv.upg.katana}</b></li><li>リーチ <b>+${W.reach}m</b></li><li>攻撃の速さ <b>剣より速い</b></li><li>必殺技 <b>${W.sp.name}</b>（右クリック / R・攻撃力×${W.sp.mult}・再使用 ${W.sp.cd}秒。剣は ${WEAPONS.sword.sp.cd}秒）</li></ul><button id="katEqBtn">${inv.equipped && inv.kind === 'katana' ? 'はずす' : '装備する'}</button><button id="upK" ${canW() ? '' : 'disabled'} style="margin-left:6px">攻撃力 ＋1 強化（${W_COST}pt）</button>`; }
   return '';
 }
-function bagExtraWire(i){ _bookWire(); const kq = document.getElementById('katEqBtn'); if(kq) kq.onclick = ()=> toggleMelee('katana'); const cq = document.getElementById('carEatBtn'); if(cq) cq.onclick = ()=> eat('carrot'); const nq = document.getElementById('cornEatBtn'); if(nq) nq.onclick = ()=> eat('corn'); const b = document.getElementById('bowEqBtn'); if(b) b.onclick = toggleBow; const a = document.getElementById('appleEatBtn'); if(a) a.onclick = ()=> eat('apple'); }
+function bagExtraWire(i){ _bookWire(); const kq = document.getElementById('katEqBtn'); if(kq) kq.onclick = ()=> toggleMelee('katana'); const uk = document.getElementById('upK'); if(uk) uk.onclick = ()=> upgradeWeapon('katana'); const cq = document.getElementById('carEatBtn'); if(cq) cq.onclick = ()=> eat('carrot'); const nq = document.getElementById('cornEatBtn'); if(nq) nq.onclick = ()=> eat('corn'); const b = document.getElementById('bowEqBtn'); if(b) b.onclick = toggleBow; const a = document.getElementById('appleEatBtn'); if(a) a.onclick = ()=> eat('apple'); }
 function renderCraft(){
   const up = document.getElementById('upg'); if(!up) return;
   const canB = !inv.bow && inv.stick >= 10 && inv.string >= 10, canA = inv.stick >= 4 && inv.stone >= 4;
@@ -9942,7 +9945,7 @@ function headMeasure(rig){
   let hx = 0, hy = 0, hz = 0; for(let b = rig.by.head; b && b !== rig.root; b = b.parent){ hx += b.position.x; hy += b.position.y; hz += b.position.z; }
   return rig._hm = {T:y1, hx:x1, hd:(z1 - z0)/2, zc:(z0 + z1)/2, H:[hx, hy, hz]};
 }
-function buildHatMesh(kind, hm){
+function _oldBuildHatMesh(kind, hm){
   const g = new THREE.Group(), R = hm.hx*1.07, Rz = hm.hd*1.07, base = hm.T - hm.hx + .02, Ry = (hm.T - base)*1.1 + .01;
   const M = (c, o)=> new THREE.MeshLambertMaterial(Object.assign({color:c, side:THREE.DoubleSide}, o || {}));
   const add = (geo, mat, x, y, z)=>{ const mesh = new THREE.Mesh(geo, mat); mesh.position.set(x, y, z); g.add(mesh); return mesh; };
@@ -9969,7 +9972,7 @@ function buildHatMesh(kind, hm){
   }
   g.position.set(-hm.H[0], base - hm.H[1], hm.zc - hm.H[2]); return g;
 }
-function applyHat(rig){
+function _oldApplyHat(rig){
   if(!rig || !rig.by || !rig.by.head) return;
   if(rig.hatObj){ rig.by.head.remove(rig.hatObj); rig.hatObj = null; }
   if(!accHat) return; const hm = headMeasure(rig); if(!hm) return;
@@ -10105,15 +10108,15 @@ function applyPhones(rig){
   if(!rig || !rig.by || !rig.by.head) return;
   if(rig.pieces && rig.pieces.headphones) rig.pieces.headphones.mesh.visible = false;           // 古いヘッドホンは使わない
   if(rig.phObj){ rig.by.head.remove(rig.phObj); rig.phObj = null; }
-  if(!accHP) return; const hm = headMeasure(rig); if(!hm) return;
+  if(!accHP) return; const hm = headMeasure(rig), F = headFit(rig); if(!hm || !F) return;
   const ac = (design && design.acc) || {}, body = ac.hpBody || '#212126', accent = ac.hpAccent || '#cc1a24', dark = 0x0e0e10;
-  const g = new THREE.Group(), cy = hm.T - hm.hx*1.3, Rx = hm.hx*.97, Ry = (hm.T - cy) + .028, zb = hm.zc*.0 - .012;
+  const g = new THREE.Group(), cy = F.earY, cs = Math.max(.72, Math.min(1, F.ear/.125)), Rx = F.ear + .024*cs, Ry = F.top - cy + .008, zb = -.008;
   const arc = (a0, a1, r, mat)=>{ const pts = []; for(let i=0;i<=40;i++){ const a = a0 + (a1 - a0)*i/40; pts.push(new THREE.Vector3(Rx*Math.cos(a), Ry*Math.sin(a), zb)); } const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, r, 8), mat); g.add(m); return m; };
   arc(.02, Math.PI - .02, .0085, _lamb(body));                                                  // ヘッドバンド（細い金属がわ）
   arc(Math.PI*.3, Math.PI*.7, .0145, _lamb(0x1a1a1e));                                          // 頭に当たるクッション
   arc(Math.PI*.46, Math.PI*.54, .0165, _lamb(accent));                                          // てっぺんの飾り
   for(const sx of [-1, 1]){
-    const cup = new THREE.Group(); cup.position.set(sx*(hm.hx*.9 + .02), 0, zb); cup.rotation.z = -sx*.05;
+    const cup = new THREE.Group(); cup.position.set(sx*Rx, 0, zb); cup.rotation.z = -sx*.05; cup.scale.setScalar(cs);
     const add = (geo, mat, x, y, z, rz)=>{ const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); if(rz !== undefined) m.rotation.z = rz; cup.add(m); return m; };
     add(new THREE.CylinderGeometry(.054, .054, .036, 28), _lamb(body), 0, -.012, 0, Math.PI/2);                                  // 耳あての外がわ
     add(new THREE.CylinderGeometry(.034, .034, .008, 24), _lamb(accent), sx*.0215, -.012, 0, Math.PI/2);                         // 外がわの飾りの円ばん
@@ -11345,7 +11348,7 @@ function updateSkirtSway(dt){
   const live = Math.abs(_sk.x) + Math.abs(_sk.z) + Math.abs(_sk.y) + Math.abs(_sk.vx) + Math.abs(_sk.vz) + Math.abs(_sk.vy) + _sk.amp > .003;
   if(!live && !_sk.dirty) return;
   const t = performance.now()*.001;
-  for(const k of ['blazer', 'dress', 'sailorW', 'sailorB']){
+  for(const k of ['blazer', 'dress', 'sailorW', 'sailorB', 'jacket']){
     const p = rig.pieces[k]; if(!p || !p.mesh.visible) continue;
     let S = _sk.st.get(p); if(!S){ S = _skPrep(p); _sk.st.set(p, S); }
     const a = S.pos.array, n = S.idx.length, am = _sk.amp;
@@ -11780,7 +11783,7 @@ function updateVillagers(dt){
     if(o.chat && o.chat.on && pd >= 3.6 && o.scared <= 0){                                               // 向かい合って立ち止まり、身ぶりをまじえて話す（2〜3人）
       o.moving = false; o.work = false; o.wait = Math.max(o.wait, .5); const ty = Math.atan2(o.chat.g.cx - o.x, o.chat.g.cz - o.z); let dy = ty - o.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); o.yaw += dy*Math.min(1, dt*5); o.talking = true;
     } else o.talking = false;
-    if(o.mode === 'day' && pd < 3.6 && !(o.stayOut && o.scared > 0)){                                   // 近づくと立ち止まって、こちらを向く（時々手を振る）
+    if(o.mode === 'day' && pd < 3.6 && !o.job && !(o.stayOut && o.scared > 0)){                                   // 近づくと立ち止まって、こちらを向く（時々手を振る）
       o.moving = false; o.work = false; const ty = Math.atan2(px, pz); let dy = ty - o.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); o.yaw += dy*Math.min(1, dt*4);
       o.wave -= dt; if(o.wave < -5) o.wave = 1.6; o.wait = Math.max(o.wait, .5);
     } else if(o.wait > 0){ o.wait -= dt; o.moving = false;
@@ -11938,6 +11941,7 @@ function _vaim(o, name, child, dx, dy, dz){                                // �
     _vaim(o, 'J_Bip_L_UpperArm', 'J_Bip_L_LowerArm', .35, -.7, .5); _vaim(o, 'J_Bip_L_LowerArm', 'J_Bip_L_Hand', .1, -.25, 1);
     if(hs < -.9 && !o._hit){ o._hit = true; if(Math.hypot(player.pos.x - o.x, player.pos.z - o.z) < 16) Snd.sfx('hit', .2); } else if(hs > 0) o._hit = false;
   }
+  if(o.planting) _faPose(o); else if(o._bent){ o._bent = false; _vset(o, 'J_Bip_C_Spine', 0, 0, 0); _vset(o, 'J_Bip_C_Chest', 0, 0, 0); }
   if(o.talking && !want && !W && !o.work){                                  // 立ち話: 話す側は手ぶり・うなずき、聞く側は小さくうなずく（話し手は交互に入れかわる）
     const spk = Math.sin(t*.55 + o.idx*2.3) > -.15, g1 = Math.sin(t*3.3 + o.idx), g2 = Math.sin(t*4.7 + o.idx*1.7);
     if(spk){ _vaim(o, 'J_Bip_R_UpperArm', 'J_Bip_R_LowerArm', -.45, -.55, .55); _vaim(o, 'J_Bip_R_LowerArm', 'J_Bip_R_Hand', -.3 + g1*.25, .15 + g2*.35, .9);
@@ -12885,7 +12889,7 @@ function _sfNearCrop(){
 function tryHarvest(){
   const c = _sfNearCrop(); if(!c) return false;
   const {f, p, i} = c, carrot = f.kind === 'carrot';
-  p.ripe = false; p.rt = 200 + Math.random()*120; p.gr = 0; _sfGrow.push({f, p, i});
+  p.ripe = false; p.gr = 0; _faHarvested(f, p, i);
   if(carrot) _sfSet(f.im, i, p, 0); else _sfSet(f.im2, i, p, 0);
   if(carrot) inv.carrot++; else inv.corn++;
   renderGear(); if(bagOpen) renderBag();
@@ -12932,6 +12936,7 @@ function _villageExtras(v){
   _sfPlaceFields(v);
 }
 function updateVillageExtras(dt){
+  _faTick(dt);
   _sfFl += dt; if(_sfCoal) _sfCoal.color.setRGB(1, .38 + .18*Math.sin(_sfFl*9) + .08*Math.sin(_sfFl*23), .08 + .06*Math.sin(_sfFl*13));
   for(let k=_sfGrow.length-1;k>=0;k--){ const q = _sfGrow[k], p = q.p; p.rt -= dt;
     if(p.rt <= 0){ p.gr = Math.min(1, p.gr + dt/40); const sc = p.sc*(.15 + .85*p.gr); if(q.f.kind === 'carrot') _sfSet(q.f.im, q.i, p, sc); else _sfSet(q.f.im2, q.i, p, sc); if(p.gr >= 1){ p.ripe = true; _sfGrow.splice(k, 1); } } }
@@ -13023,15 +13028,12 @@ function _faShow(o, text){
   const btn = 'margin:10px 10px 0 0;padding:8px 16px;font:15px sans-serif;border-radius:8px;border:1px solid #b8893a;background:#4a3418;color:#fff3d6;cursor:pointer';
   let html = `<div style="color:#ffd27a;font-weight:700;margin-bottom:2px">農民</div><div>${text}</div><div style="margin-top:8px;opacity:.85">金貨 <b style="color:#ffd24a">${inv.gold}</b>　リンゴ <b>${inv.apple || 0}</b>　ニンジン <b>${inv.carrot}</b>　干し肉 <b>${inv.meat}</b></div>`;
   for(const t of _FA_TRADES) html += `<button id="${t.id}" style="${btn}" ${t.ok() ? '' : 'disabled'}>${t.label}</button>`;
-  html += `<br><button id="faPlantC" style="${btn}">畑をニンジンに植えなおす</button><button id="faPlantK" style="${btn}">畑をトウモロコシに植えなおす</button><button id="sfClose" style="${btn}">閉じる</button>`;
+  html += `<br><button id="sfClose" style="${btn}">閉じる</button>`;
   _sfEl.innerHTML = html; _sfEl.style.display = 'block';
   for(const t of _FA_TRADES) document.getElementById(t.id).onclick = ()=>{ if(!t.ok()) return; t.run(); renderGear(); Snd.sfx('coin'); _faShow(o, '「まいどあり。またいつでも来とくれ」'); };
-  const plant = kind=>{ const F = _faFields(o.v); if(!F.length){ _faShow(o, '「この村には、まだ植える畑がないんだ」'); return; }
-    for(const f of F) _faReplant(f, kind); Snd.sfx('pick'); _faShow(o, `「${kind === 'carrot' ? 'ニンジン' : 'トウモロコシ'}を植えなおしたよ。一分もすれば食べごろだ」`); };
-  document.getElementById('faPlantC').onclick = ()=> plant('carrot'); document.getElementById('faPlantK').onclick = ()=> plant('corn');
   document.getElementById('sfClose').onclick = closeTalk;
 }
-function _faHat(g, bones){                                                 // 麦わら帽子
+function _oldFaHat(g, bones){                                                 // 麦わら帽子
   const b = bones.J_Bip_C_Head; if(!b) return;
   const straw = new THREE.MeshLambertMaterial({color:0xd8b866, emissive:0x2e2410, side:THREE.DoubleSide}), hat = new THREE.Group();
   const brim = new THREE.Mesh(new THREE.ConeGeometry(.27, .11, 20, 1, true), straw); brim.position.y = .02; hat.add(brim);
@@ -13574,6 +13576,7 @@ function buildPlayerRig(D){
     return piece;
   };
   if(D.out && D.out.blazer && D.nb){ D.out.sailorW = D.out.blazer; D.out.sailorB = D.out.blazer; }
+  if(D.out && D.out.blazer) D.out.jacket = D.out.blazer;
   for(const k in (D.out||{})){ const p = mkPiece(D.out[k].g, k === 'sailorW' || k === 'sailorB'); p.hide = D.out[k].hide; p.outfit = true; rig.pieces[k] = p; }
   for(const k in (D.acc||{})) rig.pieces[k] = mkPiece(D.acc[k]);
   if(rig.setBust){ const sb0 = rig.setBust; rig.setBust = s=>{ sb0(s); for(const k in rig.pieces) if(rig.pieces[k].setBust) rig.pieces[k].setBust(s); }; }
@@ -13597,7 +13600,7 @@ let skinId = 'male'; try{ skinId = localStorage.getItem('grass_skin') === 'femal
 const skinRigs = {};
 let eyeHex = 'default', bustS = 1, eyeShape = 'std', hairColor = 'default', sailorRibbon = '#c7141f';
 try{ eyeHex = localStorage.getItem('grass_eye') || 'default'; bustS = Math.max(0, Math.min(2.6, +localStorage.getItem('grass_bust'))); if(!(bustS >= 0) || localStorage.getItem('grass_bust') === null) bustS = 1; }catch(e){}
-const GAME_VERSION = '5.7 テスト';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
+const GAME_VERSION = '5.8 テスト';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
 let outfitId = 'default', accHP = false, accGL = false;
 const DESIGN_DEFAULT = {
   blazer:{jacket:'#131317', ribbon:'#c7141f', button:'#d9b333', pattern:'check', skirtBase:'#292930', skirtLine:'#454550', skirtAccent:'#611c2b'},
@@ -13611,8 +13614,8 @@ const DS_KEY = 'grass_designs';                                        // 保存
 let design = JSON.parse(JSON.stringify(DESIGN_DEFAULT));
 function mergeDesign(src){ const d = JSON.parse(JSON.stringify(DESIGN_DEFAULT)); if(src) for(const k in d) if(src[k]) for(const f in d[k]) if(typeof src[k][f] === 'string') d[k][f] = src[k][f]; return d; }
 const AV_KEY = 'grass_avatar', AV_SLOTS = 'grass_avatar_slots';     // ← 保存キー。バージョンが変わっても変更しない（引き継ぎのため）
-try{ const a = JSON.parse(localStorage.getItem(AV_KEY) || 'null'); if(a){ if(a.skin === 'male' || a.skin === 'female') skinId = a.skin; if(typeof a.eye === 'string') eyeHex = a.eye; if(typeof a.eyeShape === 'string' && EYE_SHAPES[a.eyeShape]) eyeShape = a.eyeShape; if(typeof a.hairColor === 'string') hairColor = a.hairColor; if(/^#[0-9a-f]{6}$/i.test(a.sailorRibbon)) sailorRibbon = a.sailorRibbon; if(a.bust >= 0 && a.bust <= 2.6) bustS = +a.bust; outfitId = a.outfit || 'default'; accHat = a.hat || ''; accHP = !!a.hp; accGL = !!a.gl; design = mergeDesign(a.design); if(typeof a.hair === 'string' && HAIR_STYLES[a.hair]) hairId = a.hair; } }catch(e){}
-function getAvatar(){ return {skin:skinId, eye:eyeHex, eyeShape:eyeShape, hairColor:hairColor, sailorRibbon:sailorRibbon, bust:bustS, outfit:outfitId, hp:accHP, gl:accGL, hat:accHat, design:design, hair:hairId}; }
+try{ const a = JSON.parse(localStorage.getItem(AV_KEY) || 'null'); if(a){ if(a.skin === 'male' || a.skin === 'female') skinId = a.skin; if(typeof a.eye === 'string') eyeHex = a.eye; if(typeof a.eyeShape === 'string' && EYE_SHAPES[a.eyeShape]) eyeShape = a.eyeShape; if(typeof a.hairColor === 'string') hairColor = a.hairColor; if(/^#[0-9a-f]{6}$/i.test(a.sailorRibbon)) sailorRibbon = a.sailorRibbon; if(a.bust >= 0 && a.bust <= 2.6) bustS = +a.bust; outfitId = a.outfit || 'default'; accHat = a.hat || ''; accHP = !!a.hp; accGL = !!a.gl; design = mergeDesign(a.design); _xl = a.x; if(typeof a.hair === 'string' && HAIR_STYLES[a.hair]) hairId = a.hair; } }catch(e){}
+function getAvatar(){ return {skin:skinId, eye:eyeHex, eyeShape:eyeShape, hairColor:hairColor, sailorRibbon:sailorRibbon, bust:bustS, outfit:outfitId, hp:accHP, gl:accGL, hat:accHat, design:design, hair:hairId, x:xLook()}; }
 function saveAvatar(){ try{ localStorage.setItem(AV_KEY, JSON.stringify(getAvatar())); localStorage.setItem('grass_skin', skinId); localStorage.setItem('grass_eye', eyeHex); localStorage.setItem('grass_bust', String(bustS)); }catch(e){} }
 function hideTorsoSkin(rig, on){
   const m = rig.root.children.find(c=>c.isSkinnedMesh); if(!m || !m.geometry.index) return; const g = m.geometry;
@@ -13650,7 +13653,8 @@ function fillSkin(rig){                                                         
   const d = (typeof design === 'object' && design) || {}, H = F.neck, W = F.waist, wrist = F.el - (F.sh - F.el)*.95, none = 9;
   U.fOn.value = o === 'default' ? 0 : 1; if(o === 'default') return;
   let neck = H - .02, front = H - .035, v = 0, vw = .06, waist = W - .02, low = fem ? .86 : .93, sleeve = wrist + .012, leg = none;
-  if(o === 'blazer'){ v = .13; vw = .065; U.fTop.value.set((d.blazer && d.blazer.jacket) || '#131317'); U.fBot.value.set(fem ? ((d.blazer && d.blazer.skirtBase) || '#292930') : '#222224'); }
+  if(o === 'jacket'){ v = .13; vw = .065; U.fTop.value.set(xLook().shirt); U.fBot.value.set(fem && xLook().jackSkirt ? ((d.blazer && d.blazer.skirtBase) || '#292930') : '#222224'); }
+  else if(o === 'blazer'){ v = .13; vw = .065; U.fTop.value.set((d.blazer && d.blazer.jacket) || '#131317'); U.fBot.value.set(fem ? ((d.blazer && d.blazer.skirtBase) || '#292930') : '#222224'); }
   else if(o === 'hoodie'){ v = .06; vw = .05; U.fTop.value.set((d.hoodie && d.hoodie.color) || '#c72121'); U.fBot.value.set('#222224'); }
   else if(o === 'sailorW' || o === 'sailorB'){ const C = SAILOR_COL[o]; v = .12; vw = .065; waist = W - .055; U.fTop.value.setRGB(C.top[0], C.top[1], C.top[2]); U.fBot.value.set(C.sk); }
   else if(o === 'dress'){ v = .02; U.fTop.value.set((d.dress && d.dress.color) || '#8fc8ee'); U.fBot.value.copy(U.fTop.value); sleeve = F.sh - .07; }
@@ -13665,7 +13669,7 @@ function applyOutfit(rig){
   applyHat(rig); applyGym(rig); applyGymTrim(rig);
   const hide = o === 'default' ? [] : rig.pieces[o].hide;
   rig.D.mats.forEach((m,i)=>{ rig.mats[i].visible = !hide.some(h=> m.n.includes('_' + h + '_')); });
-  dressTops(rig); applyGi(rig); applyPhones(rig); fillSkin(rig);
+  dressTops(rig); applyGi(rig); applyPhones(rig); fillSkin(rig); xApply(rig);
 }
 function dressTops(rig){                                                                              // ワンピースの布がない所（背中・肩）から肌が見えないよう、下のシャツをワンピースの色で出す
   if(!rig || !rig.D) return; let ti = -1; rig.D.mats.forEach((m,i)=>{ if(/Tops/.test(m.n)) ti = i; }); if(ti < 0) return; const mt = rig.mats[ti];
@@ -13678,7 +13682,7 @@ function dressTops(rig){                                                        
 }
 function setAvatar(a){
   if(!a) return;
-  hairId = (typeof a.hair === 'string' && HAIR_STYLES[a.hair]) ? a.hair : 'std'; eyeHex = typeof a.eye === 'string' ? a.eye : 'default'; eyeShape = (typeof a.eyeShape === 'string' && EYE_SHAPES[a.eyeShape]) ? a.eyeShape : 'std'; hairColor = typeof a.hairColor === 'string' ? a.hairColor : 'default'; sailorRibbon = /^#[0-9a-f]{6}$/i.test(a.sailorRibbon) ? a.sailorRibbon : '#c7141f'; bustS = (a.bust >= 0 && a.bust <= 2.6) ? +a.bust : 1; outfitId = a.outfit || 'default'; accHat = a.hat || ''; accHP = !!a.hp; accGL = !!a.gl; design = mergeDesign(a.design);
+  hairId = (typeof a.hair === 'string' && HAIR_STYLES[a.hair]) ? a.hair : 'std'; eyeHex = typeof a.eye === 'string' ? a.eye : 'default'; eyeShape = (typeof a.eyeShape === 'string' && EYE_SHAPES[a.eyeShape]) ? a.eyeShape : 'std'; hairColor = typeof a.hairColor === 'string' ? a.hairColor : 'default'; sailorRibbon = /^#[0-9a-f]{6}$/i.test(a.sailorRibbon) ? a.sailorRibbon : '#c7141f'; bustS = (a.bust >= 0 && a.bust <= 2.6) ? +a.bust : 1; outfitId = a.outfit || 'default'; accHat = a.hat || ''; accHP = !!a.hp; accGL = !!a.gl; design = mergeDesign(a.design); _xl = a.x;
   if((a.skin === 'male' || a.skin === 'female') && a.skin !== skinId) setSkin(a.skin);
   for(const k in skinRigs) applyLook(skinRigs[k]);
   saveAvatar(); refreshAvatarUI();
@@ -13687,7 +13691,7 @@ function refreshAvatarUI(){
   const q = s=> document.querySelectorAll(s), fem = skinId === 'female';
   q('#skinsel button').forEach(b=> b.classList.toggle('on', b.dataset.skin === skinId));
   q('#cviews button, .cviews button').forEach(b=> b.classList.toggle('on', b.dataset.v === cvView));
-  const OL = {default:'標準',blazer:'ブレザー',hoodie:'パーカー',dress:'ワンピース',sailorW:'セーラー服(白)',sailorB:'セーラー服(黒)',gym:'体操着',bloomers:'ブルマ',gi:'道着'}, eo2 = outfitFor(fem);
+  const OL = {default:'標準',blazer:'ブレザー',jacket:'ジャケット',hoodie:'パーカー',dress:'ワンピース',sailorW:'セーラー服(白)',sailorB:'セーラー服(黒)',gym:'体操着',bloomers:'ブルマ',gi:'道着'}, eo2 = outfitFor(fem);
   document.getElementById('cvgender').textContent = fem ? '👩 女性' : '🧑 男性';
   document.getElementById('avsum').textContent = '現在のキャラ: ' + (fem ? '女性' : '男性') + '・' + OL[eo2] + (accHP ? '・ヘッドホン' : '') + (accGL ? '・眼鏡' : '');
   q('#eyesel button').forEach(b=> b.classList.toggle('on', b.dataset.c === eyeHex)); q('#eyeshape button').forEach(b=> b.classList.toggle('on', b.dataset.s === eyeShape)); q('#haircol button').forEach(b=> b.classList.toggle('on', b.dataset.c === hairColor)); if(/^#[0-9a-f]{6}$/i.test(hairColor)) document.getElementById('haircustom').value = hairColor; refreshHairUI();
@@ -13695,9 +13699,9 @@ function refreshAvatarUI(){
   const bi = document.getElementById('bustrange'); bi.value = Math.round(bustS*100); document.getElementById('bustval').textContent = bi.value + '%'; document.getElementById('bustrow').style.display = fem ? '' : 'none';
   const eo = outfitFor(fem); { const sr = document.getElementById('sailorribrow'); if(sr){ sr.style.display = (eo === 'sailorW' || eo === 'sailorB') ? '' : 'none'; document.getElementById('sailorrib').value = sailorRibbon; } }
   q('#outfitsel button').forEach(b=>{ b.classList.toggle('on', b.dataset.o === eo); if(b.dataset.o === 'dress' || b.dataset.o === 'bloomers' || b.dataset.o === 'sailorW' || b.dataset.o === 'sailorB') b.style.display = fem ? '' : 'none'; if(b.dataset.o === 'gi') b.style.display = fem ? 'none' : ''; });
-  q('#accsel button').forEach(b=> b.classList.toggle('on', b.dataset.acc === 'hp' ? accHP : b.dataset.acc === 'gl' ? accGL : accHat === b.dataset.acc));
+  xRefreshUI(); q('#accsel button').forEach(b=> b.classList.toggle('on', b.dataset.acc === 'hp' ? accHP : b.dataset.acc === 'gl' ? accGL : accHat === b.dataset.acc));
   let sl = []; try{ sl = JSON.parse(localStorage.getItem(AV_SLOTS) || '[]'); }catch(e){}
-  q('#slotsel .slot').forEach(el=>{ const i = +el.dataset.i, s = sl[i]; el.querySelector('.load').disabled = !s; el.querySelector('.sum').textContent = s ? ((s.skin === 'female' ? '女性' : '男性') + '・' + ({default:'標準',blazer:'ブレザー',hoodie:'パーカー',dress:'ワンピース'}[s.outfit] || '標準')) : '（空）'; });
+  q('#slotsel .slot').forEach(el=>{ const i = +el.dataset.i, s = sl[i]; el.querySelector('.load').disabled = !s; el.querySelector('.sum').textContent = s ? ((s.skin === 'female' ? '女性' : '男性') + '・' + ({default:'標準',blazer:'ブレザー',jacket:'ジャケット',hoodie:'パーカー',dress:'ワンピース',sailorW:'セーラー服(白)',sailorB:'セーラー服(黒)',gym:'体操着',bloomers:'ブルマ',gi:'道着'}[s.outfit] || '標準')) : '（空）'; });
 }
 let creatorOpen = false, cvBase = 0, cvView = 'half', cvPrevView = 0, cvDrag = null;
 function openCreator(){ if(creatorOpen) return; creatorOpen = true; cvPrevView = viewMode; viewMode = 2; cvBase = 0; overlay.style.display = 'none'; document.getElementById('creator').style.display = 'block'; refreshAvatarUI(); }
@@ -14462,7 +14466,7 @@ function saveGame(){
 }
 function loadGame(){
   const d = SAVE; if(!d) return;
-  Object.assign(inv, d.inv); const add = d.v < 2 ? 10 : 0; pstat.maxHp = d.maxHp + add; pstat.hp = Math.max(1, d.hp + add); score.pts = d.pts; up.pts = d.up; tod = d.tod;
+  Object.assign(inv, d.inv); if(inv.upg.katana === undefined) inv.upg.katana = inv.katana ? inv.upg.sword : 0; const add = d.v < 2 ? 10 : 0; pstat.maxHp = d.maxHp + add; pstat.hp = Math.max(1, d.hp + add); score.pts = d.pts; up.pts = d.up; tod = d.tod;
   player.pos.set(d.x, Math.max(d.y, heightAt(d.x, d.z)) + EYE, d.z); player.yaw = d.yaw; player.pitch = d.pitch;
   renderHp(); renderGear(); renderScore();
   document.getElementById('msg').textContent = 'つづきから';
@@ -15569,6 +15573,223 @@ function buildBird(kind){
   g.scale.setScalar(sc); g.traverse(o=>{ if(o.isMesh) o.castShadow = false; });
   wl.visible = wr.visible = false;
   return {g, b, head, wl, wr, tail, legs, sc, legH, fold};
+}
+
+// ===== 農民の植え付けと菅笠（patch77）=====
+// ※ 前のほうのコードから呼ばれるので、関数宣言と var だけで書く
+var _kasaM;
+function _faHat(g, bones){                                                 // 和風の菅笠（浅い円錐。放射状の菅と、同心の縫い目、あご紐）
+  const b = bones.J_Bip_C_Head; if(!b) return;
+  if(!_kasaM){
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128; const c = cv.getContext('2d');
+    c.fillStyle = '#d5bb7c'; c.fillRect(0, 0, 512, 128);
+    for(let x=0;x<512;x+=4){ const v = Math.random(); c.fillStyle = v < .33 ? '#b99a58' : v < .66 ? '#e6d29a' : '#cbae6c'; c.fillRect(x, 0, 2 + Math.random()*2, 128); }
+    c.fillStyle = 'rgba(92,66,30,.75)'; for(const y of [22, 50, 80, 106]){ for(let x=0;x<512;x+=9) c.fillRect(x, y, 6, 2); }
+    c.fillStyle = '#8c6a36'; c.fillRect(0, 0, 512, 6);                     // 縁の竹（v=0 が下端側）
+    const tx = new THREE.CanvasTexture(cv); tx.anisotropy = 4;
+    _kasaM = {straw:new THREE.MeshLambertMaterial({map:tx, emissive:0x241a08, side:THREE.DoubleSide}), rim:new THREE.MeshLambertMaterial({color:0x8c6a36}), cord:new THREE.MeshLambertMaterial({color:0x9a2f28})};
+  }
+  const hat = new THREE.Group(), pts = [[.325,-.028],[.3,-.012],[.23,.024],[.155,.062],[.085,.103],[.035,.138],[.001,.152]].map(p=> new THREE.Vector2(p[0], p[1]));
+  hat.add(new THREE.Mesh(new THREE.LatheGeometry(pts, 40), _kasaM.straw));
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(.325, .007, 6, 40), _kasaM.rim); rim.rotation.x = Math.PI/2; rim.position.y = -.028; hat.add(rim);
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(.018, 8, 6), _kasaM.rim); knob.position.y = .156; hat.add(knob);
+  const rod = (p, q)=>{ const d = new THREE.Vector3().subVectors(q, p), m = new THREE.Mesh(new THREE.CylinderGeometry(.0045, .0045, d.length(), 5), _kasaM.cord); m.position.copy(p).add(q).multiplyScalar(.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), d.normalize()); hat.add(m); };
+  for(const s of [-1,1]){ rod(new THREE.Vector3(s*.11, .035, .02), new THREE.Vector3(s*.082, -.14, .045)); rod(new THREE.Vector3(s*.082, -.14, .045), new THREE.Vector3(0, -.232, .068)); }      // あご紐
+  g.updateMatrixWorld(true);
+  const p = b.getWorldPosition(new THREE.Vector3()), q = b.getWorldQuaternion(new THREE.Quaternion()), s = b.getWorldScale(new THREE.Vector3());
+  hat.position.copy(b.worldToLocal(p.add(new THREE.Vector3(0, .175, 0)))); hat.quaternion.copy(q.invert()); hat.scale.set(1/s.x, 1/s.y, 1/s.z); b.add(hat);
+}
+function _faAlive(o){ return o.role === 'farmer' && !o.dead && !o.gone; }
+function _faRegrow(f, p, i, wait){ p.need = false; p.gr = 0; p.rt = wait; _sfGrow.push({f, p, i}); }
+function _faHarvested(f, p, i){                                            // 収穫した場所は、農民が植えに来るまで空く（農民のいない村は、しばらくすると自然に実る）
+  if(villagers.some(o=> o.v === f.v && _faAlive(o))) p.need = true;
+  else _faRegrow(f, p, i, 200 + Math.random()*120);
+}
+function _faTick(dt){
+  for(const f of _fields){
+    if(!f.plants.some(p=> p.need)) continue;
+    if(!villagers.some(o=> o.v === f.v && _faAlive(o))) f.plants.forEach((p, i)=>{ if(p.need) _faRegrow(f, p, i, 200 + Math.random()*120); });
+  }
+  for(const o of villagers){
+    if(!_faAlive(o)) continue;
+    let best = null, bd = 1e9;
+    if(o.mode === 'day' && !(o.scared > 0)) for(const f of _fields){ if(f.v !== o.v) continue; for(let i=0;i<f.plants.length;i++){ const p = f.plants[i]; if(!p.need) continue; const d = Math.hypot(p.x - o.x, p.z - o.z); if(d < bd){ bd = d; best = {f, p, i}; } } }
+    o.job = !!best;
+    if(!best){ o.planting = false; o.pt = 0; continue; }
+    if(bd < .95){                                                          // かがんで、苗を植える
+      o.moving = false; o.wait = Math.max(o.wait, .5); o.planting = true; o.pt = (o.pt || 0) + dt;
+      o.yaw = Math.atan2(best.p.x - o.x, best.p.z - o.z);
+      if(o.pt > 1.6){ const {f, p, i} = best; _sfSet(f.im, i, p, p.sc*.15); _faRegrow(f, p, i, 0); o.pt = 0; o.planting = false; if(Math.hypot(player.pos.x - o.x, player.pos.z - o.z) < 14) Snd.sfx('pick', .5); }
+    } else {                                                               // 植える場所の少し手前まで歩く
+      o.planting = false; o.pt = 0; o.wait = 0; o.moving = true;
+      o.tx = best.p.x - (best.p.x - o.x)/bd*.45; o.tz = best.p.z - (best.p.z - o.z)/bd*.45;
+    }
+  }
+}
+function _faPose(o){                                                       // 腰を深くかがめ、両手を足元へ
+  const k = Math.sin(performance.now()*.008)*.06;
+  _vset(o, 'J_Bip_C_Spine', .6 + k, 0, 0); _vset(o, 'J_Bip_C_Chest', .45, 0, 0); o.g.updateMatrixWorld(true);
+  for(const [s, x] of [['L', .1], ['R', -.1]]){ _vaim(o, `J_Bip_${s}_UpperArm`, `J_Bip_${s}_LowerArm`, x, -1, .35); _vaim(o, `J_Bip_${s}_LowerArm`, `J_Bip_${s}_Hand`, -x*.5, -1, .3 + k); }
+  o._bent = true;
+}
+
+// ===== スキンの追加（patch77）: 頭に合う帽子とヘッドホン・靴下・ジャケット・スカート丈 =====
+// ※ 前のほうのコードから呼ばれるので、関数宣言と var だけで書く（var に初期値は付けない）
+var _xl;
+function xLook(){ return Object.assign({sockColor:'#f4f4f2', sockLen:0, jacket:'#2b3a55', shirt:'#f4f4f2', jackSkirt:true, skirtLen:100}, _xl || {}); }
+function xSet(k, v){ _xl = xLook(); _xl[k] = v; saveAvatar(); for(const id in skinRigs) applyOutfit(skinRigs[id]); refreshAvatarUI(); }
+
+// ---- 頭の大きさ: 顔と髪の頂点から、高さごとの幅と奥行きを測る ----
+function headFit(rig){
+  if(rig._hf !== undefined) return rig._hf;
+  const D = rig.D, m = rig.root.children.find(c=>c.isSkinnedMesh); if(!D || !m) return null;
+  const P = m.geometry.attributes.position, idx = m.geometry.index.array;
+  const verts = re=>{ const s = new Set(); D.mats.forEach((mt, i)=>{ if(!re.test(mt.n) || /PONY/i.test(mt.n)) return; const g = D.groups[i]; for(let q=g[0]; q<g[0]+g[1]; q++) s.add(idx[q]); }); return Array.from(s); };
+  const hair = verts(/HAIR/), face = verts(/Face_00_SKIN/), iris = verts(/EyeIris/);
+  if(!hair.length || !face.length || !iris.length) return rig._hf = null;
+  let eye = 0; for(const v of iris) eye += P.getY(v); eye /= iris.length;
+  let top = -9; for(const v of hair) top = Math.max(top, P.getY(v));
+  const pct = (a, p)=> a.length ? a.sort((x, y)=> x - y)[Math.min(a.length - 1, Math.floor(a.length*p))] : 0;
+  const at = (list, y)=>{ const x = [], z = []; for(const v of list) if(Math.abs(P.getY(v) - y) < .014){ x.push(Math.abs(P.getX(v))); z.push(P.getZ(v)); } return {w:pct(x, .92), z0:pct(z.slice(), .05), z1:pct(z, .95)}; };
+  const base = eye + .06, h = at(hair, base), f = at(face, base), z0 = Math.min(h.z0, f.z0), z1 = Math.max(h.z1, f.z1);
+  const earY = eye - .004, fw = at(face, earY).w, hw = at(hair, earY).w;
+  const H = [0, 0, 0]; for(let b = rig.by.head; b && b !== rig.root; b = b.parent){ H[0] += b.position.x; H[1] += b.position.y; H[2] += b.position.z; }
+  return rig._hf = {base, top, earY, w:Math.max(h.w, f.w), d:(z1 - z0)/2, zc:(z0 + z1)/2, ear:Math.max(fw, Math.min(hw, fw + .022)), H};
+}
+// 帽子をかぶっているあいだ、帽子の内側より外へ出る髪を内側へ収める（ポニーテールはそのまま）
+function xHairUnderHat(rig){
+  const F = headFit(rig); if(!F) return;
+  if(!rig._hatU){
+    const U = rig._hatU = {uHatOn:{value:0}, uHatC:{value:new THREE.Vector3(0, F.base, F.zc)}, uHatR:{value:new THREE.Vector3(F.w*1.03, F.top - F.base + .006, F.d*1.03)}};
+    rig.D.mats.forEach((mt, i)=>{ if(!/HAIR/i.test(mt.n) || /PONY/i.test(mt.n)) return; const mat = rig.mats[i];
+      mat.onBeforeCompile = sh=>{ Object.assign(sh.uniforms, U);
+        sh.vertexShader = 'uniform float uHatOn; uniform vec3 uHatC; uniform vec3 uHatR;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+          if(uHatOn > .5 && transformed.y > uHatC.y - .006){ vec3 hd = (transformed - uHatC)/uHatR; float hl = length(vec3(hd.x, max(hd.y, 0.), hd.z)); if(hl > .94) transformed = uHatC + (transformed - uHatC)*(.94/hl); }`); };
+      mat.needsUpdate = true; });
+  }
+  rig._hatU.uHatOn.value = accHat ? 1 : 0;
+}
+
+// ---- 靴下: 体の肌の面をほんの少しふくらませて重ね、長さより上は描かない ----
+function xSocks(rig){
+  const L = xLook(), main = rig.root.children.find(c=>c.isSkinnedMesh); if(!main) return;
+  if(!rig._sock){
+    if(!(L.sockLen > 0)) return;
+    const D = rig.D, gi = D.mats.findIndex(mt=>/_Body_/.test(mt.n)); if(gi < 0) return;
+    const g0 = main.geometry, I = g0.index.array, P = g0.attributes.position, gr = D.groups[gi], ix = [];
+    for(let q=gr[0]; q<gr[0]+gr[1]; q+=3) if(Math.min(P.getY(I[q]), P.getY(I[q+1]), P.getY(I[q+2])) < .78) ix.push(I[q], I[q+1], I[q+2]);
+    const g = new THREE.BufferGeometry(); for(const a of ['position', 'normal', 'skinIndex', 'skinWeight']) g.setAttribute(a, g0.attributes[a]); g.setIndex(ix);
+    const U = {uSockTop:{value:0}}, mat = new THREE.MeshLambertMaterial({skinning:true, side:THREE.DoubleSide});
+    mat.onBeforeCompile = sh=>{ Object.assign(sh.uniforms, U);
+      sh.vertexShader = 'varying float vSockY;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vSockY = position.y; transformed += normalize(normal)*.0028;');
+      sh.fragmentShader = 'uniform float uSockTop; varying float vSockY;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if(vSockY > uSockTop) discard;\n').replace('#include <color_fragment>', '#include <color_fragment>\n if(vSockY > uSockTop - .014) diffuseColor.rgb *= .86;'); };
+    const s = new THREE.SkinnedMesh(g, mat); s.frustumCulled = false; rig.root.add(s); s.bind(main.skeleton, main.matrixWorld); rig._sock = {m:s, U};
+  }
+  const s = rig._sock; s.m.visible = L.sockLen > 0; s.U.uSockTop.value = .09 + .58*L.sockLen/100;
+  s.m.material.color.set(L.sockColor); s.m.material.emissive.set(L.sockColor).multiplyScalar(.2);
+}
+
+// ---- スカート丈（制服）: ウエストの位置はそのままで、丈だけを伸び縮みさせる ----
+function xSkirtLen(rig){
+  if(!rig.D.nb) return; const k = xLook().skirtLen/100;
+  for(const name of ['blazer', 'sailorW', 'sailorB', 'jacket']){
+    const p = rig.pieces[name]; if(!p) continue; const gi = Object.keys(p.mats).indexOf('TARTAN'); if(gi < 0) continue;
+    const g = p.mesh.geometry, P = g.attributes.position;
+    if(!p._sk0){ if(k === 1) continue; const gr = g.groups[gi], set = new Set(); for(let q=gr.start; q<gr.start+gr.count; q++) set.add(g.index.array[q]);
+      let top = -9, low = 9, zc = 0; const v = Array.from(set); for(const i of v){ top = Math.max(top, P.getY(i)); low = Math.min(low, P.getY(i)); zc += P.getZ(i); }
+      p._sk0 = {v, top, low, zc:zc/v.length, p0:v.map(i=> [P.getX(i), P.getY(i), P.getZ(i)]), k:1}; }
+    const S = p._sk0; if(S.k === k) continue; S.k = k;
+    S.v.forEach((i, j)=>{ const [x, y, z] = S.p0[j], f = (S.top - y)/(S.top - S.low), w = 1 + Math.max(0, k - 1)*.28*f; P.setXYZ(i, x*w, S.top - (S.top - y)*k, S.zc + (z - S.zc)*w); });
+    P.needsUpdate = true; if(typeof _sk !== 'undefined') _sk.st.delete(p);
+  }
+}
+
+// ---- ジャケット: 中のシャツ（ブレザーの型紙）の上に、前を開けた上着を重ねて羽織る ----
+function xJacket(rig){
+  const p = rig.pieces.jacket; if(!p) return; const L = xLook(), fem = !!rig.D.nb, on = p.mesh.visible;
+  if(!rig._jk){
+    if(!on) return;
+    const g0 = p.mesh.geometry, P = g0.attributes.position, keys = Object.keys(p.mats), ix = []; let top = -9, zc = 0, n = 0;
+    g0.groups.forEach((gr, i)=>{ if(!/BLAZER/.test(keys[i])) return; for(let q=gr.start; q<gr.start+gr.count; q++){ const v = g0.index.array[q]; ix.push(v); top = Math.max(top, P.getY(v)); zc += P.getZ(v); n++; } });
+    const g = new THREE.BufferGeometry(); for(const a of ['position', 'normal', 'skinIndex', 'skinWeight']) g.setAttribute(a, g0.attributes[a]); g.setIndex(ix);
+    const U = {uTop:{value:top}, uZc:{value:zc/n}}, mat = new THREE.MeshLambertMaterial({skinning:true, side:THREE.DoubleSide});
+    mat.onBeforeCompile = sh=>{ Object.assign(sh.uniforms, U);
+      sh.vertexShader = 'varying vec3 vJk;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vJk = position; transformed += normalize(normal)*.011; transformed.y -= max(0., 1.02 - position.y)*.45;');
+      sh.fragmentShader = 'uniform float uTop; uniform float uZc; varying vec3 vJk;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        float jo = .04 + max(0., uTop - vJk.y)*.075;
+        if(vJk.z > uZc){ if(abs(vJk.x) < jo) discard; if(abs(vJk.x) < jo + .016) diffuseColor.rgb *= .68; }`); };
+    const s = new THREE.SkinnedMesh(g, mat); s.frustumCulled = false; rig.root.add(s); s.bind(p.mesh.skeleton, p.mesh.matrixWorld); rig._jk = s;
+    // 中の型紙も、前の開き以外は上着の色にする（重なりのすき間から違う色がのぞかないように）
+    const C = rig._jkC = {uJc:{value:new THREE.Color()}};
+    for(const k in p.mats){ if(!/BLAZER/.test(k)) continue; const m = p.mats[k];
+      m.onBeforeCompile = sh=>{ Object.assign(sh.uniforms, U, C);
+        sh.vertexShader = 'varying vec3 vJk;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vJk = position;');
+        sh.fragmentShader = 'uniform float uTop; uniform float uZc; uniform vec3 uJc; varying vec3 vJk;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n if(!(vJk.z > uZc && abs(vJk.x) < .056 + max(0., uTop - vJk.y)*.075)){ diffuseColor.rgb = uJc; totalEmissiveRadiance = uJc*.2; }'); };
+      m.needsUpdate = true; }
+  }
+  rig._jk.visible = on; if(!on) return;
+  rig._jk.material.color.set(L.jacket); rig._jk.material.emissive.set(L.jacket).multiplyScalar(.2); rig._jkC.uJc.value.set(L.jacket);
+  const skirt = fem && L.jackSkirt;
+  for(const k in p.mats){ const m = p.mats[k];
+    if(/BLAZER/.test(k)){ if(m.map){ m.map = m.emissiveMap = null; m.needsUpdate = true; } m.color.set(L.shirt); m.emissive.set(L.shirt); m.emissiveIntensity = .2; }
+    else if(k === 'TARTAN'){ m.visible = skirt; if(skirt && design && design.blazer) setTex(m, DPAINT.tartan(design.blazer)); } }
+  if(fem && !skirt) rig.D.mats.forEach((mt, i)=>{ if(/_Bottoms_/.test(mt.n)) rig.mats[i].visible = true; });
+}
+function xApply(rig){
+  if(!rig || !rig.pieces || !rig.D) return;
+  xSkirtLen(rig); xJacket(rig); xSocks(rig); xHairUnderHat(rig);
+}
+
+// ---- 帽子（頭に合わせて、深くかぶる）----
+function buildHatMesh(kind, hm){
+  const g = new THREE.Group(), F = hm.fit, R = F.w*1.05, Rz = F.d*1.05, base = F.base, Ry = F.top - F.base + .012;
+  const M = (c, o)=> new THREE.MeshLambertMaterial(Object.assign({color:c, side:THREE.DoubleSide}, o || {}));
+  const add = (geo, mat, x, y, z)=>{ const mesh = new THREE.Mesh(geo, mat); mesh.position.set(x, y, z); g.add(mesh); return mesh; };
+  const dome = (mat)=>{ add(new THREE.SphereGeometry(1, 32, 16, 0, 6.2832, 0, 1.5708), mat, 0, 0, 0).scale.set(R, Ry, Rz); };
+  if(kind === 'cap'){                                                    // 野球帽: 6枚はぎの帽体＋前だけのつば＋てっぺんのボタン
+    const col = M(0x2a4a8c), dk = M(0x1c3568); dome(col);
+    for(let i=0;i<6;i++){ const pts = []; for(let k=0;k<=12;k++){ const t = k/12*Math.PI/2, a = i*Math.PI/3; pts.push(new THREE.Vector3(Math.sin(a)*Math.cos(t)*R*1.004, Math.sin(t)*Ry*1.004, Math.cos(a)*Math.cos(t)*Rz*1.004)); } add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, .0016, 4), dk, 0, 0, 0); }
+    add(new THREE.SphereGeometry(.012, 8, 6), col, 0, Ry, 0);
+    const visor = add(new THREE.CylinderGeometry(1, 1, .007, 28, 1, false, -Math.PI/2, Math.PI), dk, 0, .002, 0); visor.scale.set(R*1.01, 1, Rz + .07); visor.rotation.x = .1;
+    add(new THREE.CylinderGeometry(1, 1, .018, 32, 1, true), dk, 0, .007, 0).scale.set(R*1.006, 1, Rz*1.006);
+  } else if(kind === 'hat'){                                             // フェドラ: つば・くぼんだ山・リボン
+    const P = [[1.48,.014],[1.42,.002],[1.2,-.004],[1.05,0],[1.01,.012],[1,.05],[.96,.095],[.88,.13],[.74,.146],[.5,.132],[.26,.124],[0,.116]].map(a=> new THREE.Vector2(a[0], a[1]));
+    const sy = Math.max(.8, (Ry + .016)/.132);
+    add(new THREE.LatheGeometry(P, 36), M(0x4b4036), 0, 0, 0).scale.set(R, sy, Rz);
+    add(new THREE.CylinderGeometry(1, 1, .032, 36, 1, true), M(0x8a1a2c), 0, .03*sy, 0).scale.set(R*1.02, 1, Rz*1.02);
+  } else if(kind === 'santa'){                                           // サンタ帽: 先がたれ下がる赤い帽子＋白いふちと玉
+    const red = M(0xc4161c); dome(red);
+    const SEG = 24, RING = 16, pos = [], idx = [], spine = t=> [R*1.25*t*t, Ry*.55 + .19*t - .22*t*t, -.01 - .08*t*t];
+    for(let i=0;i<=SEG;i++){ const t = i/SEG, p0 = spine(t), r = .016 + .74*Math.pow(1 - t, 1.3);
+      for(let j=0;j<=RING;j++){ const a = j/RING*Math.PI*2; pos.push(p0[0] + R*r*Math.cos(a), p0[1] + R*r*.3*Math.sin(a), p0[2] + Rz*r*Math.sin(a)); } }
+    for(let i=0;i<SEG;i++) for(let j=0;j<RING;j++){ const a = i*(RING+1) + j, b = a + RING + 1; idx.push(a, b, a+1, a+1, b, b+1); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals(); add(geo, red, 0, 0, 0);
+    const trim = add(new THREE.TorusGeometry(1, .16, 10, 36), M(0xf4f4f0), 0, .006, 0); trim.rotation.x = Math.PI/2; trim.scale.set(R*1.02, Rz*1.02, .14);
+    const tip = spine(1); add(new THREE.SphereGeometry(.036, 14, 10), M(0xf8f8f4), tip[0] + .008, tip[1] - .012, tip[2]);
+  }
+  g.position.set(-hm.H[0], base - hm.H[1], F.zc - hm.H[2]); return g;
+}
+function applyHat(rig){
+  if(!rig || !rig.by || !rig.by.head) return;
+  if(rig.hatObj){ rig.by.head.remove(rig.hatObj); rig.hatObj = null; }
+  if(!accHat) return; const F = headFit(rig); if(!F) return;
+  rig.hatObj = buildHatMesh(accHat, {fit:F, H:F.H}); rig.by.head.add(rig.hatObj);
+}
+
+// ---- 操作欄 ----
+function xRefreshUI(){
+  const L = xLook(), fem = skinId === 'female', o = outfitFor(fem), $ = id=> document.getElementById(id); if(!$('sockcol')) return;
+  $('sockcol').value = L.sockColor; $('socklen').value = L.sockLen;
+  $('jackrow').style.display = o === 'jacket' ? '' : 'none'; $('jackcol').value = L.jacket; $('shirtcol').value = L.shirt;
+  $('jackbtm').style.display = fem ? '' : 'none'; for(const b of $('jackbtm').children) b.classList.toggle('on', (b.dataset.sk === '1') === !!L.jackSkirt);
+  $('skirtrow').style.display = fem && (o === 'blazer' || o === 'sailorW' || o === 'sailorB' || (o === 'jacket' && L.jackSkirt)) ? '' : 'none'; $('skirtlen').value = L.skirtLen;
+}
+{
+  const $ = id=> document.getElementById(id);
+  const on = (id, key, num)=>{ const el = $(id); el.addEventListener('click', e=> e.stopPropagation()); el.addEventListener('input', e=>{ e.stopPropagation(); xSet(key, num ? +el.value : el.value); }); };
+  on('sockcol', 'sockColor'); on('socklen', 'sockLen', true); on('jackcol', 'jacket'); on('shirtcol', 'shirt'); on('skirtlen', 'skirtLen', true);
+  for(const b of $('jackbtm').children) b.addEventListener('click', e=>{ e.stopPropagation(); xSet('jackSkirt', b.dataset.sk === '1'); });
+  xRefreshUI();
 }
 
 </script>
