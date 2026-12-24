@@ -34,7 +34,13 @@ function _twFarmer(x, z){                                                       
   return o;
 }
 const _twSmith = (x, z)=> _twRole(x, z, 'smith');
-function twStock(){ Object.assign(inv, {book:true, iron:20, gold:9999, apple:50, carrot:50, meat:20, potion:9, hide:20}); renderGear(); if(bagOpen) renderBag(); }
+function twStock(){
+  Object.assign(inv, {book:true, iron:20, gold:9999, apple:50, carrot:50, meat:20, potion:9, hide:20, rod:1, rod2:1});
+  for(const id of ['rod', 'rod2']) if(!inv.slots.includes(id)){ const i = inv.slots.indexOf(null); if(i >= 0) inv.slots[i] = id; }   // 空いている枠に竿を入れる
+  renderGear(); if(bagOpen) renderBag();
+}
+const _twSlotId = fsSlotId;                                                                  // 本編では竿は1本だけ。ここでは2本持つので、素朴な竿の欄を別に足す
+fsSlotId = i => i === 27 && inv.rod && inv.rod2 ? 'rod' : _twSlotId(i);
 const TW_EGGS = [
   {name:'スライム', c:'#7be07f', mk:(x, z)=> makeSlime(x, z)},
   {name:'骸骨', c:'#e6dcc0', mk:_twSkel},
