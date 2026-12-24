@@ -4527,7 +4527,7 @@ function forestAt(x, z){                                              // 森の�
   if(m < .85) m = Math.max(m, mountainWood(x, z, ccx, ccz));
   return m;
 }
-const NO_SPAWN = 50;      // この距離（m）より近くには生物を出現させない
+const NO_SPAWN = 30;      // この距離（m）より近くには生物を出現させない
 const SAND_W = 50;                                                      // 海岸線の手前、砂地になる幅(m)
 const seaD = (x, z)=> SEA_DIR.x*x + SEA_DIR.z*z - SEA_COAST + (fbm(x*.011+5, z*.011+9, 2) - .5)*70;       // 海岸線からの距離（正なら海側）
 function heightBase(x, z){
@@ -9258,7 +9258,7 @@ function spiderBite(s, victim){
   if(victim === player){ if(Math.hypot(player.pos.x - s.x, player.pos.z - s.z) < 2.3 + .2*s.baseScale) hurtPlayer(s.atk, s); return; }
   if(victim.dead || victim.gone) return;
   victim.hp -= s.atk; victim.flash = .15; victim.barT = 4; popText(centerOf(victim), `-${s.atk}`, '#ff9a8a'); Snd.sfx('hit'); burst(centerOf(victim), 0xaa2a1a, 6, 2);
-  if(victim.hp <= 0){ const keep = addScore; addScore = ()=>{}; try{ killCreature(victim); } finally { addScore = keep; } }                            // 巣で倒れた生き物では点が入らない
+  if(victim.hp <= 0){ _npcKill++; try{ killCreature(victim); } finally { _npcKill--; } }                            // 巣で倒れた生き物では点が入らない
 }
 function killSpider(s){ burst(centerOf(s), 0x3a2a20, 22, 3.5); burst(centerOf(s), 0xd8561a, 8, 2.5); Snd.sfx('squish'); if(s.web) spiderKilled.add(s.web.key);
   const n = 1 + Math.floor(Math.random()*3); for(let i=0;i<n;i++) dropItem('string', s.x, s.y + .5, s.z, false); }                  // 倒すと糸を1〜3個落とす
@@ -10284,6 +10284,7 @@ function rayInit(){
   let sd = 11; const rn = ()=>{ sd = (sd*16807) % 2147483647; return sd/2147483647; };
   for(let i=0;i<90;i++){                                                                              // ぬれたような、やわらかな濃淡のむら（斑点はない）
     const u = rn(), v = rn(), r = 18 + 40*rn(); const g2 = cx.createRadialGradient(u*512, v*512, 0, u*512, v*512, r); const dk = rn() < .5; g2.addColorStop(0, dk ? 'rgba(5,15,50,.18)' : 'rgba(150,215,255,.16)'); g2.addColorStop(1, 'rgba(0,0,0,0)'); cx.fillStyle = g2; cx.fillRect(u*512 - r, v*512 - r, r*2, r*2); }
+  { const mx = 256, my = .69*512; cx.fillStyle = '#f4f8ff'; cx.beginPath(); cx.moveTo(mx, my - 58); cx.quadraticCurveTo(mx + 4, my - 8, mx + 24, my); cx.quadraticCurveTo(mx + 4, my + 8, mx, my + 58); cx.quadraticCurveTo(mx - 4, my + 8, mx - 24, my); cx.quadraticCurveTo(mx - 4, my - 8, mx, my - 58); cx.fill(); }   // 白い紋（ワンポイント）
   const tx = new THREE.CanvasTexture(cv); tx.anisotropy = 4;
   const cb = document.createElement('canvas'); cb.width = cb.height = 256; const cc = cb.getContext('2d');
   cc.fillStyle = '#f3f3ef'; cc.fillRect(0, 0, 256, 256); const rg = cc.createRadialGradient(128, 110, 40, 128, 110, 150); rg.addColorStop(0, 'rgba(255,255,255,0)'); rg.addColorStop(1, 'rgba(120,132,145,.75)'); cc.fillStyle = rg; cc.fillRect(0, 0, 256, 256);
@@ -10325,6 +10326,12 @@ function buildRay(){
     E(sph, rayEyeMat, sg*.27, .075, .42, .045, .05, .055);                                            // 目（頭の左右）
     E(sph, rayHeadMat, sg*.2, .11, .28, .03, .012, .045, 0, sg*.3, 0);                              // 噴水孔（目のうしろ）
     E(sph, rayHeadMat, sg*.1, -.07, .6, .08, .028, .13, 0, -sg*.25, 0);                              // 頭の下にある1対の頭びれ
+  }
+  const tipMat = buildRay.tip || (buildRay.tip = new THREE.MeshLambertMaterial({color:0xffffff, emissive:0xffffff, emissiveIntensity:.45}));
+  for(const sg of [-1, 1]){                                                                             // 触角: 頭の先から前上へ反る。先は白い玉
+    const path = new THREE.CatmullRomCurve3([new THREE.Vector3(sg*.06, .07, .64), new THREE.Vector3(sg*.12, .22, .82), new THREE.Vector3(sg*.22, .29, 1.02)]);
+    E(new THREE.TubeGeometry(path, 10, .014, 6), rayHeadMat, 0, 0, 0, 1, 1, 1);
+    E(sph, tipMat, sg*.22, .29, 1.02, .032, .032, .032);
   }
   const tail = new THREE.Group(); tail.position.set(0, .0, -.48); body.add(tail); const segs = []; let par = tail;
   const NSEG = 24, L = .32;                                                                          // 尾は円盤の幅の約2倍ある、細いムチ
@@ -12520,14 +12527,14 @@ function updateOnis(dt, t, active){
   let near = 0; for(const o of onis) if(!o.dead && Math.hypot(o.x - player.pos.x, o.z - player.pos.z) < 230) near++;
   if(near >= 4) return;
   if(nightNow && Math.random() < .38){                                                                       // 夜は、どこにでも（まれに）生まれる。夜明けに去る
-    for(let k=0;k<40;k++){ const a = rndS(0,6.283), r = rndS(55,120), x = player.pos.x + Math.cos(a)*r, z = player.pos.z + Math.sin(a)*r, y = heightAt(x,z);
+    for(let k=0;k<40;k++){ const a = rndS(0,6.283), r = rndS(NO_SPAWN,120), x = player.pos.x + Math.cos(a)*r, z = player.pos.z + Math.sin(a)*r, y = heightAt(x,z);
       if(y < WATER + .8 || y > 30 || nearRuin(x,z,14) || inVillage(x,z,45) || Math.hypot(x - SPAWN.x, z - SPAWN.z) < 40) continue;
       let vv = null, bd = 1e9; for(const v of villagesNear(x,z)){ const d = Math.hypot(x - v.x, z - v.z); if(d < bd){ bd = d; vv = v; } }
       makeOni(x, z, vv); return; }
   }
   if(near >= 3) return;
   for(let k=0;k<80;k++){
-    const a = rndS(0,6.283), r = rndS(70,170), x = player.pos.x + Math.cos(a)*r, z = player.pos.z + Math.sin(a)*r, y = heightAt(x,z);
+    const a = rndS(0,6.283), r = rndS(NO_SPAWN,170), x = player.pos.x + Math.cos(a)*r, z = player.pos.z + Math.sin(a)*r, y = heightAt(x,z);
     if(forestAt(x,z) < .8 || y < WATER + 1 || y > 24 || seaD(x,z) > -SAND_W || nearRuin(x,z,18) || Math.hypot(x - SPAWN.x, z - SPAWN.z) < 60) continue;
     if(villagesNear(x,z).some(v=> Math.hypot(x - v.x, z - v.z) < v.r + 40)) continue;
     let vv = null, bd = 1e9; for(const v of villagesNear(x,z)){ const d = Math.hypot(x - v.x, z - v.z); if(d < bd){ bd = d; vv = v; } }
@@ -13101,7 +13108,7 @@ function toggleMelee(kind){
 // ---- 侍: 瓦屋根の屋敷に住む。刀を持ち、集落に入ってきた鬼やモンスターを見つけて斬る（体力30・素手3＋刀5・必殺技あり）----
 const _SAM_ATK = 8, _SAM_SP = 16;                                          // 刀の1撃 / 必殺技（居合斬り）のダメージ
 function _samHostiles(){ return [].concat(crabs, onis, slimes, skeletons, goblins, spiders, flowers, matangos); }
-function _samHit(T, dmg, by){ damageCreature(T, dmg); if(T.kind === 'bear' && by){ T.foe = by; T.retal = true; } if(by){ const hx = T.x - by.x, hz = T.z - by.z, hd = Math.hypot(hx, hz) || 1; T._hit = {x:hx/hd, z:hz/hd}; } if(T.kind === 'oni') T.provoked = false; }      // 鬼は侍に殴られても、プレイヤーを狙いはじめない
+function _samHit(T, dmg, by){ _npcKill++; try{ damageCreature(T, dmg); } finally { _npcKill--; } if(T.kind === 'bear' && by){ T.foe = by; T.retal = true; } if(by){ const hx = T.x - by.x, hz = T.z - by.z, hd = Math.hypot(hx, hz) || 1; T._hit = {x:hx/hd, z:hz/hd}; } if(T.kind === 'oni') T.provoked = false; }      // 鬼は侍に殴られても、プレイヤーを狙いはじめない
 const _SK = [  // 構えの鍵: 刀の角度 a（真上から前へ倒す）と、右腕（上腕・前腕）の向き
   {a:1.15, ru:[.15,-1,.3], rf:[-.05,-.35,.9]},        // 0 ふだん: 刀を前へ向けて下げ持つ
   {a:-.25, ru:[-.1,.85,.3], rf:[-.05,1,.15]},         // 1 振りかぶる
@@ -13219,6 +13226,7 @@ function playerDied(){
   overlay.querySelector('.lead').innerHTML = `やられてしまった。<br><b style="font-size:22px">スコア ${score.pts}</b>${isBest ? '<br>🏆 ハイスコア更新！' : ''}<br>次は新しい世界で挑戦しよう。`;
   msg.textContent = '新しい世界で再挑戦';
 }
+let _npcKill = 0;
 function killCreature(c){
   c.dead = true; c.deadT = 0;
   if(c.kind === 'slime'){ burst(centerOf(c), 0x7fd8ff, 30, 4); Snd.sfx('squish'); }
@@ -13246,7 +13254,8 @@ function killCreature(c){
   else if(c.kind === 'crayfish'){ burst(centerOf(c), 0xc83a22, 14, 3); burst(centerOf(c), 0xdff4ff, 8, 2); Snd.sfx('splash'); dropItem('fish', c.x, WATER, c.z, true); }      // ザリガニ: 魚肉を1つ落とす
   else if(c.kind === 'rabbit'){ burst(centerOf(c), c.v.name === 'white' ? 0xffffff : c.v.name === 'black' ? 0x444448 : 0xa87a50, 14, 3); Snd.sfx('hit'); dropItem('meat', c.x, c.y + .5, c.z, false); }    // ウサギ: 干し肉を1つ落とす
   else { c.baseScale = c.mesh.scale.x; burst(c.mesh.position, 0xbfe8ff, 16, 3); dropItem('fish', c.mesh.position.x, c.mesh.position.y + .2, c.mesh.position.z, true); }    // 鯉: 魚肉を1つ落とす
-  const pts = c.kind === 'mermaid' ? 0 : c.kind === 'matango' ? MATANGO_SCORE : c.kind === 'bear' ? BEAR_SCORE : c.kind === 'witch' ? WITCH_SCORE : c.kind === 'slime' ? SCORE_SLIME : c.kind === 'skel' ? SCORE_SKEL : c.kind === 'boar' ? SCORE_BOAR : c.kind === 'rabbit' ? SCORE_RABBIT : c.kind === 'flower' ? SCORE_FLOWER : c.kind === 'horse' ? SCORE_HORSE : c.kind === 'crayfish' ? SCORE_CRAY : c.kind === 'crab' ? CRAB_SCORE : c.kind === 'dolphin' ? 0 : c.kind === 'goblin' ? SCORE_GOB : c.kind === 'oni' ? SCORE_ONI : c.kind === 'spider' ? SCORE_SPIDER : SCORE_KOI;      // 倒すとスコアに加算
+  const pts = c.kind === 'mermaid' ? 0 : c.kind === 'matango' ? MATANGO_SCORE : c.kind === 'bear' ? BEAR_SCORE : c.kind === 'witch' ? WITCH_SCORE : c.kind === 'slime' ? SCORE_SLIME : c.kind === 'skel' ? SCORE_SKEL : c.kind === 'boar' ? SCORE_BOAR : c.kind === 'rabbit' ? SCORE_RABBIT : c.kind === 'flower' ? SCORE_FLOWER : c.kind === 'horse' ? SCORE_HORSE : c.kind === 'crayfish' ? SCORE_CRAY : c.kind === 'crab' ? CRAB_SCORE : c.kind === 'dolphin' ? 0 : c.kind === 'goblin' ? SCORE_GOB : c.kind === 'oni' ? SCORE_ONI : c.kind === 'spider' ? SCORE_SPIDER : SCORE_KOI;
+  if(_npcKill){ popText(centerOf(c), `${c.name}を倒した`, '#ffe27a'); return; }      // 倒すとスコアに加算
   popText(centerOf(c), pts ? `${c.name}を倒した！ +${pts}` : `${c.name}を倒した`, '#ffe27a');
   addScore(pts);
 }
@@ -13622,7 +13631,7 @@ let skinId = 'male'; try{ skinId = localStorage.getItem('grass_skin') === 'femal
 const skinRigs = {};
 let eyeHex = 'default', bustS = 1, eyeShape = 'std', hairColor = 'default', sailorRibbon = '#c7141f';
 try{ eyeHex = localStorage.getItem('grass_eye') || 'default'; bustS = Math.max(0, Math.min(2.6, +localStorage.getItem('grass_bust'))); if(!(bustS >= 0) || localStorage.getItem('grass_bust') === null) bustS = 1; }catch(e){}
-const GAME_VERSION = '6.2 テスト';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
+const GAME_VERSION = '6.4 テスト';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
 let outfitId = 'default', accHP = false, accGL = false;
 const DESIGN_DEFAULT = {
   blazer:{jacket:'#131317', ribbon:'#c7141f', button:'#d9b333', pattern:'check', skirtBase:'#292930', skirtLine:'#454550', skirtAccent:'#611c2b'},
@@ -13989,6 +13998,8 @@ const eo = x => 1 - (1-x)*(1-x), ei = x => x*x, eio = x => x < .5 ? 2*x*x : 1 - 
 function swingPhase(){ return window.__fp !== undefined ? window.__fp : (heldSwing > 0 ? 1 - heldSwing/heldMax : -1); }
 // 通常攻撃: 大きく振り上げて（a=1）→ 一気に振り下ろし（a<0）→ 戻る      /      必殺: 右へ引いて（s=-1）→ 左へ横なぎ（s>0）→ 戻る
 function chopAmt(p){ if(p < .3) return eo(p/.3); if(p < .55) return 1 - 1.6*ei((p-.3)/.25); return -.6*(1 - eio((p-.55)/.45)); }
+// 中腰の深さ 0..1（剣の薙ぎ払いの間だけ。刀・騎乗中は腰を落とさない）
+function sweepCrouch(){ const p = swingPhase(); if(p < 0 || p > 1 || swingKind !== 1 || !inv.equipped || inv.kind === 'katana' || ride.horse) return 0; return Math.min(1, p/.2, (1 - p)/.25); }
 function sweepAmt(p){ if(p < .25) return -eo(p/.25); if(p < .6) return -1 + 2.2*eio((p-.25)/.35); return 1.2*(1 - eio((p-.6)/.4)); }
 let swimBlend = 0, swimPh = 0; const KAT_ZL = -.9;
 function updatePlayerRig(dt, t){
@@ -14029,6 +14040,7 @@ function updatePlayerRig(dt, t){
     } else if(swinging && swingKind === 1){
       const q = sweepAmt(p); uaR = -1.35; faR = -.2; B = Math.PI/2; roll = 0;
       torsoYaw = q*.95; hipsY = q*.35; lean += .08; lunge = Math.abs(q)*.7; uaL = -.5 - q*.3; faL = -.6;
+      const cr = sweepCrouch(); lunge *= 1 - .6*cr; thR -= .75*cr; thL -= .45*cr; shR += 1.25*cr; shL += 1.15*cr; lean += .2*cr; bob -= .2*cr;      // 両ひざを曲げて腰を落とす
     } else if(a > .05){ uaR += -s*.06*a; }
   }
   let pUnarmed = 0;                                                                                   // 素手のパンチ（空手の逆づき: ひき手→ひねりながらまっすぐ突く→戻す。左右ごうごう）
@@ -14046,7 +14058,7 @@ function updatePlayerRig(dt, t){
   if(lunge > 0){ thR += -.55*lunge; thL += .35*lunge; shR += .25*lunge; shL += .1*lunge; }
   const lerp = (o, key, v)=>{ o.rotation[key] += (v - o.rotation[key])*k; };
   const fast = (swinging || pUnarmed) ? 1 : k, lf = (o, key, v)=>{ o.rotation[key] += (v - o.rotation[key])*fast; };
-  lerp(R.thighR,'x',thR); lerp(R.thighL,'x',thL); lerp(R.shinR,'x',shR); lerp(R.shinL,'x',shL);
+  { const lg = sweepCrouch() > 0 ? lf : lerp; lg(R.thighR,'x',thR); lg(R.thighL,'x',thL); lg(R.shinR,'x',shR); lg(R.shinL,'x',shL); }
   lf(R.upperArmR,'x',uaR); lf(R.foreArmR,'x',faR); (pUnarmed ? lf : lerp)(R.upperArmL,'x',uaL); (pUnarmed ? lf : lerp)(R.foreArmL,'x',faL);
   R.thighR.rotation.z = -.2*seatBlend; R.thighL.rotation.z = .2*seatBlend;
   R.upperArmR.rotation.z = -.12 - a*(.05 + .08*r)*(1 - fwR*.6); R.upperArmL.rotation.z = .12 + a*(.05 + .08*r)*(1 - fwL*.6);
@@ -14455,7 +14467,7 @@ function loop(){
   updatePlayerRig(dt, t); hbHandUpdate(playerRig.by); armorTick();
   crossEl.style.visibility = viewMode === 2 ? 'hidden' : '';
   if(creatorOpen) creatorCamera(t);
-  else if(viewMode === 0){ camera.position.copy(player.pos); camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ'); }
+  else if(viewMode === 0){ camera.position.copy(player.pos); camera.position.y -= .35*sweepCrouch(); camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ'); }
   else{                                                                 // 三人称: 少し右肩寄りの背後 / 正面から見る
     const cp = Math.cos(player.pitch), sy = Math.sin(player.yaw), cy = Math.cos(player.yaw), D = ride.horse ? 4.8 : 3.2;
     const fx = -sy*cp, fy = Math.sin(player.pitch), fz = -cy*cp, sg = viewMode === 1 ? -1 : 1, off = viewMode === 1 ? .55 : 0;
@@ -16136,7 +16148,7 @@ function updateMermaids(dt, t){
 // ---- 魅了: 歌を聴き続けると、体が勝手に歌い手の方へ向かう ----
 function _mmLureTick(dt, active){
   const S = mmState(), Q = S.lure, P = player.pos;
-  let near = null, nd = 28;
+  let near = null, nd = skinId === 'female' ? 28 : 30;                                  // 男性スキンは2m遠くから魅了される
   for(const o of S.list) if(o.singing && !o.dead){ const d = Math.hypot(o.x - P.x, o.z - P.z); if(d < nd){ nd = d; near = o; } }
   if(Q.on && (!Q.m.singing || Q.m.dead || Q.m.gone || pstat.dead)){ Q.on = false; Q.m = null; Q.heard = 0; }
   if(active && !Q.on){
