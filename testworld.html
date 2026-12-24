@@ -13622,7 +13622,7 @@ let skinId = 'male'; try{ skinId = localStorage.getItem('grass_skin') === 'femal
 const skinRigs = {};
 let eyeHex = 'default', bustS = 1, eyeShape = 'std', hairColor = 'default', sailorRibbon = '#c7141f';
 try{ eyeHex = localStorage.getItem('grass_eye') || 'default'; bustS = Math.max(0, Math.min(2.6, +localStorage.getItem('grass_bust'))); if(!(bustS >= 0) || localStorage.getItem('grass_bust') === null) bustS = 1; }catch(e){}
-const GAME_VERSION = '6.1.1 テスト';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
+const GAME_VERSION = '6.2 テスト';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
 let outfitId = 'default', accHP = false, accGL = false;
 const DESIGN_DEFAULT = {
   blazer:{jacket:'#131317', ribbon:'#c7141f', button:'#d9b333', pattern:'check', skirtBase:'#292930', skirtLine:'#454550', skirtAccent:'#611c2b'},
@@ -15830,9 +15830,15 @@ function _pfState(){ return _pf || (_pf = {t:0, roots:new Set(), fr:new THREE.Fr
 function _pfLists(){                                                       // [一覧, 描く距離]
   const out = [], add = (get, lim)=>{ try{ const a = get(); if(a) out.push([a, lim]); }catch(e){} };
   add(()=> spiders, 65); add(()=> birds, 75); add(()=> rfish, 40); add(()=> butterflies, 45); add(()=> flowers, 90); add(()=> matangos, 90); add(()=> slimes, 100);
-  add(()=> boars, 110); add(()=> goblins, 110); add(()=> bears, 120); add(()=> skels, 110); add(()=> crabs, 100); add(()=> witches, 150); add(()=> onis, 180); add(()=> horses, 130); add(()=> turtles, 90);
+  add(()=> boars, 110); add(()=> goblins, 110); add(()=> bears, 120); add(()=> skeletons, 110); add(()=> crabs, 100); add(()=> witches, 150); add(()=> onis, 180); add(()=> horses, 130); add(()=> seaMobs.filter(c=> c.sp !== 'turtle'), 60); add(()=> seaMobs.filter(c=> c.sp === 'turtle'), 90); add(()=> crayfish, 60); add(()=> rabbits, 80); add(()=> dolphins, 160);
   return out;
 }
+function _pfFar(){                                                           // まとめずに、遠くだけ描かないもの（人の姿の体はそのまま）
+  const out = [], add = (get, lim)=>{ try{ const a = get(); if(a) out.push([a, lim]); }catch(e){} };
+  add(()=> villagers, 120); add(()=> mmAll(), 160); return out;
+}
+// 家と遺跡は動かないので、同じ材質の部品をまとめて1回で描く
+function _pfBuildings(){ const out = []; for(const c of chunks.values()){ for(const b of (c.houses || [])) out.push(b.group); for(const b of (c.ruins || [])) out.push(b.group); } return out; }
 function _pfRefs(v, set, depth){                                            // 記録が直接さわっている部品は、まとめない
   if(!v || typeof v !== 'object') return;
   if(v.isObject3D){ set.add(v); return; }
@@ -15888,6 +15894,12 @@ function _pfTick(){
   const S = _pfState(), now = performance.now(); if(now - S.t < 500) return; S.t = now;
   let budget = 14;                                                          // 一度にまとめすぎると、その瞬間がカクつく
   for(const [list] of _pfLists()){ for(const o of list){ const r = o && (o.g || o.m); if(!r || !r.isObject3D || r._pfMade || budget <= 0) continue; budget--; try{ _pfMerge(r, o); }catch(e){ r._pfMade = []; console.warn('merge', e); } if(o.m === r) r.traverse(q=>{ q.frustumCulled = true; }); S.roots.add(r); } }
+  let bud = 2;
+  for(const r of _pfBuildings()){
+    if(!r) continue;
+    if(!r._pfMade){ if(bud <= 0) continue; bud--; try{ _pfMerge(r, {}); }catch(e){ r._pfMade = []; console.warn('merge', e); } S.roots.add(r); }
+    if(!r._pfSph){ const b = new THREE.Box3().setFromObject(r); if(b.isEmpty()) continue; r._pfSph = b.getBoundingSphere(new THREE.Sphere()); }
+  }
   for(const r of S.roots) if(!r.parent){ for(const m of r._pfMade){ m.geometry.dispose(); m.material.dispose(); if(m.skeleton.boneTexture) m.skeleton.boneTexture.dispose(); } S.roots.delete(r); }
 }
 function perfRender(){
@@ -15895,7 +15907,14 @@ function perfRender(){
   const hide = o=>{ if(o.visible){ o.visible = false; hid.push(o); } };
   const px = camera.position.x, pz = camera.position.z;
   camera.updateMatrixWorld(); S.fr.setFromProjectionMatrix(S.mat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-  for(const [list, lim] of _pfLists()) for(const o of list){ const r = o && (o.g || o.m); if(!r || !r.isObject3D || !r.visible) continue; const d = Math.hypot(r.position.x - px, r.position.z - pz); S.sp.center.copy(r.position); S.sp.radius = 5; if(d > lim || (d > 14 && !S.fr.intersectsSphere(S.sp))) hide(r); }
+  for(const [list, lim] of _pfLists()) for(const o of list){ const r = o && (o.g || o.m); if(!r || !r.isObject3D || !r.visible) continue; const d = Math.hypot(r.position.x - px, r.position.z - pz); S.sp.center.copy(r.position); S.sp.radius = 5; if(d > Math.min(lim, scene.fog.far + 5) || (d > 14 && !S.fr.intersectsSphere(S.sp))) hide(r); }
+  const fog = scene.fog.far + 5;                                             // 霧の先は見えないので描かない（水の中では約25m）
+  for(const [list, lim] of _pfFar()) for(const o of list){ const r = o && o.g; if(!r || !r.visible) continue; const d = Math.hypot(r.position.x - px, r.position.z - pz); S.sp.center.copy(r.position); S.sp.radius = 5; if(d > Math.min(lim, fog) || (d > 14 && !S.fr.intersectsSphere(S.sp))) hide(r); }
+  for(const r of _pfBuildings()){
+    const q = r && r._pfSph; if(!q || !r.visible) continue; const d = Math.hypot(q.center.x - px, q.center.z - pz) - q.radius;
+    if(d > fog || (d > 40 && !S.fr.intersectsSphere(q))){ hide(r); continue; }
+    for(const m of (r._pfMade || [])){ if(m.userData.cast === undefined) m.userData.cast = m.castShadow; m.castShadow = m.userData.cast && d < 90; }      // 影の範囲の外は影を作らない
+  }
   for(const c of chunks.values()){                                          // 霧の向こうと、画面に入らない区画は描かない（すぐそばは影のために残す）
     const x = (c.cx + .5)*CHUNK, z = (c.cz + .5)*CHUNK, d = Math.hypot(x - px, z - pz); if(!c.group) continue;
     S.sp.center.set(x, 18, z); S.sp.radius = CHUNK*.75 + 24;
