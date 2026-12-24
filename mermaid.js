@@ -314,3 +314,17 @@ function _bigRockR(r, x, z){
   const N = r.prof.length, f = (Math.atan2(z - r.z, x - r.x) + Math.PI)/6.28319*N - .5, i = Math.floor(f), k = f - i;
   return r.prof[(i + N) % N]*(1 - k) + r.prof[(i + 1) % N]*k;
 }
+// ---- 大きな岩に乗る: 岩に向かって前進（または Space）すると、水の中からでもよじ登って上に立てる ----
+function _mmMount(dt, list){
+  if(ride.horse || pstat.dead || mmLured() || !(keys.KeyW || keys.ArrowUp || keys.Space)) return;
+  const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw), px = player.pos.x, pz = player.pos.z, feet = player.pos.y - EYE;
+  for(const r of _rocksNear(px, pz, [])){
+    if(!r.big) continue;
+    const top = _mmRockY(r), d = Math.hypot(r.x - px, r.z - pz), R = _bigRockR(r, px, pz);
+    if(d > R + .8 || d < 1e-3 || feet > top + .02 || feet < top - 3.5 || ((r.x - px)*fx + (r.z - pz)*fz)/d < .3) continue;
+    if(feet >= top - .02 && d <= R - .35) return;                                   // もう上に立っている
+    player.pos.y = Math.min(top + EYE, player.pos.y + 3.8*dt); player.vy = 0;
+    if(player.pos.y - EYE >= top - .3){ const s = Math.min(4*dt, d - (R - .4)); if(s > 0){ player.pos.x += (r.x - px)/d*s; player.pos.z += (r.z - pz)/d*s; } }
+    return;
+  }
+}
