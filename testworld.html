@@ -6599,6 +6599,7 @@ const Snd = (()=>{
         for(let i=0;i<11;i++) burst(.035, 1400 + Math.random()*2800, .08 + Math.random()*.1, 'bandpass', .14 + i*.05 + Math.random()*.03, 3.5);
         for(let i=0;i<5;i++) tone(rnd(700,1700), rnd(300,600), .03, .05, 'triangle', .2 + i*.08 + Math.random()*.05); burst(.7, 2600, .06, 'highpass', .35); }
       else if(kind === 'swing') burst(.18, 1500, .1, 'bandpass');
+      else if(kind === 'clang'){ const k = rnd(.96,1.04); burst(.025, 5200, .5, 'highpass'); tone(1180*k, 1170*k, .55, .22); tone(2760*k, 2745*k, .42, .16); tone(4230*k, 4200*k, .28, .1, 'triangle'); tone(5870*k, 5830*k, .16, .06); tone(210, 120, .08, .25); }
       else if(kind === 'hit'){ tone(180, 70, .14, .4); burst(.1, 2200, .18, 'bandpass'); }
       else if(kind === 'splash'){ burst(.45, 1700, .3, 'bandpass'); tone(500, 200, .2, .08); }
       else if(kind === 'squish'){ tone(380, 110, .22, .22, 'triangle'); burst(.12, 700, .12, 'lowpass'); }
@@ -7880,6 +7881,8 @@ function toggleRide(){
 }
 addEventListener('keydown', e=>{ if(e.code === 'KeyG' && !(heldItem() === 'camp' && !ride.horse)) toggleRide(); });
 
+const FARROW_MANA = 25, FARROW_MULT = 1.5;
+const useFireArrow = ()=> (inv.farrow || 0) > 0 && inv.fireOn !== false;
 // --- 木の棒・薪・焚き火・火のマナ ---
 // 森には枯れ枝（木の棒）が落ちていて、近づくと拾える。5本集めると薪として置ける（T キー）。夜は光の粒子のほかに「火の粒子」も舞う（昼は見えないが、舞っている）。
 // 火の粒子に触れると火のマナを1つ得る。薪の近くで F キーを押し、火のマナ50を使うと着火して焚き火になる。焚き火のまわりは明るく、モンスターは湧かない。
@@ -9418,17 +9421,18 @@ function bowCancel(){ BW.drawing = false; BW.t = 0; }
 function toggleBow(){ if(!inv.bow) return; inv.bowEq = !inv.bowEq; if(inv.bowEq) inv.equipped = false; bowCancel(); renderGear(); if(bagOpen) renderBag(); }
 function bowDown(){
   if(!inv.bowEq || BW.cd > 0 || mmLured()) return;
-  if(inv.arrow <= 0){ toast('矢がない（バッグで 棒4本と石4個から作れる）'); return; }
+  if(!useFireArrow() && inv.arrow <= 0){ toast('矢がない（バッグで 棒4本と石4個から作れる）'); return; }
   BW.drawing = true; BW.t = 0; Snd.sfx('rustle');
 }
 function bowUp(){
   if(!BW.drawing) return; BW.drawing = false;
   if(BW.t < .2){ BW.t = 0; return; }
-  const p = bowPow(); BW.t = 0; BW.cd = .25; inv.arrow--; renderGear(); if(bagOpen) renderBag();
+  const p = bowPow(); BW.t = 0; BW.cd = .25; const fire = useFireArrow(); if(fire) inv.farrow--; else inv.arrow--; renderGear(); if(bagOpen) renderBag();
   const cp = Math.cos(player.pitch), fw = new THREE.Vector3(-Math.sin(player.yaw)*cp, Math.sin(player.pitch), -Math.cos(player.yaw)*cp);
   const v = 42 + 38*p, range = bowRange(p), mesh = buildArrowObj(); mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), fw); scene.add(mesh);
   const o = player.pos.clone().addScaledVector(fw, .7); o.y -= .12; mesh.position.copy(o);
-  BW.arrows.push({mesh, vel:fw.clone().multiplyScalar(v), life:range/v, dmg:bowDmg(p), stuck:0, p});
+  if(fire){ for(const [r, c, op] of [[.05, 0xfff0a0, .95], [.11, 0xff6a18, .55]]){ const fl = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), new THREE.MeshBasicMaterial({color:c, transparent:true, opacity:op, blending:THREE.AdditiveBlending, depthWrite:false})); fl.position.z = .36; fl.scale.z = 1.8; mesh.add(fl); } }
+  BW.arrows.push({mesh, vel:fw.clone().multiplyScalar(v), life:range/v, dmg:fire ? Math.round(bowDmg(p)*FARROW_MULT*10)/10 : bowDmg(p), stuck:0, p, fire});
   Snd.sfx('swing'); BW.recoil = .12;
 }
 function updateArrows(dt){
@@ -9442,7 +9446,7 @@ function updateArrows(dt){
       const q = centerOf(c), r = radiusOf(c) + .12, u = Math.max(0, Math.min(1, q.clone().sub(p0).dot(seg)/L2)), cl = p0.clone().addScaledVector(seg, u);
       if(cl.distanceTo(q) < r && u < hd){ hd = u; hit = c; }
     }
-    if(hit){ damageCreature(hit, a.dmg, true); burst(a.mesh.position.clone().lerp(p1, hd), 0xd8c090, 5, 2); scene.remove(a.mesh); BW.arrows.splice(i,1); continue; }
+    if(hit){ damageCreature(hit, a.dmg, true); burst(a.mesh.position.clone().lerp(p1, hd), a.fire ? 0xff7a20 : 0xd8c090, a.fire ? 22 : 5, a.fire ? 3 : 2); scene.remove(a.mesh); BW.arrows.splice(i,1); continue; }
     let stop = p1.y < heightAt(p1.x, p1.z) + .03;
     if(!stop) for(const tr of trees){ if(Math.abs(tr.x - p1.x) > 2 || Math.abs(tr.z - p1.z) > 2) continue; if(Math.hypot(tr.x - p1.x, tr.z - p1.z) < tr.r*.7 && p1.y < tr.gy + 7){ stop = true; break; } }
     a.mesh.position.copy(p1); if(a.vel.lengthSq() > 1) a.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), a.vel.clone().normalize());
@@ -9459,7 +9463,7 @@ function updateBow(dt, t){
   const p = bowPow(), tremble = BW.drawing && p > .85 ? Math.sin(t*38)*.004*(p - .85)*6 : 0;
   bowBarEl.style.display = BW.drawing ? 'block' : 'none';
   if(BW.drawing){ document.getElementById('bwf').style.width = (p*100) + '%'; document.getElementById('bwt').textContent = `攻撃力 ${bowDmg(p)}　飛距離 ${bowRange(p)}m${p >= 1 ? '　（最大）' : ''}`; }
-  const showArrow = inv.arrow > 0 || BW.drawing, nz = .07 + .38*BW.pull + tremble, flex = BW.pull;
+  const showArrow = inv.arrow > 0 || useFireArrow() || BW.drawing, nz = .07 + .38*BW.pull + tremble, flex = BW.pull;
   bowFP.set(nz, flex, showArrow); bowTP.set(nz, flex, showArrow);
   fpRoot.visible = inv.bowEq && !bagOpen && viewMode === 0 && !pstat.dead;
   if(fpRoot.visible){                                                                                      // 一人称: 左手で弓を持ち、右手で弦を引く
@@ -9497,10 +9501,10 @@ addEventListener('keydown', e=>{ if(e.code === 'KeyT' && playing && !bagOpen && 
 // ---- 左上の持ち物表示は 回復薬と矢だけ ----
 function renderGear(){ hbSync(); _renderGear0(); hbRender(); }
 function _renderGear0(){
-  const wl = inv.bowEq ? `${icoImg('bow',22)}弓（攻撃力5〜15・矢 ${inv.arrow}）` : inv.equipped ? `${icoImg(inv.kind === 'katana' ? 'katana' : 'sword',22)}${inv.kind === 'katana' ? '刀' : '剣'}（攻撃力${atkPower()}・${inv.kind === 'katana' ? '攻撃と必殺技が速い' : 'リーチ長'}）` : `✊ 素手（攻撃力${atkPower()}）`;
+  const wl = inv.bowEq ? `${icoImg('bow',22)}弓（攻撃力5〜15・矢 ${inv.arrow}${inv.farrow ? `・火矢 ${inv.farrow}` : ''}）` : inv.equipped ? `${icoImg(inv.kind === 'katana' ? 'katana' : 'sword',22)}${inv.kind === 'katana' ? '刀' : '剣'}（攻撃力${atkPower()}・${inv.kind === 'katana' ? '攻撃と必殺技が速い' : 'リーチ長'}）` : `✊ 素手（攻撃力${atkPower()}）`;
   gearEl.innerHTML = `<div>${wl}</div>
     ${inv.equipped ? '<div class="spm"><i id="spfill"></i><span>必殺技「' + wpn().sp.name + '」 右クリック / R</span></div>' : ''}
-    <div class="food"><span class="${inv.potion ? '' : 'none'}">${icoImg('potion',22)}回復薬 <b>${inv.potion}</b></span><span class="${inv.arrow ? '' : 'none'}">${icoImg('arrow',22)}矢 <b>${inv.arrow}</b></span></div><div class="hint">B: バッグ${inv.sword && inv.bow ? '　T: 剣/弓' : ''}</div>`;
+    <div class="food"><span class="${inv.potion ? '' : 'none'}">${icoImg('potion',22)}回復薬 <b>${inv.potion}</b></span><span class="${inv.arrow ? '' : 'none'}">${icoImg('arrow',22)}矢 <b>${inv.arrow}</b></span>${inv.farrow ? `<span>🔥 火矢 <b>${inv.farrow}</b></span>` : ''}</div><div class="hint">B: バッグ${inv.sword && inv.bow ? '　T: 剣/弓' : ''}</div>`;
 }
 // ---- バッグ: 持ち物とクラフト ----
 function bagExtraSlot(i){
@@ -9543,7 +9547,10 @@ function renderCraft(){
   const canB = !inv.bow && inv.stick >= 10 && inv.string >= 10, canA = inv.stick >= 4 && inv.stone >= 4;
   up.insertAdjacentHTML('beforeend', `
     <div class="urow"><span>${icoImg('bow',26)}弓を作る <small>木の棒10本＋糸10個（棒${inv.stick}・糸${inv.string}）${inv.bow ? '　作成済み' : ''}</small></span><button id="craftBow" ${canB ? '' : 'disabled'}>作る</button></div>
-    <div class="urow"><span>${icoImg('arrow',26)}矢を作る <small>木の棒4本＋石4個で 5本（棒${inv.stick}・石${inv.stone}）</small></span><button id="craftArrow" ${canA ? '' : 'disabled'}>作る</button></div>`);
+    <div class="urow"><span>${icoImg('arrow',26)}矢を作る <small>木の棒4本＋石4個で 5本（棒${inv.stick}・石${inv.stone}）</small></span><button id="craftArrow" ${canA ? '' : 'disabled'}>作る</button></div>
+    <div class="urow"><span>🔥 火矢を作る <small>矢1本＋火のマナ${FARROW_MANA}（矢${inv.arrow}・火のマナ${inv.mana}・所持 ${inv.farrow || 0}）</small></span><span>${inv.farrow ? `<button id="fireToggle">${inv.fireOn === false ? '使わない' : '使う'}</button> ` : ''}<button id="craftFire" ${inv.arrow >= 1 && inv.mana >= FARROW_MANA ? '' : 'disabled'}>作る</button></span></div>`);
+  document.getElementById('craftFire').onclick = ()=>{ if(inv.arrow < 1 || inv.mana < FARROW_MANA) return; inv.arrow--; inv.mana -= FARROW_MANA; inv.farrow = (inv.farrow || 0) + 1; Snd.sfx('coin'); toast('火矢を1本作った'); renderGear(); renderBag(); };
+  { const t = document.getElementById('fireToggle'); if(t) t.onclick = ()=>{ inv.fireOn = inv.fireOn === false; renderGear(); renderBag(); }; }
   document.getElementById('craftBow').onclick = ()=>{ if(inv.bow || inv.stick < 10 || inv.string < 10) return; inv.stick -= 10; inv.string -= 10; inv.bow = true; Snd.sfx('coin'); toast('弓を作った！ バッグで装備できる'); renderGear(); renderBag(); };
   hbCraftRow(); armorCraftRow(); fsCraftRow();
   document.getElementById('craftArrow').onclick = ()=>{ if(inv.stick < 4 || inv.stone < 4) return; inv.stick -= 4; inv.stone -= 4; inv.arrow += 5; Snd.sfx('coin'); toast('矢を5本作った'); renderGear(); renderBag(); };
@@ -10503,6 +10510,19 @@ function hairInit(rig, D, mesh, skel){
     const m = new THREE.SkinnedMesh(g, rig.mats[gHair]); m.frustumCulled = false; m.visible = false; rig.root.add(m); m.bind(skel, mesh.bindMatrix);   // 本体と同じ基準で結ぶ（あとから作ると、その時の世界位置で結んでしまい、はるか遠くに描かれていた）
     const ringTri = 2*g.index.count/g.index.count; void ringTri; void bandMat; void nb;
     return m;
+  };
+  const sw8 = {x:0, z:0, vx:0, vz:0, yaw:null};
+  rig.swayHair = (dt, t, walk, ph, air)=>{
+    if(!braid || !braid.visible || dt <= 0) return;
+    const d = Math.min(dt, .05), dy = sw8.yaw === null ? 0 : Math.atan2(Math.sin(player.yaw - sw8.yaw), Math.cos(player.yaw - sw8.yaw)); sw8.yaw = player.yaw;
+    const turn = Math.max(-4, Math.min(4, dy/d));
+    const tx = Math.sin(ph)*.045*walk - turn*.014 + Math.sin(t*1.3)*.006, tz = .006 + Math.abs(Math.sin(ph))*.04*walk + .045*air + Math.sin(t*1.9)*.004;
+    sw8.vx += ((tx - sw8.x)*70 - sw8.vx*5)*d; sw8.vz += ((tz - sw8.z)*70 - sw8.vz*5)*d; sw8.x += sw8.vx*d; sw8.z += sw8.vz*d;
+    const ox = Math.max(-.075, Math.min(.075, sw8.x)), oz = Math.max(0, Math.min(.09, sw8.z));
+    const a = braid.geometry.attributes.position, base = braid.userData.base || (braid.userData.base = a.array.slice());
+    for(let i=0;i<a.count;i++){ const y = base[i*3+1], k = Math.max(0, Math.min(1, (1.50 - y)/.44)), w = k*k;
+      a.array[i*3] = base[i*3] + ox*w; a.array[i*3+1] = y + (Math.abs(ox) + oz)*w*.15; a.array[i*3+2] = base[i*3+2] + oz*w; }
+    a.needsUpdate = true;
   };
   const origCnt = [gP, gB, gHair, gBack].map(i=> i >= 0 ? G[i].count : 0);
   rig.setHair = id=>{
@@ -11493,6 +11513,18 @@ function updateBustJiggle(dt){
 }
 
 // ---- 村人（NPC）: 集落に住み、道を歩いて暮らす。ダメージは与えられず、攻撃の対象にもならない ----
+function _smithHammer(o){                                               // 右手に槌を持たせる（柄は前腕と直角に、上向き）
+  const hand = o.bones['J_Bip_R_Hand'], elbow = o.bones['J_Bip_R_LowerArm']; if(!hand || !elbow) return;
+  if(!o._hammer){ const g = new THREE.Group(), wood = new THREE.MeshLambertMaterial({color:0x7a5230}), iron = new THREE.MeshPhongMaterial({color:0x50545a, specular:0x9aa0a8, shininess:50});
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(.018, .022, .34, 8), wood); grip.position.y = .11; g.add(grip);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(.075, .075, .17), iron); head.position.y = .29; g.add(head); o._hammer = g; o.g.add(g); }
+  o.g.updateMatrixWorld(true);
+  const p = hand.getWorldPosition(new THREE.Vector3()), f = p.clone().sub(elbow.getWorldPosition(new THREE.Vector3())).normalize();
+  const up = new THREE.Vector3(0, 1, 0).addScaledVector(f, -f.y).normalize(), side = new THREE.Vector3().crossVectors(up, f);
+  const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, up, f));
+  const s = o.g.getWorldScale(new THREE.Vector3()), h = o._hammer; h.visible = true;
+  h.position.copy(o.g.worldToLocal(p.addScaledVector(f, .06))); h.quaternion.copy(o.g.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q)); h.scale.set(1/s.x, 1/s.y, 1/s.z);
+}
 const villagers = [], _vilPop = new Map();                               // 集落ID → その村人たち
 const _vlMat = {};
 function _vlM(c){ return _vlMat[c] || (_vlMat[c] = new THREE.MeshLambertMaterial({color:c})); }
@@ -11971,11 +12003,13 @@ function _vaim(o, name, child, dx, dy, dz){                                // �
   _vaim(o, 'J_Bip_L_UpperArm', 'J_Bip_L_LowerArm', .14, -1, .22);  _vaim(o, 'J_Bip_R_UpperArm', 'J_Bip_R_LowerArm', -.14, -1, .22);
   _vaim(o, 'J_Bip_L_LowerArm', 'J_Bip_L_Hand', -P.fi, -.62, .72);   _vaim(o, 'J_Bip_R_LowerArm', 'J_Bip_R_Hand', P.fi, -.62, .72);
   if(W){ const s9 = Math.sin(t*9); _vaim(o, 'J_Bip_R_UpperArm', 'J_Bip_R_LowerArm', -.75, .55, .1); _vaim(o, 'J_Bip_R_LowerArm', 'J_Bip_R_Hand', -.25 + s9*.35, 1, .1); }  _vset(o, 'J_Bip_C_Head', o.role === 'chief' ? .12 : 0, want ? 0 : Math.sin(t*.4 + o.x)*.12, 0);
+  if(o._hammer) o._hammer.visible = false;
   if(o.work && !want && !W){                                                   // 鍛冶屋: 右手の槌をふりおろし、左手は焼けた鉄をおさえる
     const hs = Math.sin(t*6.5), up = Math.max(0, hs);
     _vaim(o, 'J_Bip_R_UpperArm', 'J_Bip_R_LowerArm', -.3, -.55 + up*.9, .55); _vaim(o, 'J_Bip_R_LowerArm', 'J_Bip_R_Hand', -.1, .1 + up*1.0 - Math.max(0, -hs)*.5, .95);
     _vaim(o, 'J_Bip_L_UpperArm', 'J_Bip_L_LowerArm', .35, -.7, .5); _vaim(o, 'J_Bip_L_LowerArm', 'J_Bip_L_Hand', .1, -.25, 1);
-    if(hs < -.9 && !o._hit){ o._hit = true; if(Math.hypot(player.pos.x - o.x, player.pos.z - o.z) < 16) Snd.sfx('hit', .2); } else if(hs > 0) o._hit = false;
+    if(hs < -.6 && !o._hit){ o._hit = true; mobVoice(o.x, o.z, 'clang', 32); } else if(hs > 0) o._hit = false;
+    _smithHammer(o);
   }
   if(o.planting) _faPose(o); else if(o._bent){ o._bent = false; _vset(o, 'J_Bip_C_Spine', 0, 0, 0); _vset(o, 'J_Bip_C_Chest', 0, 0, 0); }
   if(o.talking && !want && !W && !o.work){                                  // 立ち話: 話す側は手ぶり・うなずき、聞く側は小さくうなずく（話し手は交互に入れかわる）
@@ -13056,10 +13090,13 @@ function _faReplant(f, kind){                                             // 畑
   }
   f.plants.forEach((p, i)=>{ p.ripe = false; p.rt = Math.random()*4; p.gr = 0; _sfSet(f.im, i, p, p.sc*.15); if(f.im2) _sfSet(f.im2, i, p, 0); _sfGrow.push({f, p, i}); });
 }
-function _price(o){ return o._price || (o._price = 100 + 10*Math.floor(Math.random()*6)); }
-function _negoBtn(o, btn){ return `<button id="trNego" style="${btn}" ${o._noNego || _price(o) <= 100 ? 'disabled' : ''}>値下げ交渉</button>`; }
-function _negoWire(o){ const b = document.getElementById('trNego'); if(b) b.onclick = ()=>{ if(o._noNego || _price(o) <= 100) return;
-  if(Math.random() < .65){ o._price -= 10; _sfShow(o, `「しょうがないな。金貨${o._price}枚でいいよ」`); } else { o._noNego = true; _sfShow(o, '「これ以上はまけられないね」'); } }; }
+const KATANA_PRICE = 200, NEGO_MAX = 3;
+function _basePrice(o){ return o.role === 'smith' ? KATANA_PRICE : o._price || (o._price = 100 + 10*Math.floor(Math.random()*6)); }
+function _price(o){ return _basePrice(o) - (o._off || 0); }
+function _negoBtn(o, btn){ const left = NEGO_MAX - (o._negoN || 0); return `<button id="trNego" style="${btn}" ${left <= 0 ? 'disabled' : ''}>値下げ交渉（残り${left}回）</button>`; }
+function _negoWire(o){ const b = document.getElementById('trNego'); if(b) b.onclick = ()=>{ if((o._negoN || 0) >= NEGO_MAX) return;
+  o._negoN = (o._negoN || 0) + 1; const cut = Math.floor(Math.random()*21); o._off = (o._off || 0) + cut;
+  _sfShow(o, cut ? `「しょうがないな。金貨${_price(o)}枚でいいよ」` : '「悪いが、まけられないね」'); }; }
 const _FA_TRADES = [
   {id:'faApple', label:()=> 'リンゴ10個 → 金貨50枚', ok:()=> (inv.apple || 0) >= 10, run:()=>{ inv.apple -= 10; inv.gold += 50; }},
   {id:'faCarrot', label:o=> `金貨${_price(o)}枚 → ニンジン15本`, ok:o=> inv.gold >= _price(o), run:o=>{ inv.gold -= _price(o); inv.carrot += 15; }},
@@ -13643,7 +13680,7 @@ let skinId = 'male'; try{ skinId = localStorage.getItem('grass_skin') === 'femal
 const skinRigs = {};
 let eyeHex = 'default', bustS = 1, eyeShape = 'std', hairColor = 'default', sailorRibbon = '#c7141f';
 try{ eyeHex = localStorage.getItem('grass_eye') || 'default'; bustS = Math.max(0, Math.min(2.6, +localStorage.getItem('grass_bust'))); if(!(bustS >= 0) || localStorage.getItem('grass_bust') === null) bustS = 1; }catch(e){}
-const GAME_VERSION = '6.4.1 テスト';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
+const GAME_VERSION = '6.4.2 テスト';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
 let outfitId = 'default', accHP = false, accGL = false;
 const DESIGN_DEFAULT = {
   blazer:{jacket:'#131317', ribbon:'#c7141f', button:'#d9b333', pattern:'check', skirtBase:'#292930', skirtLine:'#454550', skirtAccent:'#611c2b'},
@@ -14080,6 +14117,7 @@ function updatePlayerRig(dt, t){
   hurtFace = Math.max(0, hurtFace - dt); const hf = hurtFace > 0 || pstat.dead;            // ダメージ中・やられたときは苦しい表情
   if(playerRig.hurt !== hf) playerRig.setHurt(hf);
   blinkUpdate(playerRig, dt);
+  if(playerRig.swayHair) playerRig.swayHair(dt, t, a, gaitPh, airT);
   if(hf){ R.head.rotation.x -= .14*Math.min(1, hurtFace*3); }
   { const feetY = player.pos.y - EYE, bed2 = heightAt(player.pos.x, player.pos.z);
     const swimT = (!riding && !pstat.dead && !_cvDry && WATER - bed2 > 1.2 && feetY > bed2 + .5 && feetY < WATER + .35) ? 1 : 0;
