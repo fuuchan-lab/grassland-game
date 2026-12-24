@@ -4567,7 +4567,7 @@ function ruinsNear(x, z){
   return out;
 }
 // 集落: 茅葺き屋根の家が3〜10軒かたまった場所。世界のあちこちに、時折ある。家のまわりは平らで、モンスターは湧かない
-const HOUSE_DIM = {kawara:{hx:6.8, hz:4.5, wallH:2.5, roofY:2.7}, minka:{hx:5.2, hz:3.4, wallH:2.5, roofY:2.7}, gassho:{hx:5.0, hz:3.4, wallH:2.2, roofY:1.6}};
+const HOUSE_DIM = {kawara:{hx:6.8, hz:4.5, wallH:3.7, roofY:3.9}, minka:{hx:5.2, hz:3.4, wallH:2.5, roofY:2.7}, gassho:{hx:5.0, hz:3.4, wallH:2.2, roofY:1.6}};
 const HOUSE_T = .3, HOUSE_DW = .95, HOUSE_DH = 2.0;                    // 壁の厚み、入口の幅の半分、入口の高さ
 const _vilCache = new Map();
 function cellVillage(cx, cz){
@@ -4576,26 +4576,27 @@ function cellVillage(cx, cz){
   if(R(0) < .22){
     const px = (cx + .2 + R(1)*.6)*CELL, pz = (cz + .2 + R(2)*.6)*CELL, n = 8 + Math.floor(R(3)*17);                   // 軒数は 8〜24（以前の約2.5倍）
     if(relief(px,pz,true) < 1.5 && riverLat(px,pz) > RIVER_W+28 && Math.hypot(px-SPAWN.x, pz-SPAWN.z) > 45 && Math.hypot(px-RUIN.x, pz-RUIN.z) > 70){
-      const houses = [];
+      const houses = [], mansions = 3 + Math.floor(R(4)*3), thatch = n*2;                       // 屋敷 3〜5軒、茅葺き 16〜48軒
       withChunkRng(cx, cz, 31, ()=>{
-        for(let tries=0; tries<1800 && houses.length<n; tries++){
-          const a = Math.random()*6.283, d = 6 + Math.sqrt(Math.random())*(12 + n*2.4), x = px + Math.cos(a)*d, z = pz + Math.sin(a)*d;
-          if(relief(x,z,true) > 1.6 || riverLat(x,z) < RIVER_W+14) continue;
-          let bad = false; for(const p of pondsNear(x,z)) if(pondD(p, x, z) < p.r+12) bad = true;
-          for(const h of houses) if(Math.hypot(x-h.x, z-h.z) < 17) bad = true;
-          if(bad) continue;
+        const site = d0 => {                                                                    // 建てられる場所か調べて、家の位置を返す（隣の区画の村と重ならないよう、区画の中だけ）
+          const a = Math.random()*6.283, d = 6 + Math.sqrt(Math.random())*d0, x = px + Math.cos(a)*d, z = pz + Math.sin(a)*d;
+          if(x < cx*CELL + 8 || x > (cx+1)*CELL - 8 || z < cz*CELL + 8 || z > (cz+1)*CELL - 8) return null;
+          if(relief(x,z,true) > 1.6 || riverLat(x,z) < RIVER_W+14 || Math.hypot(x-SPAWN.x, z-SPAWN.z) < 30 || Math.hypot(x-RUIN.x, z-RUIN.z) < 35) return null;
+          for(const p of pondsNear(x,z)) if(pondD(p, x, z) < p.r+12) return null;
           let lo = 1e9, hi = -1e9, sum = 0; for(const [ox,oz] of [[-5,-4],[5,-4],[-5,4],[5,4],[0,0]]){ const y = heightBase(x+ox, z+oz); lo = Math.min(lo,y); hi = Math.max(hi,y); sum += y; }
-          if(lo < WATER+.5 || hi-lo > 1.4) continue;
-          const type = Math.random() < .62 ? 'minka' : 'gassho';
-          houses.push({x, z, y:sum/5, yaw:Math.atan2(px-x, pz-z) + (Math.random()-.5)*.9, type, s:.85 + Math.random()*.25, hay:Math.random() < .5, chest:Math.random() < .5, potion:Math.random() < .3, id:'h'+key+'_'+houses.length});          // 玄関は集落の中心のほうを向く
+          return lo < WATER+.5 || hi-lo > 1.4 ? null : {x, z, y:sum/5};
+        };
+        const add = (p, type, sc)=>{ houses.push({x:p.x, z:p.z, y:p.y, yaw:Math.atan2(px-p.x, pz-p.z) + (Math.random()-.5)*.9, type, s:sc, hay:Math.random() < .5, chest:Math.random() < .5, potion:Math.random() < .3, id:'h'+key+'_'+houses.length}); };   // 玄関は集落の中心のほうを向く
+        for(const gap of [58, 48, 40, 32]){                                                     // 屋敷どうしはできるだけ広く離す
+          for(let tries=0; tries<500 && houses.length<mansions; tries++){ const p = site(45 + thatch*1.6); if(p && houses.every(o=> Math.hypot(o.x-p.x, o.z-p.z) >= gap)) add(p, 'kawara', 1.35 + Math.random()*.1); }
         }
+        const nk = houses.length;
+        for(let tries=0; tries<6000 && houses.length<nk+thatch; tries++){
+          const p = site(40 + thatch*1.7); if(!p) continue;
+          if(houses.every((o, i)=> Math.hypot(o.x-p.x, o.z-p.z) >= (i < nk ? 28 : 17))) add(p, Math.random() < .62 ? 'minka' : 'gassho', .85 + Math.random()*.25);
+        }
+        houses.slice(0, nk).forEach((hh, q)=>{ hh.hay = false; hh.chest = true; hh.potion = true; hh.rich = true; hh.chief = q === 0; });
       });
-      if(houses.length >= 3){
-        const nk = Math.min(houses.length - 1, 3 + Math.floor(R(4)*3)), ord = houses.map((hh, i)=> ({i, k:R(10 + i)})).sort((a, b)=> a.k - b.k), ch = [];      // 屋敷は大きいので、屋敷どうしはなるべく離す
-        for(const thr of [32, 27, 22, 0]) for(const o of ord){ if(ch.length >= nk) break; const hh = houses[o.i]; if(ch.includes(hh)) continue; if(ch.every(c=> Math.hypot(c.x - hh.x, c.z - hh.z) >= thr)) ch.push(hh); }
-        ch.forEach((hh, q)=>{ hh.type = 'kawara'; hh.hay = false; hh.chest = true; hh.potion = true; hh.rich = true; hh.chief = q === 0; hh.s = 1.35 + R(60 + q)*.1; });
-        for(let i=houses.length-1;i>=0;i--){ const hh = houses[i]; if(hh.type !== 'kawara' && ch.some(c=> Math.hypot(c.x - hh.x, c.z - hh.z) < 21)) houses.splice(i, 1); }      // 屋敷のすぐそばの家は取りのぞく（屋根が重ならないように）
-      }
       if(houses.length >= 3){ let mx = 0, mz = 0; for(const h of houses){ mx += h.x; mz += h.z; } mx /= houses.length; mz /= houses.length; let r = 0; for(const h of houses) r = Math.max(r, Math.hypot(h.x-mx, h.z-mz)); 
         const paths = houses.map(h=>{ const dz = (HOUSE_DIM[h.type].hz + 2.4)*h.s; return {ax:mx, az:mz, bx:h.x + dz*Math.sin(h.yaw), bz:h.z + dz*Math.cos(h.yaw)}; });      // 中心から各家の入口まで道
         vil = {id:'v'+key, x:mx, z:mz, r:r+14, houses, paths}; }
@@ -10485,12 +10486,16 @@ function hairInit(rig, D, mesh, skel){
       for(let i=0;i<sp.count;i++){ const x = sp.getX(i)*rx, y = sp.getY(i)*ry, z = sp.getZ(i)*rz; pos.push(cx + x*c - y*s, cy + x*s + y*c, cz + z);
         const nx = sn.getX(i)/rx, ny = sn.getY(i)/ry, nz = sn.getZ(i)/rz, l = Math.hypot(nx, ny, nz) || 1; nor.push((nx*c - ny*s)/l, (nx*s + ny*c)/l, nz/l); uvs.push(ux, uy); si.push(2, 0, 0, 0); sw.push(1, 0, 0, 0); }
       for(let i=0;i<si0.count;i++) idx.push(b + si0.getX(i)); };
-    for(let k=0;k<=NS;k++){ const t = k/NS, y = y0 - t*L, taper = 1 - .55*Math.pow(t, 1.4), amp = .02*taper, ph = t*Math.PI*2*5.5;       // 3本とも、位相をずらして左右に振れる（振れが大きいと前、小さいと後ろ）
+    const path = new THREE.CatmullRomCurve3([[.07, 1.535, -.085], [.112, 1.46, -.03], [.108, 1.39, .055], [.098, 1.30, .125], [.092, 1.19, .14], [.09, 1.08, .132]].map(p=> new THREE.Vector3(p[0], p[1], p[2])));
+    const skinY = (from, y)=>{ const w = Math.max(0, Math.min(1, (y - 1.37)/.12)); for(let n=from;n<pos.length/3;n++){ si[n*4] = 2; si[n*4+1] = 1; sw[n*4] = w; sw[n*4+1] = 1 - w; } };      // 首から下は胴について動く（首を回しても胸から離れない）
+    for(let k=0;k<=NS;k++){ const t = k/NS, c = path.getPointAt(t), taper = 1 - .5*Math.pow(t, 1.4), amp = .02*taper, ph = t*Math.PI*2*6, n0 = pos.length/3;       // 3本とも、位相をずらして左右に振れる
       for(let i=0;i<3;i++){ const a = ph + i*Math.PI*2/3, dx = Math.sin(a)*amp, dz = Math.cos(a)*amp*.55, tilt = Math.cos(a)*.55*taper;
-        addBall(x0 + dx, y, z0 + dz - t*.012, .0165*taper, .0235, .0155*taper, tilt); } }
-    for(let k=0;k<2;k++) addBall(x0, y0 - L - .015 + k*.0, z0 - .012, .014, .02, .013, 0);                                                      // 毛先
-    const band = (y, r)=>{ const g = new THREE.TorusGeometry(r, .006, 6, 14).rotateX(Math.PI/2); const b = pos.length/3, tp = g.attributes.position, tn = g.attributes.normal; for(let i=0;i<tp.count;i++){ pos.push(x0 + tp.getX(i), y + tp.getY(i), z0 - .006 + tp.getZ(i)); nor.push(tn.getX(i), tn.getY(i), tn.getZ(i)); uvs.push(.02, .02); si.push(2, 0, 0, 0); sw.push(1, 0, 0, 0); } for(let i=0;i<g.index.count;i++) idx.push(b + g.index.getX(i)); };
-    band(y0 + .004, .03); band(y0 - L - .005, .016);
+        addBall(c.x + dx, c.y, c.z + dz, .0165*taper, .0235, .0155*taper, tilt); }
+      skinY(n0, c.y); }
+    const end = path.getPointAt(1);
+    { const n0 = pos.length/3; addBall(end.x, end.y - .025, end.z, .014, .022, .013, 0); skinY(n0, end.y); }                  // 毛先
+    const band = (c, r)=>{ const g = new THREE.TorusGeometry(r, .006, 6, 14).rotateX(Math.PI/2); const b = pos.length/3, tp = g.attributes.position, tn = g.attributes.normal; for(let i=0;i<tp.count;i++){ pos.push(c.x + tp.getX(i), c.y + tp.getY(i), c.z + tp.getZ(i)); nor.push(tn.getX(i), tn.getY(i), tn.getZ(i)); uvs.push(.02, .02); si.push(2, 1, 0, 0); sw.push(1, 0, 0, 0); } for(let i=0;i<g.index.count;i++) idx.push(b + g.index.getX(i)); skinY(b, c.y); };
+    band(path.getPointAt(0), .03); band(new THREE.Vector3(end.x, end.y - .008, end.z), .016);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(si), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(new Float32Array(sw), 4)); g.setIndex(idx);
     const bandMat = new THREE.MeshLambertMaterial({color:0xc7141f, emissive:0x400508}), nb = pos.length/3;
@@ -13051,17 +13056,23 @@ function _faReplant(f, kind){                                             // 畑
   }
   f.plants.forEach((p, i)=>{ p.ripe = false; p.rt = Math.random()*4; p.gr = 0; _sfSet(f.im, i, p, p.sc*.15); if(f.im2) _sfSet(f.im2, i, p, 0); _sfGrow.push({f, p, i}); });
 }
+function _price(o){ return o._price || (o._price = 100 + 10*Math.floor(Math.random()*6)); }
+function _negoBtn(o, btn){ return `<button id="trNego" style="${btn}" ${o._noNego || _price(o) <= 100 ? 'disabled' : ''}>値下げ交渉</button>`; }
+function _negoWire(o){ const b = document.getElementById('trNego'); if(b) b.onclick = ()=>{ if(o._noNego || _price(o) <= 100) return;
+  if(Math.random() < .65){ o._price -= 10; _sfShow(o, `「しょうがないな。金貨${o._price}枚でいいよ」`); } else { o._noNego = true; _sfShow(o, '「これ以上はまけられないね」'); } }; }
 const _FA_TRADES = [
-  {id:'faApple', label:'リンゴ10個 → 金貨5枚', ok:()=> (inv.apple || 0) >= 10, run:()=>{ inv.apple -= 10; inv.gold += 5; }},
-  {id:'faCarrot', label:'金貨100枚 → ニンジン15本', ok:()=> inv.gold >= 100, run:()=>{ inv.gold -= 100; inv.carrot += 15; }},
-  {id:'faMeat', label:'金貨100枚 → 干し肉10個', ok:()=> inv.gold >= 100, run:()=>{ inv.gold -= 100; inv.meat += 10; }}];
+  {id:'faApple', label:()=> 'リンゴ10個 → 金貨50枚', ok:()=> (inv.apple || 0) >= 10, run:()=>{ inv.apple -= 10; inv.gold += 50; }},
+  {id:'faCarrot', label:o=> `金貨${_price(o)}枚 → ニンジン15本`, ok:o=> inv.gold >= _price(o), run:o=>{ inv.gold -= _price(o); inv.carrot += 15; }},
+  {id:'faMeat', label:o=> `金貨${_price(o)}枚 → 干し肉10個`, ok:o=> inv.gold >= _price(o), run:o=>{ inv.gold -= _price(o); inv.meat += 10; }}];
 function _faShow(o, text){
   const btn = 'margin:10px 10px 0 0;padding:8px 16px;font:15px sans-serif;border-radius:8px;border:1px solid #b8893a;background:#4a3418;color:#fff3d6;cursor:pointer';
   let html = `<div style="color:#ffd27a;font-weight:700;margin-bottom:2px">農民</div><div>${text}</div><div style="margin-top:8px;opacity:.85">金貨 <b style="color:#ffd24a">${inv.gold}</b>　リンゴ <b>${inv.apple || 0}</b>　ニンジン <b>${inv.carrot}</b>　干し肉 <b>${inv.meat}</b></div>`;
-  for(const t of _FA_TRADES) html += `<button id="${t.id}" style="${btn}" ${t.ok() ? '' : 'disabled'}>${t.label}</button>`;
+  for(const t of _FA_TRADES) html += `<button id="${t.id}" style="${btn}" ${t.ok(o) ? '' : 'disabled'}>${t.label(o)}</button>`;
+  html += _negoBtn(o, btn);
   html += `<br><button id="sfClose" style="${btn}">閉じる</button>`;
   _sfEl.innerHTML = html; _sfEl.style.display = 'block';
-  for(const t of _FA_TRADES) document.getElementById(t.id).onclick = ()=>{ if(!t.ok()) return; t.run(); renderGear(); Snd.sfx('coin'); _faShow(o, '「まいどあり。またいつでも来とくれ」'); };
+  _negoWire(o);
+  for(const t of _FA_TRADES) document.getElementById(t.id).onclick = ()=>{ if(!t.ok(o)) return; t.run(o); renderGear(); Snd.sfx('coin'); _faShow(o, '「まいどあり。またいつでも来とくれ」'); };
   document.getElementById('sfClose').onclick = closeTalk;
 }
 function _oldFaHat(g, bones){                                                 // 麦わら帽子
@@ -13079,16 +13090,17 @@ function _sfShow(o, text){
   if(o.role === 'farmer'){ _faShow(o, text); return; }
   const smith = o.role === 'smith', btn = 'margin:10px 10px 0 0;padding:8px 16px;font:15px sans-serif;border-radius:8px;border:1px solid #b8893a;background:#4a3418;color:#fff3d6;cursor:pointer';
   let html = `<div style="color:#ffd27a;font-weight:700;margin-bottom:2px">${smith ? '鍛冶屋' : '村長'}</div><div>${text}</div>`;
-  if(smith){ const have = inv.katana, can = inv.gold >= 100; html += `<div style="margin-top:8px;opacity:.85">所持金貨 <b style="color:#ffd24a">${inv.gold}</b> 枚</div><button id="sfBuy" style="${btn}" ${(have || !can) ? 'disabled' : ''}>${have ? '刀（購入ずみ）' : '刀を買う（金貨100枚）'}</button>`; }
+  if(smith){ const have = inv.katana, can = inv.gold >= _price(o); html += `<div style="margin-top:8px;opacity:.85">所持金貨 <b style="color:#ffd24a">${inv.gold}</b> 枚</div><button id="sfBuy" style="${btn}" ${(have || !can) ? 'disabled' : ''}>${have ? '刀（購入ずみ）' : `刀を買う（金貨${_price(o)}枚）`}</button>`; if(!have) html += _negoBtn(o, btn); }
   if(smith) html += `<button id="sfIron" style="${btn}" ${inv.iron >= 5 ? '' : 'disabled'}>鉄鉱石5個を売る → 金貨100枚（所持 ${inv.iron}個）</button>`;
   html += `<button id="sfClose" style="${btn}">${smith ? 'やめる' : '閉じる'}</button>`;
   _sfEl.innerHTML = html; _sfEl.style.display = 'block';
   const b = document.getElementById('sfBuy'); if(b) b.onclick = ()=>{
-    if(inv.katana || inv.gold < 100) return;
-    inv.gold -= 100; inv.katana = true; if(!inv.equipped && !inv.bowEq){ inv.kind = 'katana'; inv.equipped = true; } renderGear(); Snd.sfx('coin');
+    if(inv.katana || inv.gold < _price(o)) return;
+    inv.gold -= _price(o); inv.katana = true; if(!inv.equipped && !inv.bowEq){ inv.kind = 'katana'; inv.equipped = true; } renderGear(); Snd.sfx('coin');
     toast('刀を手に入れた！ B キーのバッグで装備できる'); _sfShow(o, '「いい刀だ。大事に使ってくれ。切れ味と振りの速さは、剣とは違うぞ」');
   };
   document.getElementById('sfClose').onclick = closeTalk;
+  _negoWire(o);
   const ir = document.getElementById('sfIron'); if(ir) ir.onclick = ()=>{ if(inv.iron < 5) return; inv.iron -= 5; inv.gold += 100; renderGear(); Snd.sfx('coin'); _sfShow(o, '「いい鉄だ。約束の金貨百枚だ。また持ってきてくれ」'); };
 }
 function _sfChief(){ let k; do{ k = Math.floor(Math.random()*_SF_CHIEF.length); }while(k === _sfLast); _sfLast = k; return _SF_CHIEF[k]; }
@@ -13096,7 +13108,7 @@ function tryTalk(){
   const o = _sfNearTalk(); if(!o) return false;
   talkOpen = true; bagOpen = true; for(const k in keys) keys[k] = false;
   const dx = o.x - player.pos.x, dz = o.z - player.pos.z; o.yaw = Math.atan2(-dx, -dz);
-  _sfShow(o, o.role === 'smith' ? (inv.katana ? '「よう来たな。刀の調子はどうだ」' : '「いらっしゃい。ここは鍛冶場だ。刀が欲しいなら、金貨100枚で打ってやろう」') : o.role === 'farmer' ? '「やあ、旅の人。畑のことなら任せとくれ。品物の取り替えもやってるよ」' : _sfChief());
+  _sfShow(o, o.role === 'smith' ? (inv.katana ? '「よう来たな。刀の調子はどうだ」' : '「いらっしゃい。ここは鍛冶場だ。刀が欲しいなら、金貨' + _price(o) + '枚で打ってやろう」') : o.role === 'farmer' ? '「やあ、旅の人。畑のことなら任せとくれ。品物の取り替えもやってるよ」' : _sfChief());
   return true;
 }
 function toggleMelee(kind){
@@ -13631,7 +13643,7 @@ let skinId = 'male'; try{ skinId = localStorage.getItem('grass_skin') === 'femal
 const skinRigs = {};
 let eyeHex = 'default', bustS = 1, eyeShape = 'std', hairColor = 'default', sailorRibbon = '#c7141f';
 try{ eyeHex = localStorage.getItem('grass_eye') || 'default'; bustS = Math.max(0, Math.min(2.6, +localStorage.getItem('grass_bust'))); if(!(bustS >= 0) || localStorage.getItem('grass_bust') === null) bustS = 1; }catch(e){}
-const GAME_VERSION = '6.4';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
+const GAME_VERSION = '6.4.1';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
 let outfitId = 'default', accHP = false, accGL = false;
 const DESIGN_DEFAULT = {
   blazer:{jacket:'#131317', ribbon:'#c7141f', button:'#d9b333', pattern:'check', skirtBase:'#292930', skirtLine:'#454550', skirtAccent:'#611c2b'},
