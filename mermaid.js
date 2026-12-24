@@ -108,7 +108,7 @@ function makeMermaid(x, z, colorIdx){
   rig.by.thighR.scale.setScalar(.001); rig.by.thighL.scale.setScalar(.001);                       // 脚は尾の中にしまう
   const hipY = _wiBoneY(rig, 'hips'), g = new THREE.Group(); rig.root.visible = true; rig.root.position.set(0, -hipY, 0); g.add(rig.root);
   const tail = _mmTail(col); rig.by.hips.add(tail.body); rig.by.hips.add(tail.fluke);
-  const o = {g, rig, tail, color:ci, name:'人魚', kind:'mermaid', hp:MM_HP, maxHp:MM_HP, dead:false, deadT:0, x, z, y:WATER - 1.2, h:Math.random()*6.28, flash:0, kb:null, barT:0, baseScale:1, gone:false,
+  const o = {g, rig, tail, color:ci, song:Math.floor(Math.random()*3), name:'人魚', kind:'mermaid', hp:MM_HP, maxHp:MM_HP, dead:false, deadT:0, x, z, y:WATER - 1.2, h:Math.random()*6.28, flash:0, kb:null, barT:0, baseScale:1, gone:false,
     state:'swim', rock:null, st:6 + Math.random()*10, tx:x, tz:z, ph:Math.random()*6, pitch:0, singT:0, quiet:0, singing:false};
   _mmShape(tail, ()=>0);
   g.rotation.order = 'YXZ'; g.position.set(x, o.y, z); scene.add(g); mmAll().push(o); return o;
@@ -143,7 +143,11 @@ function updateMermaid(o, dt, t){
   // 歌: プレイヤーを見つけると歌い出す。ひとふし歌うと、しばらく黙る
   o.quiet = Math.max(0, o.quiet - dt);
   const see = !pstat.dead && d < 40;
-  if(!o.singing && see && o.quiet <= 0){ o.singing = true; o.singT = 18; }
+  if(!o.singing && !pstat.dead && d <= 55){                                  // 先に歌い出した仲間がいれば、同じ曲を合わせて歌う
+    const lead = mmAll().find(m=> m !== o && !m.dead && !m.gone && m.singing && m.singT > .5 && Math.hypot(m.x - o.x, m.z - o.z) < 60);
+    if(lead){ o.singing = true; o.tune = lead.tune; o.singT = lead.singT; o.quiet = 0; }
+    else if(see && o.quiet <= 0){ o.singing = true; o.tune = o.song; o.singT = 18; }
+  }
   if(o.singing){ o.singT -= dt; if(o.singT <= 0 || pstat.dead || d > 55){ o.singing = false; o.quiet = 14; } }
   if(lured && o.rock) o.rock = null, o.state = 'swim';                      // 引き込むときは、岩から海へ下りる
   o.st -= dt;
@@ -238,7 +242,7 @@ function _mmAudio(){
   const vow = {}; for(const [k, F] of [['a', [[950, 7, 1], [1450, 9, .55], [3000, 12, .22]]], ['u', [[450, 6, 1], [1000, 9, .35], [2900, 12, .1]]]]){
     const inp = c.createGain(); vow[k] = inp; for(const [f, q, a] of F){ const b = c.createBiquadFilter(), g = c.createGain(); b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; g.gain.value = a*2.2; inp.connect(b).connect(g).connect(bus); } }
   const lfo = c.createOscillator(); lfo.frequency.value = 5.4; lfo.start();
-  return S.au = {c, out, bus, vow, lfo, T:0, i:0, beat:0};
+  return S.au = {c, out, bus, vow, lfo, T:0, i:0, song:-1};
 }
 function _mmSing(A, t, midi, dur, vol, vowel){
   const c = A.c, g = c.createGain(), lg = c.createGain(), f = 440*Math.pow(2, (midi - 69)/12);
@@ -250,20 +254,63 @@ function _mmHarp(A, t, midi, vol){
   const c = A.c, o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = 440*Math.pow(2, (midi - 69)/12);
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + 1.6); o.connect(g).connect(A.bus); o.start(t); o.stop(t + 1.65);
 }
+// ---- 3つの歌。人魚ごとにどれか1曲を歌う。曲は [時刻, 種類, 引数…] の並びにしておき、少しずつ鳴らす ----
+function _mmScore(n){
+  const S = mmState(); if(!S.scores) S.scores = []; if(S.scores[n]) return S.scores[n];
+  const ev = [], sing = (t, m, d, v, vw)=> ev.push([t, _mmSing, m, d, v, vw]), harp = (t, m, v)=> ev.push([t, _mmHarp, m, v]);
+  const len = [_mmSongChorus, _mmSongLullaby, _mmSongDeep][n](sing, harp);
+  ev.sort((a, b)=> a[0] - b[0]);
+  return S.scores[n] = {ev, len};
+}
+// 1「潮の合唱」: ハープに合わせた合唱
+function _mmSongChorus(sing, harp){
+  let t = 0, beat = 0;
+  for(const [m, len] of _MM_SONG){ const dur = len*_MM_STEP, ch = _MM_CHORD[Math.floor(beat/4) % _MM_CHORD.length];
+    sing(t, m, dur, .12, 'a'); sing(t + .04, m - (m % 12 === 4 || m % 12 === 11 ? 4 : 5), dur, .07, 'u');                // 主旋律と下のハーモニー
+    if(beat % 4 === 0){ sing(t, ch[2] + 12, _MM_STEP*4, .045, 'u'); sing(t, ch[1] + 12, _MM_STEP*4, .045, 'u'); }
+    for(let k=0;k<len*2;k++) harp(t + k*_MM_STEP/2, ch[k % ch.length] + 12, .05);
+    t += dur; beat += len; }
+  return t;
+}
+// 2「月夜の子守唄」: 3拍子・ニ長調。澄んだ声に下の声がそっと寄りそい、オルゴールが3拍を刻む
+function _mmSongLullaby(sing, harp){
+  const B = 60/88, mel = [[78,2],[81,1],[79,2],[76,1],[78,2],[74,1],[76,3],[78,2],[81,1],[86,2],[85,1],[83,2],[79,1],[81,3],[83,2],[81,1],[79,2],[78,1],[76,2],[79,1],[78,3],[76,2],[74,1],[73,2],[76,1],[74,6]];
+  const ch = [[50,57,62,66],[55,59,62,67],[50,57,62,66],[57,61,64,69],[50,57,62,66],[55,59,62,67],[55,59,62,67],[57,61,64,69],[55,59,62,67],[52,55,59,64],[50,57,62,66],[52,55,59,64],[57,61,64,67],[50,57,62,66],[50,57,62,66]];
+  let t = 0, beat = 0;
+  for(const [m, len] of mel){ const d = len*B; sing(t, m, d*.95, .13, 'a'); if(len >= 2) sing(t + .08, m - (m % 12 === 1 || m % 12 === 4 ? 3 : 4), d*.9, .045, 'u'); t += d; beat += len; }
+  for(let bar=0; bar*3 < beat; bar++){ const c = ch[bar % ch.length], s = bar*3*B; harp(s, c[0] + 12, .07); harp(s + B, c[2] + 24, .032); harp(s + B*2, c[3] + 24, .032); sing(s, c[1] + 12, B*2.9, .028, 'u'); }
+  return t + B*3;
+}
+// 3「深海の呼び声」: ゆっくり・半音のまじる妖しい旋律。後から追いかける声と、低い持続音、遠い鈴
+function _mmSongDeep(sing, harp){
+  const B = 60/58, mel = [[69,3],[70,1],[73,2],[74,2],[76,4],[77,2],[76,1],[74,1],[73,3],[70,1],[69,4],[76,2],[77,1],[80,1],[81,4],[80,2],[77,2],[76,3],[74,1],[73,2],[70,2],[69,6]];
+  let t = 0, beat = 0;
+  for(const [m, len] of mel){ const d = len*B; sing(t, m + 2, d, .11, len >= 3 ? 'a' : 'u'); sing(t + B*2, m - 10, d, .05, 'u'); t += d; beat += len; }
+  for(let k=0; k*4 < beat; k++){ const s = k*4*B, root = [47,47,48,47,52,50,48,47,47,48,47][k % 11]; sing(s, root, B*4.1, .09, 'u'); sing(s + .05, root + 7, B*4.1, .045, 'u');
+    for(let n=0;n<4;n++) harp(s + B*(n + .5), [83,86,87,90][(k + n*3) % 4] + (n % 2 ? 0 : 12), .018); if(k % 2) for(let n=0;n<8;n++) harp(s + B*3 + n*.07, [59,60,63,64,66,67,69,71][n] + 12, .022); }
+  return t + B*2;
+}
 function _mmSongTick(active){
-  const S = mmState(); let vol = 0;
-  if(active) for(const o of S.list) if(o.singing && !o.dead) vol = Math.max(vol, Math.max(0, 1 - Math.hypot(o.x - player.pos.x, o.z - player.pos.z)/50));
+  const S = mmState(); let vol = 0, who = null;                              // いちばん近くで歌っている人魚の曲を流す
+  if(active) for(const o of S.list) if(o.singing && !o.dead){ const v = Math.max(0, 1 - Math.hypot(o.x - player.pos.x, o.z - player.pos.z)/50); if(v > vol){ vol = v; who = o; } }
   if(!vol && !S.au) return;
   const A = _mmAudio(); if(!A || A.c.state !== 'running') return;
   const now = A.c.currentTime; A.out.gain.setTargetAtTime(Math.min(1, vol*1.5), now, .4);
-  if(!vol) return;
-  if(A.T < now){ A.T = now + .1; A.i = 0; A.beat = 0; }
-  while(A.T < now + .4){
-    const [m, len] = _MM_SONG[A.i], dur = len*_MM_STEP;
-    _mmSing(A, A.T, m, dur, .12, 'a'); _mmSing(A, A.T + .04, m - (m % 12 === 4 || m % 12 === 11 ? 4 : 5), dur, .07, 'u');                // 主旋律と下のハーモニー
-    const ch = _MM_CHORD[Math.floor(A.beat/4) % _MM_CHORD.length];
-    if(A.beat % 4 === 0){ _mmSing(A, A.T, ch[2] + 12, _MM_STEP*4, .045, 'u'); _mmSing(A, A.T, ch[1] + 12, _MM_STEP*4, .045, 'u'); }
-    for(let k=0;k<len*2;k++) _mmHarp(A, A.T + k*_MM_STEP/2, ch[k % ch.length] + 12, .05);
-    A.T += dur; A.beat += len; A.i = (A.i + 1) % _MM_SONG.length;
+  if(!who){ A.song = -1; return; }
+  const score = _mmScore(who.tune || 0);
+  if(A.song !== who.tune || A.T + score.len + 1 < now){ A.song = who.tune; A.T = now + .1; A.i = 0; }
+  if(A.i >= score.ev.length){ if(A.T + score.len >= now + .4) return; A.T += score.len; A.i = 0; }          // 1曲おわったら、くり返す
+  while(A.i < score.ev.length && A.T + score.ev[A.i][0] < now + .4){ const [at, f, ...a] = score.ev[A.i++]; if(A.T + at > now - .1) f(A, A.T + at, ...a); }
+}
+
+// ---- 大きな岩の当たり判定: 岩の形（回転・大きさ込み）から、向きごとの外周を測っておく ----
+function _bigRockR(r, x, z){
+  if(!r.prof){
+    const N = 36, pr = new Float32Array(N), P = ROCK.geo.attributes.position, v = new THREE.Vector3(), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(r.e[0]*.08, r.e[1]*2.1, r.e[2]*.08)), s = new THREE.Vector3(r.sc, r.sc*.7, r.sc);
+    for(let i=0;i<P.count;i++){ v.fromBufferAttribute(P, i).multiply(s).applyQuaternion(q); if(v.y < -r.sc*.15) continue; const k = Math.floor((Math.atan2(v.z, v.x) + Math.PI)/6.28319*N) % N; pr[k] = Math.max(pr[k], Math.hypot(v.x, v.z)); }
+    for(let k=0;k<N;k++) if(!pr[k]) pr[k] = r.sc*.85;
+    r.prof = pr;
   }
+  const N = r.prof.length, f = (Math.atan2(z - r.z, x - r.x) + Math.PI)/6.28319*N - .5, i = Math.floor(f), k = f - i;
+  return r.prof[(i + N) % N]*(1 - k) + r.prof[(i + 1) % N]*k;
 }
