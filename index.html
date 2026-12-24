@@ -4808,12 +4808,26 @@ const gravelTex = (()=>{
   }
   const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
 })();
+const sandTex = (()=>{
+  const S = 512, cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d'), img = c.createImageData(S, S), D = img.data, TAU = 6.283185;
+  for(let y=0;y<S;y++) for(let x=0;x<S;x++){
+    const u = x/S, v = y/S, warp = Math.sin(TAU*u*2 + Math.sin(TAU*v*3))*.9 + Math.sin(TAU*(u*5 + v*2))*.35, rip = Math.sin(TAU*v*9 + warp*2.2);      // 砂紋（つなぎ目が出ない周期）
+    const lum = rip*13 + (rip > .75 ? 8 : 0) + (Math.random() - .5)*34 + Math.sin(TAU*(u*3 - v*4))*4, q = Math.random(), i = (y*S + x)*4;
+    let r = 150, g = 124, b = 86; if(q < .08){ r = 86; g = 70; b = 50; } else if(q < .12){ r = 196; g = 180; b = 148; } else if(q < .14){ r = 66; g = 60; b = 52; }
+    D[i] = r + lum; D[i+1] = g + lum; D[i+2] = b + lum*.85; D[i+3] = 255;
+  }
+  c.putImageData(img, 0, 0);
+  const dot = (x, y, rx, ry, a, col)=>{ for(const ox of [-S,0,S]) for(const oy of [-S,0,S]){ c.fillStyle = 'rgba(50,38,22,.45)'; c.beginPath(); c.ellipse(x+ox+1.2, y+oy+1.6, rx, ry, a, 0, TAU); c.fill(); c.fillStyle = col; c.beginPath(); c.ellipse(x+ox, y+oy, rx, ry, a, 0, TAU); c.fill(); } };
+  for(let i=0;i<150;i++) dot(Math.random()*S, Math.random()*S, 1.4 + Math.random()*3.2, 1.1 + Math.random()*2, Math.random()*3, ['#8d8272','#b3a48a','#776a5a','#c9bda2','#9a8468'][i % 5]);
+  for(let i=0;i<26;i++){ const x = Math.random()*S, y = Math.random()*S, r = 2.5 + Math.random()*3.5, a = Math.random()*TAU; dot(x, y, r, r*.55, a, i % 3 ? '#e9dfc8' : '#d9b9a0'); c.strokeStyle = 'rgba(140,116,88,.7)'; c.lineWidth = .7; for(let k=-2;k<=2;k++){ c.beginPath(); c.moveTo(x - Math.cos(a)*r, y - Math.sin(a)*r); c.lineTo(x + Math.cos(a + k*.4)*r*.8, y + Math.sin(a + k*.4)*r*.8); c.stroke(); } }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+})();
 terrainMat.onBeforeCompile = sh=>{
-  sh.uniforms.tGravel = {value:gravelTex};
+  sh.uniforms.tGravel = {value:gravelTex}; sh.uniforms.tSand = {value:sandTex};
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aGravel;\nattribute float aSand;\nvarying float vGravel;\nvarying float vSand;\nvarying vec2 vGUv;')
                                    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGravel = aGravel; vSand = aSand; vGUv = uv;');
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tGravel;\nvarying float vGravel;\nvarying float vSand;\nvarying vec2 vGUv;')
-                                       .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(tGravel, vGUv*5.0).rgb*.95, vGravel);\n  float sn = texture2D(tGravel, vGUv*3.0).r;\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.66,.58,.42)*(.8 + .36*sn), vSand);');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tSand;\nuniform sampler2D tGravel;\nvarying float vGravel;\nvarying float vSand;\nvarying vec2 vGUv;')
+                                       .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(tGravel, vGUv*5.0).rgb*.95, vGravel);\n  diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(tSand, vGUv*2.3).rgb*(.82 + .28*texture2D(tSand, vGUv*.37).r), vSand);');
 };
 let terrainTexReady = false;
 {
@@ -4847,7 +4861,7 @@ function buildTerrain(cx, cz){
     const wet = smooth(WATER+.8, WATER-.3, y);                          // 水際〜水底は泥・砂
     _cc.lerp(COL.mud, wet);
     if(nearVil){ const hd = houseDist(x,z); let dm = hd < 10 ? 1 - smooth(5.5, 10, hd) : 0; dm = Math.max(dm, (1 - smooth(1.4, 2.8, pathDist(x,z)))*.95); if(dm > 0) _cc.lerp(COL.dirt, dm*.75); dirtMix = dm; }    // 家のまわりは踏み固められた土
-    const gv = smooth(WATER+.9, WATER-.15, y) * Math.max(1 - smooth(RIVER_W*.55, RIVER_W*1.0, riverLat(x,z)), smooth(-30, 12, seaD(x,z)));    // 海底も砂利の砂地。川底（と水際）は砂利。池の底は泥のまま
+    const gv = smooth(WATER+.9, WATER-.15, y) * Math.max(1 - smooth(RIVER_W*.55, RIVER_W*1.0, riverLat(x,z)), smooth(-30, 12, seaD(x,z)), pondsNear(x,z).some(p=> pondD(p, x, z) < p.r*1.15) ? 1 : 0);    // 海底も砂利の砂地。川底（と水際）は砂利。池の底は泥のまま
     grav[v] = gv; _cc.lerp(COL.gravel, gv);
     sandA[v] = smooth(-SAND_W-8, -SAND_W+4, seaD(x,z)) * (1 - smooth(8, 16, y - WATER));        // 砂地（海から50m）
     col[v*3] = _cc.r; col[v*3+1] = _cc.g; col[v*3+2] = _cc.b;
@@ -5601,7 +5615,7 @@ function pickKoiTarget(f){
   }
   for(let i=0;i<12;i++){                                                         // 近くの、十分に深い水の中の1点へ
     const a = rndW(0,6.283), r = rndW(4,16), tx = f.x + Math.cos(a)*r, tz = f.z + Math.sin(a)*r;
-    if(WATER - heightAt(tx,tz) > 1.3 && seaD(tx,tz) < -25){ f.tx = tx; f.tz = tz; f.tt = rndW(5,12); return; }
+    if(WATER - heightAt(tx,tz) > 1.3 && seaD(tx,tz) < -25 || f.free && WATER - heightAt(tx,tz) > .6){ f.tx = tx; f.tz = tz; f.tt = rndW(5,12); return; }
   }
   f.tx = f.x; f.tz = f.z; f.tt = 2;
 }
@@ -5640,7 +5654,7 @@ function updateWater(dt, t){
     const vt = f.fleeT > 0 ? f.cruise*2.4 : f.rest ? .04 : f.cruise*(Math.abs(diff) > 1 ? .55 : 1)*Math.min(1, dist/3 + .35)*(.85 + .2*Math.sin(t*.5 + f.ph));
     f.v += (vt*(fleeing0(f) ? 1 : f.burst ? 1.25 : .65) - f.v)*Math.min(1, dt*(f.burst ? 1.6 : .7));
     const nx = f.x + Math.sin(f.h)*f.v*dt, nz = f.z + Math.cos(f.h)*f.v*dt;
-    if(WATER - heightAt(nx,nz) > .9 && seaD(nx,nz) < -25){ f.x = nx; f.z = nz; } else { f.h += 2.4; pickKoiTarget(f); f.v *= .5; }
+    if(WATER - heightAt(nx,nz) > .9 && seaD(nx,nz) < -25 || f.free && WATER - heightAt(nx,nz) > .45){ f.x = nx; f.z = nz; } else { f.h += 2.4; pickKoiTarget(f); f.v *= .5; }
     const bed = heightAt(f.x,f.z), want = Math.max(bed + .3, WATER - .3 - f.lvl*.5);
     const py = f.y; f.y += (want - f.y)*Math.min(1, dt*1.2);
     const bl = f.mesh.scale.x, sBL = f.v/bl;                           // 体長あたりの速度
@@ -6691,7 +6705,7 @@ function buildFish(){                                                  // 魚肉
 
 // ---------- 遺跡（参考イラスト: 柱とペディメントの正面、アーチ門、両脇の壁龕、崩れた石積み）----------
 // スタート付近の1か所に加えて、世界のあちこちに、まれに遺跡がある。近づくとその場所のチャンクと一緒に現れる。
-const inv = {sword:true, equipped:true, book:false, iron:0, gold:0, upg:{sword:0, katana:0}, meat:0, fish:0, potion:0, stick:0, mana:0, string:0, stone:0, arrow:0, bow:false, bowEq:false, katana:false, kind:'sword', carrot:0, corn:0, hide:0, helm:0, coat:0, helmOn:0, coatOn:0, camp:0, slots:['sword', null, null, null, null, null], hand:0, seen:{sword:1}};      // 剣は枠に入り、金貨・干し肉・魚肉は個数で持つ
+const inv = {sword:true, equipped:true, book:false, iron:0, gold:0, upg:{sword:0, katana:0}, meat:0, fish:0, potion:0, stick:0, mana:0, string:0, stone:0, arrow:0, bow:false, bowEq:false, katana:false, kind:'sword', carrot:0, corn:0, hide:0, helm:0, coat:0, helmOn:0, coatOn:0, camp:0, rod:0, rod2:0, f_funa:0, f_oikawa:0, f_ugui:0, f_aji:0, f_saba:0, f_koi:0, f_hirame:0, f_tai:0, slots:['sword', null, null, null, null, null], hand:0, seen:{sword:1}};      // 剣は枠に入り、金貨・干し肉・魚肉は個数で持つ
 let bagOpen = false;
 scene.add(camera);                                                     // 手に持つ剣をカメラに付けるため
 const ruinState = new Map();                                           // 宝箱を開けたかどうか（遺跡ごとに覚えておく）
@@ -8887,7 +8901,7 @@ function updateSea(c, dt, t){
       if(Math.random() < (turtle ? (c.onLand ? .5 : .2) : hira ? .65 : c.sp === 'tai' ? .3 : .08)){ c.rest = hira ? rndS(5,14) : turtle && c.onLand ? rndS(6,16) : rndS(2,6); c.tt = c.rest; }
       else for(let i=0;i<20;i++){ const toShore = turtle && !c.onLand && Math.random() < .35, a = toShore ? Math.atan2(-SEA_DIR.z, -SEA_DIR.x) + rndS(-.6,.6) : rndS(0,6.283), r = toShore ? rndS(14,40) : c.school ? rndS(8,24) : turtle ? rndS(6,24) : rndS(4,16), x = c.x + Math.cos(a)*r, z = c.z + Math.sin(a)*r;
         const wantWater = turtle && (c.onLand ? Math.random() < .55 : Math.random() < .6);                                   // ウミガメはふだん沖を泳ぐ。浜に上がっても、やがて水へ戻る
-        if(seaOK(c.sp,x,z) && (toShore ? heightAt(x,z) > WATER + .1 : (!wantWater || WATER - heightAt(x,z) > 1.1))){ c.tx = x; c.tz = z; c.tt = rndS(6,14); break; } }
+        if((seaOK(c.sp,x,z) || c.free && WATER - heightAt(x,z) > .6) && (toShore ? heightAt(x,z) > WATER + .1 : (!wantWater || WATER - heightAt(x,z) > 1.1))){ c.tx = x; c.tz = z; c.tt = rndS(6,14); break; } }
     }
     vx = c.tx-c.x; vz = c.tz-c.z; const vl = Math.hypot(vx,vz)||1; vx /= vl; vz /= vl;
   }
@@ -8908,7 +8922,7 @@ function updateSea(c, dt, t){
   c.v += (vt - c.v)*Math.min(1, dt*(flee ? 4 : gait && !c.burst ? .9 : 1.8));
   if(c.kb){ c.kb.t -= dt; c.x += c.kb.x*dt; c.z += c.kb.z*dt; if(c.kb.t <= 0) c.kb = null; }
   const nx2 = c.x + Math.sin(c.h)*c.v*dt, nz2 = c.z + Math.cos(c.h)*c.v*dt;
-  if(seaOK(c.sp, nx2, nz2)){ c.x = nx2; c.z = nz2; } else { c.h += 2.3; c.tt = 0; c.v *= .4; }
+  if(seaOK(c.sp, nx2, nz2) || c.free && WATER - heightAt(nx2, nz2) > .4){ c.x = nx2; c.z = nz2; } else { c.h += 2.3; c.tt = 0; c.v *= .4; }
   const hb = heightAt(c.x, c.z); let wy;
   if(turtle){ c.onLand = hb > WATER - .12; wy = c.onLand ? hb + .02 : Math.max(hb + .2, WATER - .28 - .3*(.5 + .5*Math.sin(t*.1 + c.ph*3)) + .26*Math.pow(Math.max(0, Math.sin(t*.16 + c.ph*5)), 8));
     if(c.deep && !c.onLand && WATER - hb > 3 && Math.sin(t*.07 + c.ph*5) < .75) wy = hb + .9 + .4*Math.sin(t*.2 + c.ph); }   // 深場のカメは底の近くで過ごし、ときどき息つぎに上がる   // ふだんは少し沈んで泳ぎ、ときどき水面で息つぎ
@@ -9489,6 +9503,7 @@ function _renderGear0(){
 }
 // ---- バッグ: 持ち物とクラフト ----
 function bagExtraSlot(i){
+  if(i >= 18) return fsBagSlot(i);
   if(i === 16 && inv.hide > 0) return `${icoImg('hide')}<span class="cnt">${inv.hide}</span>`;
   if(i === 17 && (inv.helm || inv.coat)) return `${icoImg(inv.helm ? 'helmet' : 'coat')}${(inv.helm && inv.helmOn) || (inv.coat && inv.coatOn) ? '<span class="eq">装備中</span>' : ''}`;
   if(i === 15 && inv.camp > 0) return `${icoImg('camp')}<span class="cnt">${inv.camp}</span>`;
@@ -9505,6 +9520,7 @@ function bagExtraSlot(i){
   return '';
 }
 function bagExtraDetail(i){
+  if(i >= 18) return fsBagDetail(i);
   if(i === 16 && inv.hide > 0) return `<h3>獣皮 <small style="font-size:13px;opacity:.8">×${inv.hide}</small></h3>`;
   if(i === 17 && (inv.helm || inv.coat)) return armorDetail();
   if(i === 15 && inv.camp > 0) return `<h3>焚き火 <small style="font-size:13px;opacity:.8">×${inv.camp}</small></h3><p class="desc">組んである薪と囲いの石。スロットに入れて持ち、G キーで置く。F キーと火のマナ${FIRE_COST}で火がつく。</p>`;
@@ -9528,7 +9544,7 @@ function renderCraft(){
     <div class="urow"><span>${icoImg('bow',26)}弓を作る <small>木の棒10本＋糸10個（棒${inv.stick}・糸${inv.string}）${inv.bow ? '　作成済み' : ''}</small></span><button id="craftBow" ${canB ? '' : 'disabled'}>作る</button></div>
     <div class="urow"><span>${icoImg('arrow',26)}矢を作る <small>木の棒4本＋石4個で 5本（棒${inv.stick}・石${inv.stone}）</small></span><button id="craftArrow" ${canA ? '' : 'disabled'}>作る</button></div>`);
   document.getElementById('craftBow').onclick = ()=>{ if(inv.bow || inv.stick < 10 || inv.string < 10) return; inv.stick -= 10; inv.string -= 10; inv.bow = true; Snd.sfx('coin'); toast('弓を作った！ バッグで装備できる'); renderGear(); renderBag(); };
-  hbCraftRow(); armorCraftRow();
+  hbCraftRow(); armorCraftRow(); fsCraftRow();
   document.getElementById('craftArrow').onclick = ()=>{ if(inv.stick < 4 || inv.stone < 4) return; inv.stick -= 4; inv.stone -= 4; inv.arrow += 5; Snd.sfx('coin'); toast('矢を5本作った'); renderGear(); renderBag(); };
 }
 
@@ -9564,6 +9580,8 @@ function itemIcon(type){
     else if(type === 'camp'){ o = hbCampModel(); rot = [.5,.4,0]; }
     else if(type === 'hide'){ o = buildHideMesh(); rot = [.3,.2,0]; }
     else if(type === 'helmet'){ o = buildHelmet(.2, .21, .2); rot = [.25,-.6,0]; }
+    else if(fsIsRod(type)){ o = fsRodObj(type); rot = [.2,.5,-Math.PI/4]; }
+    else if(fsIsFish(type)){ o = fsFishObj(type.slice(2)); rot = [.1,-.25,.25]; }
     else if(type === 'coat'){ o = buildVest(playerRig) || new THREE.Group(); rot = [0,-.4,0]; }
     else o = new THREE.Group();
     const pv = new THREE.Group(); pv.add(o); pv.rotation.set(rot[0], rot[1], rot[2]); sc.add(pv); pv.updateMatrixWorld(true);
@@ -13253,6 +13271,7 @@ function damageCreature(c, dmg, ranged){
   else for(const k of koi) if(!k.dead && k.mesh.position.distanceTo(player.pos) < 10) k.fleeT = 3;   // 近くの鯉は驚いて逃げる
 }
 function attack(){
+  if(fsClick()) return;
   if(inv.bowEq) return;
   if(!playing || bagOpen || pstat.dead || pstat.atkCd > 0 || mmLured()) return;
   const kt0 = inv.equipped && inv.kind === 'katana'; pstat.atkCd = kt0 ? .3 : .45; heldSwing = heldMax = (inv.equipped ? (kt0 ? .3 : .42) : .34); swingKind = 0; punchSide ^= 1;
@@ -13295,7 +13314,7 @@ function special(){
 addEventListener('contextmenu', e=> e.preventDefault());
 addEventListener('mousedown', e=>{
   if(!playing || performance.now() - pstat.startedAt < 250) return;
-  if(e.button === 0) attack(); else if(e.button === 2){ if(!tryPickApple()) special(); }
+  if(e.button === 0) attack(); else if(e.button === 2){ if(!fsRelease() && !tryPickApple()) special(); }
 });
 addEventListener('keydown', e=>{ if(e.code === 'KeyR') special(); });
 
@@ -13406,7 +13425,7 @@ function updateCombat(dt, t){
   for(let i=horses.length-1;i>=0;i--) if(horses[i].gone) horses.splice(i,1);
   for(let i=rabbits.length-1;i>=0;i--) if(rabbits[i].gone) rabbits.splice(i,1);
   updateSeaAll(dt, t, playing && !bagOpen); updateEnvLife(dt, t); updateSpiders(dt, t, playing && !bagOpen); updateOnis(dt, t, playing && !bagOpen); updateWitches(dt, t, playing && !bagOpen); shoreTick(dt, t); updateBow(dt, t);
-  updateMermaids(dt, t); updateDrops(dt, t);
+  updateMermaids(dt, t); updateDrops(dt, t); fsUpdate(dt, t);
   for(let i=boars.length-1;i>=0;i--) if(boars[i].gone) boars.splice(i,1);
   for(let i=slimes.length-1;i>=0;i--) if(slimes[i].gone) slimes.splice(i,1);
   for(let i=skeletons.length-1;i>=0;i--) if(skeletons[i].gone) skeletons.splice(i,1);
@@ -13603,7 +13622,7 @@ let skinId = 'male'; try{ skinId = localStorage.getItem('grass_skin') === 'femal
 const skinRigs = {};
 let eyeHex = 'default', bustS = 1, eyeShape = 'std', hairColor = 'default', sailorRibbon = '#c7141f';
 try{ eyeHex = localStorage.getItem('grass_eye') || 'default'; bustS = Math.max(0, Math.min(2.6, +localStorage.getItem('grass_bust'))); if(!(bustS >= 0) || localStorage.getItem('grass_bust') === null) bustS = 1; }catch(e){}
-const GAME_VERSION = '6.0.1';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
+const GAME_VERSION = '6.1';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
 let outfitId = 'default', accHP = false, accGL = false;
 const DESIGN_DEFAULT = {
   blazer:{jacket:'#131317', ribbon:'#c7141f', button:'#d9b333', pattern:'check', skirtBase:'#292930', skirtLine:'#454550', skirtAccent:'#611c2b'},
@@ -14068,7 +14087,7 @@ function updatePlayerRig(dt, t){
 // ---------- バッグ（B キー）: 剣はインベントリの枠に入り、金貨は開いたとき数がカウントされる ----------
 const bagEl = document.getElementById('bag'), slotsEl = document.getElementById('slots'), detailEl = document.getElementById('detail'), goldNumEl = document.getElementById('goldnum');
 let swordIcon = null, goldAnim = 0, selSlot = 0;
-const SLOT_COUNT = 18;
+const SLOT_COUNT = 30;
 function renderBag(){ _renderBag0(); hbBagExtra(); armorBagExtra(); }
 function _renderBag0(){
   slotsEl.innerHTML = '';
@@ -14526,8 +14545,8 @@ function crabPincer(fore, sc){
 // ※ renderGear などがこの行より前に呼ぶので、関数宣言と var だけで書く
 var _hbEl, _hbCam, _hbRig, _hbShown;           // 初期値は書かない（この行より前に使われるため）
 setTimeout(()=> renderGear(), 600);                   // アイコンが描けるようになってから枠を描き直す
-function hbName(id){ return {sword:'剣', katana:'刀', bow:'弓', meat:'干し肉', fish:'魚肉', potion:'回復薬', apple:'リンゴ', carrot:'ニンジン', corn:'トウモロコシ', camp:'焚き火'}[id] || ''; }
-function hbOrder(){ return ['sword','katana','bow','meat','fish','potion','apple','carrot','corn','camp']; }
+function hbName(id){ if(fsIsItem(id)) return fsItemName(id); return {sword:'剣', katana:'刀', bow:'弓', meat:'干し肉', fish:'魚肉', potion:'回復薬', apple:'リンゴ', carrot:'ニンジン', corn:'トウモロコシ', camp:'焚き火'}[id] || ''; }
+function hbOrder(){ return ['sword','katana','bow','meat','fish','potion','apple','carrot','corn','camp'].concat(fsOrder()); }
 function hbIsFood(id){ return ['meat','fish','potion','apple','carrot','corn'].indexOf(id) >= 0; }
 function hbIsWeapon(id){ return id === 'sword' || id === 'katana' || id === 'bow'; }
 function hbCount(id){ return hbIsWeapon(id) ? (inv[id] ? 1 : 0) : (inv[id] || 0); }
@@ -14576,7 +14595,7 @@ function hbRender(){
     html += `<div style="position:relative;width:56px;height:56px;border-radius:9px;background:rgba(12,18,14,${on ? .72 : .46});border:2px solid ${on ? '#ffd24a' : 'rgba(255,255,255,.4)'};box-shadow:${on ? '0 0 10px rgba(255,210,74,.7)' : 'none'}">
       <span style="position:absolute;left:4px;top:1px">${i + 1}</span>
       ${id ? `<span style="position:absolute;left:8px;top:8px;width:36px;height:36px;opacity:${n > 0 ? 1 : .25}">${icoImg(id, 36)}</span>` : ''}
-      ${id && !hbIsWeapon(id) ? `<span style="position:absolute;right:4px;bottom:1px;font-size:12px">${n}</span>` : ''}</div>`;
+      ${id && !hbIsWeapon(id) && !fsIsRod(id) ? `<span style="position:absolute;right:4px;bottom:1px;font-size:12px">${n}</span>` : ''}</div>`;
   }
   _hbEl.innerHTML = html;
 }
@@ -14587,7 +14606,7 @@ addEventListener('keydown', e=>{
 });
 // バッグ: 選んでいる物を入れる枠を決めるボタンと、焚き火の枠
 function hbBagExtra(){
-  const map = {0:'sword', 1:'meat', 2:'fish', 3:'potion', 7:'bow', 9:'apple', 10:'carrot', 11:'corn', 12:'katana', 15:'camp'}, id = map[selSlot];
+  const map = {0:'sword', 1:'meat', 2:'fish', 3:'potion', 7:'bow', 9:'apple', 10:'carrot', 11:'corn', 12:'katana', 15:'camp'}, id = selSlot >= 18 ? fsSlotId(selSlot) : map[selSlot];
   if(!id || hbCount(id) <= 0) return;
   let html = '<div style="margin-top:10px;font-size:13px">スロットに入れる ';
   for(let i=0;i<6;i++) html += `<button data-hb="${i}" style="margin:2px;min-width:30px;${inv.slots[i] === id ? 'outline:2px solid #ffd24a' : ''}">${i + 1}</button>`;
@@ -14630,8 +14649,8 @@ function hbHandUpdate(R){
     _hbShown = want;
     for(const h of [_hbCam, _hbRig]) while(h.children.length) h.remove(h.children[0]);
     if(want){
-      const a = hbModel(want); a.scale.setScalar(want === 'camp' ? .28 : .2); _hbCam.add(a);
-      const b = hbModel(want); b.scale.setScalar(want === 'camp' ? .42 : .26); _hbRig.add(b);
+      const a = fsIsItem(want) ? fsHeld(want, true) : hbModel(want); a.scale.setScalar(fsIsItem(want) ? 1 : want === 'camp' ? .28 : .2); _hbCam.add(a);
+      const b = fsIsItem(want) ? fsHeld(want, false) : hbModel(want); b.scale.setScalar(fsIsItem(want) ? 1 : want === 'camp' ? .42 : .26); _hbRig.add(b);
     }
   }
   _hbCam.visible = !!want && viewMode === 0 && !bagOpen;
@@ -15234,9 +15253,9 @@ function updateRFish(dt, t){
     const dp = Math.hypot(f.x-player.pos.x, f.z-player.pos.z); f.m.visible = dp < 80; if(dp > 70) continue;
     const L = f.lead;
     if(!leads.has(L)){ leads.add(L); L.tt -= dt;
-      if(L.tt <= 0 || Math.hypot(L.tx-L.x, L.tz-L.z) < 1){ L.tt = rndS(4,9); for(let k=0;k<10;k++){ const a = rndS(0,6.283), r = rndS(3,12), x = L.x + Math.cos(a)*r, z = L.z + Math.sin(a)*r; if(_rfWet(x,z)){ L.tx = x; L.tz = z; break; } } }
+      if(L.tt <= 0 || Math.hypot(L.tx-L.x, L.tz-L.z) < 1){ L.tt = rndS(4,9); for(let k=0;k<10;k++){ const a = rndS(0,6.283), r = rndS(3,12), x = L.x + Math.cos(a)*r, z = L.z + Math.sin(a)*r; if(_rfWet(x,z) || L.free && WATER - heightAt(x,z) > .5){ L.tx = x; L.tz = z; break; } } }
       let d = Math.atan2(L.tx-L.x, L.tz-L.z) - L.h; d = Math.atan2(Math.sin(d), Math.cos(d)); L.h += Math.max(-dt*1.6, Math.min(dt*1.6, d));
-      const nx = L.x + Math.sin(L.h)*L.v*dt, nz = L.z + Math.cos(L.h)*L.v*dt; if(_rfWet(nx,nz)){ L.x = nx; L.z = nz; } else { L.h += 2.2; L.tt = 0; } }
+      const nx = L.x + Math.sin(L.h)*L.v*dt, nz = L.z + Math.cos(L.h)*L.v*dt; if(_rfWet(nx,nz) || L.free && WATER - heightAt(nx,nz) > .45){ L.x = nx; L.z = nz; } else { L.h += 2.2; L.tt = 0; } }
     f.flee -= dt;
     const c = Math.cos(L.h), s = Math.sin(L.h), gx = L.x + c*f.ox + s*f.oz, gz = L.z - s*f.ox + c*f.oz;
     let vx = gx - f.x, vz = gz - f.z; const gap = Math.hypot(vx, vz);
@@ -16053,6 +16072,216 @@ function _mmMount(dt, list){
     return;
   }
 }
+
+// ===== 釣り（patch81 が index.html の末尾に差し込む）=====
+// ※ 起動の途中から呼ばれるので、関数宣言だけで書く
+function fsState(){ return window._fsS || (window._fsS = {st:null, bob:null, line:null, el:null}); }
+function fsKinds(){ return ['funa','oikawa','ugui','aji','saba','koi','hirame','tai']; }            // この順にバッグの枠 19〜26
+function fsName(sp){ return {funa:'フナ', oikawa:'オイカワ', ugui:'ウグイ', aji:'アジ', saba:'サバ', koi:'コイ', hirame:'ヒラメ', tai:'タイ'}[sp]; }
+function fsRodName(id){ return id === 'rod2' ? '普通の釣り竿' : '素朴な釣り竿'; }
+function fsIsRod(id){ return id === 'rod' || id === 'rod2'; }
+function fsIsFish(id){ return typeof id === 'string' && id.slice(0, 2) === 'f_'; }
+function fsIsItem(id){ return fsIsRod(id) || fsIsFish(id); }
+function fsItemName(id){ return fsIsRod(id) ? fsRodName(id) : fsIsFish(id) ? fsName(id.slice(2)) : ''; }
+function fsOrder(){ return ['rod','rod2'].concat(fsKinds().map(s=> 'f_' + s)); }
+function fsSlotId(i){ if(i === 18) return inv.rod2 ? 'rod2' : inv.rod ? 'rod' : undefined; const sp = fsKinds()[i - 19]; return sp ? 'f_' + sp : undefined; }
+function fsBagSlot(i){
+  const id = fsSlotId(i); if(!id || !(inv[id] > 0)) return '';
+  return `${icoImg(id)}${fsIsFish(id) ? `<span class="cnt">${inv[id]}</span>` : ''}`;
+}
+function fsBagDetail(i){
+  const id = fsSlotId(i); if(!id || !(inv[id] > 0)) return '';
+  return `<h3>${fsItemName(id)}${fsIsFish(id) ? ` <small style="font-size:13px;opacity:.8">×${inv[id]}</small>` : ''}</h3>`;
+}
+function fsCraftRow(){
+  const up = document.getElementById('upg'); if(!up) return;
+  const c1 = !inv.rod && !inv.rod2 && inv.stick >= 7 && inv.string >= 7, c2 = inv.rod && !inv.rod2 && inv.stick >= 10 && inv.string >= 10;
+  up.insertAdjacentHTML('beforeend', `
+    <div class="urow"><span>${icoImg('rod',26)}素朴な釣り竿を作る <small>木の棒7本＋糸7個（棒${inv.stick}・糸${inv.string}）${inv.rod || inv.rod2 ? '　作成済み' : ''}</small></span><button id="craftRod" ${c1 ? '' : 'disabled'}>作る</button></div>
+    <div class="urow"><span>${icoImg('rod2',26)}普通の釣り竿を作る <small>素朴な釣り竿＋木の棒10本＋糸10個${inv.rod2 ? '　作成済み' : ''}</small></span><button id="craftRod2" ${c2 ? '' : 'disabled'}>作る</button></div>`);
+  const done = msg=>{ Snd.sfx('coin'); toast(msg); renderGear(); renderBag(); };
+  document.getElementById('craftRod').onclick = ()=>{ if(inv.rod || inv.rod2 || inv.stick < 7 || inv.string < 7) return; inv.stick -= 7; inv.string -= 7; inv.rod = 1; done('素朴な釣り竿を作った！'); };
+  document.getElementById('craftRod2').onclick = ()=>{ if(!inv.rod || inv.rod2 || inv.stick < 10 || inv.string < 10) return; inv.stick -= 10; inv.string -= 10; inv.rod = 0; inv.rod2 = 1;
+    const i = inv.slots.indexOf('rod'); if(i >= 0) inv.slots[i] = 'rod2'; done('普通の釣り竿を作った！'); };
+}
+// ---- モデル ----
+function fsRodObj(id){                                                    // 素朴な竿は延べ竿（竹の一本竿・糸は先に結ぶ）、普通の竿はリール竿
+  const g = new THREE.Group(), fine = id === 'rod2', L = fine ? 1.7 : 2.0;
+  const mat = (c, s)=> new THREE.MeshPhongMaterial({color:c, shininess:s === undefined ? (fine ? 70 : 14) : s});
+  const add = (geo, m, x, y, z)=>{ const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
+  const cyl = (r0, r1, h, y, m, x, z)=> add(new THREE.CylinderGeometry(r1, r0, h, 10), m, x || 0, y, z || 0);
+  if(fine){
+    const blank = mat(0x1d2b45, 90), cork = mat(0xc8985c, 6), metal = mat(0xc9ccd2, 110), black = mat(0x202228, 50);
+    cyl(.018, .004, L, L/2, blank);
+    cyl(.03, .028, .2, .1, cork); cyl(.033, .033, .02, .01, black); cyl(.022, .022, .16, .28, black); cyl(.028, .027, .12, .42, cork); cyl(.026, .02, .03, .5, metal);      // コルクの握りとリールシート
+    cyl(.009, .009, .11, .28, metal, 0, -.055).rotation.x = Math.PI/2;                                          // リールの脚
+    cyl(.045, .03, .09, .275, black, 0, -.125);                                                                  // 胴
+    cyl(.052, .052, .018, .33, metal, 0, -.125); cyl(.038, .038, .05, .36, mat(0xf2f2ec, 30), 0, -.125); cyl(.048, .048, .014, .392, metal, 0, -.125);      // 糸を巻いたスプール
+    const bail = add(new THREE.TorusGeometry(.062, .004, 6, 20, Math.PI*1.15), metal, 0, .35, -.125); bail.rotation.x = Math.PI/2; bail.rotation.z = Math.PI*.9;      // ベール
+    cyl(.007, .007, .09, .265, metal, .07, -.125).rotation.z = Math.PI/2; cyl(.007, .007, .08, .235, metal, .115, -.125); cyl(.016, .016, .05, .195, black, .115, -.125);      // ハンドル
+    for(let i=0;i<6;i++){ const y = [.72, .98, 1.2, 1.39, 1.55, 1.69][i], r = .028 - i*.0035; const ring = add(new THREE.TorusGeometry(r, .0035, 6, 16), metal, 0, y, -r - .012); ring.rotation.x = Math.PI/2; cyl(.003, .003, r*.9, y, black, 0, -.012).rotation.x = Math.PI/2; }      // ガイド
+    const tip = new THREE.Object3D(); tip.name = 'tip'; tip.position.set(0, L, -.02); g.add(tip);
+  } else {
+    const bamboo = mat(0xb9954f), dark = mat(0x6e5426);
+    const n = 7; for(let i=0;i<n;i++){ const a = i/n, b = (i + 1)/n, r = k=> .019*(1 - k) + .0035*k; cyl(r(a), r(b), L/n, L*(a + b)/2, bamboo); if(i) cyl(r(a)*1.25, r(a)*1.25, .016, L*a, dark); }      // 節のある竹
+    cyl(.022, .021, .24, .12, mat(0x8a6a44, 4)); for(let k=0;k<6;k++) cyl(.0235, .0235, .012, .03 + k*.038, dark);      // 手元に巻いたひも
+    cyl(.006, .006, .03, L + .012, mat(0xd8342a, 30));                                                             // 穂先の糸結び
+    const tip = new THREE.Object3D(); tip.name = 'tip'; tip.position.y = L + .02; g.add(tip);
+  }
+  return g;
+}
+function fsFishObj(sp){                                                        // 横向き（右が頭）にした魚。大きさは長さ1にそろえる
+  let o;
+  if(sp === 'koi'){ o = new THREE.Group(); o.add(new THREE.Mesh(buildKoiBody(), koiBodyMat), new THREE.Mesh(buildKoiFins(), koiFinMat)); }
+  else if(sp === 'funa' || sp === 'oikawa' || sp === 'ugui') o = rfFish(sp, false);
+  else o = buildSeaFish(sp).g;
+  const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), Math.PI/2);
+  if(sp === 'hirame') q.setFromAxisAngle(new THREE.Vector3(0,0,1), Math.PI/2).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0), Math.PI/2));      // ヒラメは上から見た形
+  const turn = new THREE.Group(), w = new THREE.Group(); turn.add(o); turn.quaternion.copy(q); w.add(turn); w.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(w), c = new THREE.Vector3(), s = new THREE.Vector3(); box.getCenter(c); box.getSize(s);
+  const k = 1/Math.max(s.x, s.y, .001); w.scale.setScalar(k); turn.position.sub(c);
+  w.traverse(m=>{ m.frustumCulled = false; });
+  return w;
+}
+function fsModel(id){ return fsIsRod(id) ? fsRodObj(id) : fsFishObj(id.slice(2)); }
+function fsHeld(id, inCam){                                                     // 手に持つモデル
+  const w = new THREE.Group(), o = fsModel(id);
+  if(fsIsRod(id)){ const d = inCam ? new THREE.Vector3(-.28, .42, -1) : new THREE.Vector3(0, .55, 1); o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), d.normalize()); o.position.addScaledVector(d, -.12); if(!inCam) o.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), Math.PI)); }
+  else o.scale.multiplyScalar(inCam ? .34 : .42);
+  w.add(o);
+  if(inCam) w.quaternion.setFromEuler(new THREE.Euler(.25, -.5, .1)).invert();   // 手元のグループの傾きを打ち消す
+  return w;
+}
+// ---- 竿を投げる・放流する場所 ----
+function fsReach(rod){ return rod === 'rod2' ? 18 : 7; }                             // リール竿は遠くまで投げられる
+function fsAim(max){
+  const h = Math.max(.4, player.pos.y - WATER), base = Math.max(2.5, Math.min(max, player.pitch < -.06 ? h/Math.tan(-player.pitch) : max*.65));
+  const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw);
+  for(let k=0;k<=18;k++) for(const sg of [1,-1]){ const d = base + sg*k; if(d < 2 || d > max) continue; const x = player.pos.x + fx*d, z = player.pos.z + fz*d; if(WATER - heightAt(x, z) > .35) return {x, z}; }
+  return null;
+}
+function fsClear(){
+  const S = fsState();
+  if(S.bob){ scene.remove(S.bob); scene.remove(S.line); S.bob = S.line = null; }
+  if(S.el) S.el.style.display = 'none';
+  S.st = null;
+}
+function fsCast(){
+  const S = fsState(), p = fsAim(fsReach(heldItem())); if(!p) return;
+  const bob = new THREE.Group();
+  for(const [c, a] of [[0xd8342a, 0], [0xf2f2ee, Math.PI/2]]) bob.add(new THREE.Mesh(new THREE.SphereGeometry(.09, 12, 8, 0, 6.2832, a, Math.PI/2), new THREE.MeshPhongMaterial({color:c, shininess:80})));
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(.012, .012, .12, 6), new THREE.MeshPhongMaterial({color:0x222222})); stem.position.y = .12; bob.add(stem);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(13*3), 3));
+  const line = new THREE.Line(g, new THREE.LineBasicMaterial({color:0xf4f4f4, transparent:true, opacity:.75})); line.frustumCulled = false;
+  scene.add(bob); scene.add(line); S.bob = bob; S.line = line;
+  S.st = {mode:'fly', t:0, x:p.x, z:p.z, from:new THREE.Vector3(player.pos.x, player.pos.y, player.pos.z), rod:heldItem(), fish:null};
+  bob.position.copy(S.st.from); Snd.sfx('swing'); heldSwing = heldMax = .42; swingKind = 0;
+}
+// ---- 魚 ----
+function fsList(rod){
+  const out = [];
+  if(rod === 'rod2') for(const f of koi) if(!f.dead && !f.gone) out.push({o:f, sp:'koi', t:'koi'});
+  for(const f of rfish) if(!f.dead && !f.gone) out.push({o:f, sp:f.sp, t:'r'});
+  for(const f of seaMobs) if(!f.dead && !f.gone && (f.sp === 'aji' || f.sp === 'saba' || (rod === 'rod2' && (f.sp === 'hirame' || f.sp === 'tai')))) out.push({o:f, sp:f.sp, t:'sea'});
+  return out;
+}
+function fsMesh(F){ return F.t === 'koi' ? F.o.mesh : F.t === 'r' ? F.o.m : F.o.g; }
+function fsLen(F){ return F.t === 'koi' ? F.o.mesh.scale.x : F.t === 'r' ? rfSpec(F.sp).len*F.o.sc : SEA_SPEC[F.sp].L*F.o.baseScale; }
+function fsScare(F){ if(F.o.dead || F.o.gone) return; if(F.t === 'r') F.o.flee = 2.5; else F.o.fleeT = 3; }
+function fsTake(F){ if(F.t === 'r') _rfDrop(F.o); else { scene.remove(fsMesh(F)); F.o.gone = true; } }
+function fsBite(){
+  const S = fsState(), s = S.st, len = fsLen(s.fish);
+  s.mode = 'bite'; s.t = 0; s.u = 0; s.dir = 1; s.hits = 0;
+  s.need = len < .55 ? 1 : len < .9 ? 2 : 3;                                  // 大きい魚ほど、合わせる回数が多く・的が狭く・針が速い
+  s.zw = Math.max(.09, Math.min(.27, .34 - len*.2)); s.speed = .6 + len*.65; s.zc = .2 + Math.random()*.6;
+  Snd.sfx('splash', .8); burst(new THREE.Vector3(s.x, WATER + .05, s.z), 0xdff4ff, 14, 2);
+  if(!S.el){
+    const e = document.createElement('div'); e.style.cssText = 'position:fixed;left:50%;bottom:96px;transform:translateX(-50%);width:300px;z-index:6;pointer-events:none;text-align:center;color:#ffd24a;font:700 14px system-ui,sans-serif;text-shadow:0 1px 3px #000';
+    e.innerHTML = '<div></div><div style="position:relative;height:18px;border-radius:9px;background:rgba(12,18,14,.7);border:2px solid rgba(255,255,255,.6);overflow:hidden"><div style="position:absolute;top:0;bottom:0;background:#4ecb5a"></div><div style="position:absolute;top:0;bottom:0;width:4px;margin-left:-2px;background:#fff"></div></div>';
+    document.body.appendChild(e); S.el = e;
+  }
+  S.el.style.display = 'block'; fsDraw();
+}
+function fsDraw(){
+  const S = fsState(), s = S.st, bar = S.el.children[1];
+  S.el.children[0].textContent = '●'.repeat(s.hits) + '○'.repeat(s.need - s.hits);
+  bar.children[0].style.left = ((s.zc - s.zw/2)*100) + '%'; bar.children[0].style.width = (s.zw*100) + '%'; bar.children[1].style.left = (s.u*100) + '%';
+}
+function fsFail(){ const s = fsState().st; if(s.fish){ fsScare(s.fish); popText(new THREE.Vector3(s.x, WATER + .4, s.z), '逃げられた…', '#cfe0ff'); } fsClear(); }
+function fsCatch(){
+  const s = fsState().st, F = s.fish, id = 'f_' + F.sp, fine = s.rod === 'rod2';
+  const gold = fine ? 3 + Math.floor(Math.random()*8) : 1 + Math.floor(Math.random()*3);      // おまけの金貨
+  fsTake(F); inv[id] = (inv[id] || 0) + 1; inv.gold += gold;
+  Snd.sfx('splash'); Snd.sfx('coin'); burst(new THREE.Vector3(s.x, WATER + .1, s.z), 0xdff4ff, 24, 3.5);
+  popText(new THREE.Vector3(s.x, WATER + .5, s.z), `${fsName(F.sp)}を釣った！ 金貨+${gold}`, '#ffe27a');
+  fsClear(); renderGear(); if(bagOpen) renderBag();
+}
+// ---- クリック ----
+function fsClick(){                                                             // 左クリック: 投げる / 引き上げる / メーターに合わせる
+  if(!playing || bagOpen || pstat.dead || mmLured() || !fsIsRod(heldItem())) return false;
+  const S = fsState(), s = S.st;
+  if(!s){ fsCast(); return true; }
+  if(s.mode === 'bite'){
+    if(Math.abs(s.u - s.zc) <= s.zw/2 + .008){ s.hits++; heldSwing = heldMax = .34; if(s.hits >= s.need) fsCatch(); else { Snd.sfx('splash', .6); s.zc = .15 + Math.random()*.7; fsDraw(); } }
+    else fsFail();
+  } else if(s.mode === 'wait') fsClear();
+  return true;
+}
+function fsRelease(){                                                           // 右クリック: 持っている魚を水に放す
+  if(!playing || bagOpen || pstat.dead || mmLured()) return false;
+  const id = heldItem(); if(!fsIsFish(id)) return false;
+  const p = fsAim(12); if(!p) return true;
+  const sp = id.slice(2), key = Math.floor(p.x/CHUNK) + ',' + Math.floor(p.z/CHUNK);
+  if(sp === 'koi'){ addKoiGroup(p.x, p.z, 1, key); const f = koi[koi.length - 1]; f.free = true; f.y = WATER - .25; }
+  else if(sp === 'funa' || sp === 'oikawa' || sp === 'ugui'){ addRFishSchool(p.x, p.z, sp, 1, key); const f = rfish[rfish.length - 1]; f.free = true; f.lead.free = true; f.x = p.x; f.z = p.z; f.y = WATER - .25; }
+  else { const m = makeSea(sp, p.x, p.z); m.free = true; m.y = WATER - .35; m.g.position.y = m.y; }
+  inv[id]--; Snd.sfx('splash'); burst(new THREE.Vector3(p.x, WATER + .1, p.z), 0xdff4ff, 18, 2.6); renderGear();
+  return true;
+}
+// ---- 毎コマ ----
+function fsUpdate(dt, t){
+  const S = fsState(), s = S.st; if(!s || !playing || bagOpen) return;
+  if(pstat.dead || mmLured() || heldItem() !== s.rod || Math.hypot(s.x - player.pos.x, s.z - player.pos.z) > fsReach(s.rod) + 4){ fsClear(); return; }
+  s.t += dt;
+  const bob = S.bob;
+  if(s.mode === 'fly'){
+    const k = Math.min(1, s.t/.5); bob.position.set(s.from.x + (s.x - s.from.x)*k, s.from.y + (WATER - s.from.y)*k + Math.sin(k*Math.PI)*1.4, s.from.z + (s.z - s.from.z)*k);
+    if(k >= 1){ s.mode = 'wait'; s.t = 0; Snd.sfx('splash', .5); burst(new THREE.Vector3(s.x, WATER + .05, s.z), 0xdff4ff, 8, 1.4); }
+  } else {
+    let dip = Math.sin(t*2.4)*.015;
+    if(s.mode === 'wait'){
+      let F = s.fish;
+      if(F && (F.o.dead || F.o.gone)) F = s.fish = null;
+      if(!F){                                                                   // 近くにいる魚が寄ってくる
+        let bd = 4.5; for(const c of fsList(s.rod)){ const d = Math.hypot(c.o.x - s.x, c.o.z - s.z); if(d < bd){ bd = d; F = c; } }
+        if(F){ s.fish = F; F.x = F.o.x; F.z = F.o.z; F.y = F.o.y; F.wait = .8 + Math.random()*1.6; }
+      }
+    }
+    const F = s.fish;
+    if(F && !F.o.dead && !F.o.gone){                                            // 寄ってきた魚は、浮きの下で食いつく
+      const o = F.o, dx = s.x - F.x, dz = s.z - F.z, d = Math.hypot(dx, dz), len = fsLen(F), h = Math.atan2(dx, dz), m = fsMesh(F);
+      if(d > len*.55){ const v = Math.min(d - len*.55, 1.3*dt); F.x += dx/d*v; F.z += dz/d*v; }
+      F.y += (Math.max(heightAt(F.x, F.z) + .12, WATER - .28) - F.y)*Math.min(1, dt*1.8);
+      let ox = F.x, oz = F.z; if(s.mode === 'bite'){ ox += Math.sin(t*17)*.12; oz += Math.cos(t*13)*.12; }
+      o.x = ox; o.z = oz; o.y = F.y; o.h = h; m.position.set(ox, F.y, oz); m.rotation.set(0, h + (s.mode === 'bite' ? Math.sin(t*19)*.35 : 0), 0);
+      if(s.mode === 'wait' && d < len*.55 + .15){ F.wait -= dt; dip -= Math.max(0, Math.sin(t*11))*.04; if(F.wait <= 0) fsBite(); }
+    }
+    if(s.mode === 'bite'){
+      dip = -.09 + Math.sin(t*18)*.035;
+      s.u += s.dir*s.speed*dt; if(s.u > 1){ s.u = 2 - s.u; s.dir = -1; } else if(s.u < 0){ s.u = -s.u; s.dir = 1; }
+      if(!F || F.o.dead || F.o.gone || s.t > 6 + s.need*2){ fsFail(); return; }
+      fsDraw();
+    }
+    bob.position.set(s.x, WATER + dip, s.z);
+  }
+  // 糸: 竿の先から浮きまで
+  const src = (viewMode === 0 ? _hbCam : _hbRig), tip = src && src.getObjectByName('tip'), a = new THREE.Vector3();
+  if(tip){ src.updateWorldMatrix(true, true); tip.getWorldPosition(a); } else a.set(player.pos.x, player.pos.y, player.pos.z);
+  const P = S.line.geometry.attributes.position, b = bob.position, sag = s.mode === 'bite' ? .05 : .45;
+  for(let i=0;i<13;i++){ const k = i/12; P.setXYZ(i, a.x + (b.x - a.x)*k, a.y + (b.y + .17 - a.y)*k - Math.sin(k*Math.PI)*sag, a.z + (b.z - a.z)*k); }
+  P.needsUpdate = true;
+}
+
 </script>
 </body>
 </html>
