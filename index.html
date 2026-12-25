@@ -9678,6 +9678,166 @@ function takoBagRow(){
   document.getElementById('takoWearBtn').onclick = takoToggle;
 }
 
+
+// ===== ベッドヒツジ: 平原にすむ。いつも目を閉じて、睡眠帽をかぶっている =====
+const BS_HP = 10, BS_MAX = 4, BS_FOLLOW = 600, BS_SLEEP = 9/24;
+const bedSheep = [];
+let bsSpawnT = 1, _bsK = null, _bsHint = null;
+// いくつもの形を、色を付けて1つにまとめる
+function _bsMerge(parts){
+  const pos = [], nor = [], col = [], c = new THREE.Color(), v = new THREE.Vector3(), nm = new THREE.Matrix3();
+  for(const [geo, color, p, s, r] of parts){
+    const g = geo.index ? geo.toNonIndexed() : geo, m = new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(...(r || [0,0,0]))), new THREE.Vector3(...(s || [1,1,1]))), P = g.attributes.position, N = g.attributes.normal;
+    nm.getNormalMatrix(m); c.set(color);
+    for(let i=0;i<P.count;i++){ v.fromBufferAttribute(P, i).applyMatrix4(m); pos.push(v.x, v.y, v.z); v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); nor.push(v.x, v.y, v.z); col.push(c.r, c.g, c.b); }
+  }
+  const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return out;
+}
+function bsKit(){
+  if(_bsK) return _bsK;
+  let seed = 11; const R = ()=> (seed = (seed*16807) % 2147483647)/2147483647;
+  const ball = new THREE.SphereGeometry(1, 8, 6), fine = new THREE.SphereGeometry(1, 12, 9);
+  const wool = '#e9e2d0', black = '#1d1a1b', muzzle = '#2b2627', dark = '#0b0909', lidC = '#564b4c', lashC = '#d8cabf', inner = '#4a3638';
+  // 毛の房: 空間に散らした点のうち、いちばん近い点の近くほど盛り上がる
+  const hash = (a, b, c)=>{ let n = Math.imul(a, 374761393) ^ Math.imul(b, 668265263) ^ Math.imul(c, 1442695041); n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0)/4294967296; };
+  const tuft = (x, y, z, size)=>{ const X = x/size, Y = y/size, Z = z/size, ix = Math.floor(X), iy = Math.floor(Y), iz = Math.floor(Z); let best = 9;
+    for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++) for(let k=-1;k<=1;k++){ const a = ix+i, b = iy+j, c = iz+k, d = (a + hash(a, b, c) - X)**2 + (b + hash(b, c, a) - Y)**2 + (c + hash(c, a, b) - Z)**2; if(d < best) best = d; }
+    return Math.sqrt(Math.max(0, 1 - best*1.25)); };
+  const fluff = (rx, ry, rz, color, depth)=>{ const g = new THREE.SphereGeometry(1, 20, 14), P = g.attributes.position, col = [], base = new THREE.Color(color), c = new THREE.Color();
+    for(let i=0;i<P.count;i++){ const v = new THREE.Vector3(P.getX(i)*rx, P.getY(i)*ry, P.getZ(i)*rz), b = tuft(v.x, v.y, v.z, .04), n = v.clone().normalize(); v.addScaledVector(n, depth*(b - .5)); P.setXYZ(i, v.x, v.y, v.z); c.copy(base).multiplyScalar(.8 + .24*b); col.push(c.r, c.g, c.b); }
+    g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g; };
+  // 輪郭の点 [z, 半幅, 上, 下] をつないで筒を作る。e が大きいほど断面が角ばる（背中が平らになる）
+  const loft = (prof, opt)=>{ const NZ = opt.nz, M = opt.m, pos = [], col = [], idx = [], base = new THREE.Color(opt.color), c = new THREE.Color();
+    const at = z =>{ let i = 0; while(i < prof.length - 2 && z > prof[i+1][0]) i++; const a = prof[i], b = prof[i+1], u = Math.max(0, Math.min(1, (z - a[0])/(b[0] - a[0]))); return [1, 2, 3].map(k => a[k] + (b[k] - a[k])*u); };
+    const surf = (z, th)=>{ const [w, top, bot] = at(z), cs = Math.cos(th), sn = Math.sin(th), e = sn >= 0 ? opt.eTop : opt.eBot;
+      return new THREE.Vector3(Math.sign(cs)*Math.pow(Math.abs(cs), 2/e)*w, (opt.y || 0) + Math.sign(sn)*Math.pow(Math.abs(sn), 2/e)*(sn >= 0 ? top : bot) - Math.max(0, z)*(opt.tilt || 0), z); };
+    const z0 = prof[0][0], z1 = prof[prof.length-1][0];
+    const len = [0]; for(let k=1;k<prof.length;k++) len.push(len[k-1] + Math.hypot(prof[k][0] - prof[k-1][0], prof[k][1] - prof[k-1][1]));   // 輪郭に沿って等間隔にする（端の毛が筋にならない）
+    const zAt = t =>{ const d = t*len[len.length-1]; let k = 0; while(k < len.length - 2 && d > len[k+1]) k++; return prof[k][0] + (prof[k+1][0] - prof[k][0])*((d - len[k])/(len[k+1] - len[k] || 1)); };
+    for(let i=0;i<=NZ;i++) for(let j=0;j<=M;j++){ const z = opt.fuzz ? zAt(i/NZ) : z0 + (z1 - z0)*i/NZ, th = -Math.PI/2 + j/M*6.28318, p = surf(z, th);
+      c.copy(base);
+      if(opt.fuzz){ const bump = tuft(p.x, p.y, p.z, .058)*.8 + tuft(p.x + 3, p.y, p.z, .028)*.3, out = new THREE.Vector3(p.x, p.y - (opt.y || 0), 0).normalize();   // 細かく縮れた毛
+        const top = Math.max(0, out.y); p.addScaledVector(out, opt.fuzz*(bump - .5)*(1 - .4*top*top)); c.multiplyScalar(.76 + .28*Math.min(1, bump)); }
+      pos.push(p.x, p.y, p.z); col.push(c.r, c.g, c.b); }
+    for(let i=0;i<NZ;i++) for(let j=0;j<M;j++){ const a = i*(M+1) + j, d = a + M + 1; idx.push(a, a+1, d, a+1, d+1, d); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); g.userData.surf = surf; return g; };
+  // 胴: 背中が平らな箱形の体に、短い首
+  const trunk = loft([[-.56,.03,.06,.07], [-.53,.19,.19,.19], [-.45,.27,.235,.27], [-.26,.30,.245,.28], [0,.31,.245,.30], [.22,.30,.245,.295], [.37,.26,.24,.26], [.46,.18,.2,.19], [.51,.03,.07,.06]], {nz:72, m:72, y:.66, eTop:3.6, eBot:2.4, fuzz:.042, color:wool});
+  const neck = loft([[-.16,.13,.14,.15], [0,.14,.14,.14], [.13,.11,.12,.12], [.18,.02,.03,.03]], {nz:18, m:32, eTop:2.2, eBot:2.2, fuzz:.03, color:wool});
+  neck.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(0, .77, .45), new THREE.Quaternion().setFromEuler(new THREE.Euler(-.72, 0, 0)), new THREE.Vector3(1, 1, 1)));
+  const bodyG = _bsMergeColored([trunk, neck, fluff(.085, .14, .08, wool, .03).applyMatrix4(new THREE.Matrix4().makeTranslation(0, .66, -.54))]);
+  // 頭: 黒い顔。額から鼻先へ、ゆるく下がる長い顔
+  const face = loft([[-.12,.03,.04,.04], [-.09,.105,.11,.1], [0,.128,.125,.125], [.08,.103,.1,.112], [.16,.078,.076,.095], [.235,.068,.062,.08], [.275,.05,.042,.056], [.292,.012,.012,.016]], {nz:36, m:32, eTop:2.5, eBot:2.2, tilt:.34, color:black});
+  const F = face.userData.surf, V = (p)=> [p.x, p.y, p.z], parts = [];
+  const place = (z, th, lift)=>{ const p = F(z, th), q = F(z, th + .06), r = F(z + .012, th), n = new THREE.Vector3().crossVectors(q.sub(p), r.sub(p)).normalize(); if(n.x*p.x + n.y*(p.y + z*.34) < 0) n.negate(); const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), n)); return {p:p.addScaledVector(n, lift), r:[e.x, e.y, e.z]}; };
+  for(const s of [-1, 1]){
+    const side = th => s > 0 ? th : Math.PI - th;
+    const eye = place(.06, side(.42), .001);
+    parts.push([fine, lidC, V(eye.p), [.042,.03,.014], eye.r]);                         // 閉じたまぶた
+    const arc = []; for(let k=0;k<=10;k++){ const u = k/10; arc.push(place(.022 + u*.078, side(.44 - .2*Math.sin(u*Math.PI)), .015).p); }   // まつ毛の線（下向きの弧）
+    const curve = new THREE.CatmullRomCurve3(arc); parts.push([new THREE.TubeGeometry(curve, 16, .0055, 6), lashC, [0,0,0]]);
+    for(const u of [.2, .5, .8]){ const q = curve.getPointAt(u); parts.push([ball, lashC, [q.x + s*.004, q.y - .012, q.z], [.0035,.013,.0035]]); }
+    const nose = place(.272, side(.62), -.002); parts.push([ball, dark, V(nose.p), [.008,.018,.006], nose.r]);
+    parts.push([fine, black, [s*.175, .035, -.035], [.1,.026,.052], [0, s*.25, -s*.2]], [fine, inner, [s*.18, .033, -.008], [.072,.016,.022], [0, s*.25, -s*.2]]);   // 横にたれた耳
+  }
+  const tip = F(.278, -Math.PI/2);
+  parts.push([fine, muzzle, [0, F(.255, Math.PI/2).y - .055, .25], [.062,.046,.038]], [ball, dark, [0, tip.y + .022, .283], [.004,.02,.004]], [ball, dark, [0, tip.y + .004, .278], [.032,.004,.006]]);
+  for(let i=0;i<22;i++){ const a = -1.35 + R()*2.7, r = .025 + R()*.016; parts.push([ball, wool, [Math.sin(a)*.11, .092 + Math.cos(a)*.03, -.045 + R()*.08], [r, r*.85, r]]); }   // 頭の上の毛
+  // 睡眠帽
+  const cur = new THREE.CatmullRomCurve3([[0,.12,-.01],[0,.27,-.03],[.09,.36,-.07],[.23,.32,-.11],[.31,.19,-.12],[.33,.05,-.11]].map(p => new THREE.Vector3(...p))), N = 30, M = 18;
+  const pos = [], col = [], idx = [], blue = new THREE.Color('#48639e'), white = new THREE.Color('#e6e3da');
+  for(let i=0;i<=N;i++){ const u = i/N, p = cur.getPointAt(u), T = cur.getTangentAt(u), a = new THREE.Vector3(0,0,1).cross(T).normalize(), b = new THREE.Vector3().crossVectors(T, a).normalize(), c = Math.floor(i/3) % 2 ? white : blue;
+    for(let j=0;j<=M;j++){ const t = j/M*6.28318, r = (.13*Math.pow(1 - u, .85) + .022)*(1 + .05*Math.sin(t*5 + i*.9)), q = p.clone().addScaledVector(a, Math.cos(t)*r).addScaledVector(b, Math.sin(t)*r); pos.push(q.x, q.y, q.z); col.push(c.r, c.g, c.b); } }
+  for(let i=0;i<N;i++) for(let j=0;j<M;j++){ const a = i*(M+1) + j, d = a + M + 1; idx.push(a, a+1, d, a+1, d+1, d); }
+  const cap = new THREE.BufferGeometry(); cap.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); cap.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); cap.setIndex(idx); cap.computeVertexNormals();
+  const brim = _bsMerge([[new THREE.TorusGeometry(.122, .026, 8, 26), '#e6e3da', [0,.122,-.01], [1,1,.9], [Math.PI/2 - .14, 0, 0]], [fine, '#e6e3da', [.335,.0,-.11], [.056,.056,.056]]]);
+  const headG = _bsMergeColored([face, _bsMerge(parts)]);
+  // 脚: 付け根は毛、ひざから下は黒くて細い。先にひづめ
+  const cyl = (a, b, len)=> new THREE.CylinderGeometry(a, b, len, 10);
+  const leg = _bsMergeColored([fluff(.082, .15, .095, wool, .03), _bsMerge([[cyl(.055,.036,.2), black, [0,-.14,0]], [ball, black, [0,-.235,.004], [.04,.045,.042]], [cyl(.03,.028,.15), black, [0,-.31,0]],
+    [cyl(.032,.047,.05), '#35302c', [0,-.395,.008]], [ball, dark, [0,-.4,.052], [.004,.024,.006]]])]);
+  return _bsK = {body:bodyG, head:headG, cap, brim, leg, mat:new THREE.MeshLambertMaterial({vertexColors:true}), capMat:new THREE.MeshLambertMaterial({vertexColors:true, side:THREE.DoubleSide})};
+}
+// 頂点の色を持つ形を、そのまま1つにまとめる
+function _bsMergeColored(list){
+  const pos = [], nor = [], col = [];
+  for(const geo of list){ const g = geo.index ? geo.toNonIndexed() : geo; for(const [name, out] of [['position', pos], ['normal', nor], ['color', col]]){ const a = g.attributes[name].array; for(let i=0;i<a.length;i++) out.push(a[i]); } }
+  const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return out;
+}
+function buildBedSheep(){
+  const K = bsKit(), g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const mesh = (geo, mat)=>{ const m = new THREE.Mesh(geo, mat || K.mat); m.castShadow = true; return m; };
+  body.add(mesh(K.body));
+  const head = new THREE.Group(); head.position.set(0, .92, .6); head.add(mesh(K.head), mesh(K.cap, K.capMat), mesh(K.brim)); body.add(head);
+  const legs = [[-.17,.29],[.17,.29],[-.17,-.33],[.17,-.33]].map(([x, z])=>{ const m = mesh(K.leg); m.position.set(x, .425, z); g.add(m); return m; });
+  return {g, body, head, legs};
+}
+function makeBedSheep(x, z){
+  const o = buildBedSheep(), sc = rndS(.95, 1.15); scene.add(o.g); o.g.scale.setScalar(sc);
+  const c = {kind:'bedsheep', name:'ベッドヒツジ', hp:BS_HP, maxHp:BS_HP, dead:false, deadT:0, x, z, y:heightAt(x, z), h:rndS(0, 6.28), baseScale:sc, g:o.g, mesh:o.g, o, flash:0, kb:null, barT:0, follow:0, state:'doze', t:rndS(3, 9), fleeT:0, ph:rndS(0, 6.3), step:0, mv:0};
+  o.g.position.set(x, c.y, z); bedSheep.push(c); return c;
+}
+function spawnBedSheepNear(){                                         // 平原に現れる（森の中・丘・水辺にはいない）
+  for(let i=0;i<30;i++){
+    const a = rndS(0, 6.283), d = rndS(NO_SPAWN, 90), x = player.pos.x + Math.cos(a)*d, z = player.pos.z + Math.sin(a)*d, y = heightAt(x, z);
+    if(forestAt(x, z) > .2 || y < WATER + .7 || y > 20 || hillMask(x, z) > .5 || nearRuin(x, z, 14) || seaD(x, z) > -SAND_W || bedSheep.some(m => !m.dead && Math.hypot(m.x - x, m.z - z) < 8)) continue;
+    return makeBedSheep(x, z);
+  }
+}
+const bsOK = (x, z)=> heightAt(x, z) > WATER + .2;
+function updateBedSheep(c, dt, t){
+  const o = c.o;
+  if(c.dead){ c.deadT += dt; const u = Math.min(1, c.deadT/.6); c.g.rotation.z = u*1.45; c.g.position.set(c.x, c.y + u*.3 - Math.max(0, c.deadT - 3)*.3, c.z); if(c.deadT > 5){ scene.remove(c.g); c.gone = true; } return; }
+  c.t -= dt; c.fleeT = Math.max(0, c.fleeT - dt); c.flash = Math.max(0, c.flash - dt); c.follow = Math.max(0, c.follow - dt);
+  const dx = player.pos.x - c.x, dz = player.pos.z - c.z, d = Math.hypot(dx, dz);
+  let spd = 0, tx = null, tz = null;
+  if(c.follow > 0){
+    if(d > 120){ const x = player.pos.x + Math.sin(player.yaw)*14, z = player.pos.z + Math.cos(player.yaw)*14; if(bsOK(x, z)){ c.x = x; c.z = z; } }   // 置いていかれたら、後ろから追いつく
+    if(d > 2.6){ tx = player.pos.x; tz = player.pos.z; spd = d > 9 ? 7.5 : 3.2; }
+  } else if(c.fleeT > 0){ tx = c.x - dx; tz = c.z - dz; spd = 3.6; }
+  else {
+    if(c.t <= 0){ if(c.state === 'walk' || Math.random() < .55){ c.state = Math.random() < .5 ? 'lie' : 'doze'; c.t = rndS(6, 16); } else { c.state = 'walk'; c.t = rndS(2, 5); c.h = rndS(0, 6.28); } }
+    if(c.state === 'walk'){ tx = c.x + Math.sin(c.h)*3; tz = c.z + Math.cos(c.h)*3; spd = .55; }
+  }
+  if(spd > 0){
+    const st = spd*dt, goal = c.follow > 0 ? player.pos : null, ox = c.x, oz = c.z;
+    if(mobStep(c, c.x + (tx - c.x)/(Math.hypot(tx - c.x, tz - c.z) || 1)*st, c.z + (tz - c.z)/(Math.hypot(tx - c.x, tz - c.z) || 1)*st, .42, bsOK, goal)){ const a = Math.atan2(c.x - ox, c.z - oz); if(Math.hypot(c.x - ox, c.z - oz) > 1e-5) c.h = a; }
+    else { spd = 0; c.h += 2.2; c.t = 0; }
+  }
+  if(c.kb){ c.kb.t -= dt; c.x += c.kb.x*dt; c.z += c.kb.z*dt; if(c.kb.t <= 0) c.kb = null; }
+  c.y = heightAt(c.x, c.z);
+  c.g.visible = d < 90; if(!c.g.visible) return;
+  c.mv += ((spd > 0 ? 1 : 0) - c.mv)*Math.min(1, dt*8); c.step += dt*(3 + spd*2.6);
+  const lie = spd === 0 && c.follow <= 0 && c.state === 'lie' ? 1 : 0; c.lie = (c.lie || 0) + (lie - (c.lie || 0))*Math.min(1, dt*3);
+  let dh = c.h - c.g.rotation.y; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); c.g.rotation.y += dh*Math.min(1, dt*7);
+  const br = Math.sin(t*1.7 + c.ph);
+  o.legs.forEach((m, i)=>{ m.rotation.x = Math.sin(c.step + (i === 0 || i === 3 ? 0 : Math.PI))*.55*c.mv; m.scale.y = 1 - .8*c.lie; m.position.y = .425 - .3*c.lie; });
+  o.body.position.y = -.3*c.lie + Math.abs(Math.sin(c.step))*.035*c.mv; o.body.scale.y = 1 + br*.018;                        // 寝息
+  o.head.rotation.x = .1 + br*.05 + Math.max(0, Math.sin(t*.55 + c.ph))*.22*(1 - c.mv); o.head.rotation.z = Math.sin(t*.8 + c.ph)*.09;   // こっくりこっくり
+  c.g.position.set(c.x, c.y, c.z); c.g.scale.setScalar(c.baseScale*(c.flash > 0 ? 1.07 : 1));
+}
+function updateBedSheepAll(dt, t, active){
+  for(const c of bedSheep){ if(c.gone) continue; if(!c.dead && c.follow <= 0 && Math.hypot(c.x - player.pos.x, c.z - player.pos.z) > 160){ scene.remove(c.g); c.gone = true; } else if(active || c.dead) updateBedSheep(c, dt, t); }
+  for(let i=bedSheep.length-1;i>=0;i--) if(bedSheep[i].gone) bedSheep.splice(i, 1);
+  if(!active) return;
+  bsSpawnT -= dt; if(bsSpawnT <= 0){ bsSpawnT = 4; if(bedSheep.filter(c => !c.dead).length < BS_MAX) spawnBedSheepNear(); }
+}
+// F キー: トウモロコシをあげる / 夜は一緒に9時間眠る
+function tryBedSheep(){
+  if(!playing || bagOpen || pstat.dead || sleepT >= 0) return false;
+  let c = null, best = 2.6;
+  for(const m of bedSheep){ if(m.dead) continue; const d = Math.hypot(m.x - player.pos.x, m.z - player.pos.z); if(d < best && Math.abs(player.pos.y - EYE - m.y) < 1.8){ best = d; c = m; } }
+  if(!c) return false;
+  const night = tod >= .75 || tod < .25, holding = heldItem() === 'corn';
+  if(inv.corn > 0 && (holding || !night)){
+    inv.corn--; c.follow += BS_FOLLOW; c.fleeT = 0; renderGear(); if(bagOpen) renderBag(); Snd.sfx('eat');
+    toast('ベッドヒツジ　' + Math.round(c.follow/60) + '分'); return true;
+  }
+  if(!night) return true;
+  if(sleepCd > 0){ toast('まだ眠れない（あと約' + Math.ceil(sleepCd*24) + '時間）'); return true; }
+  sleepFrac = BS_SLEEP; startSleep(); return true;
+}
+
 // ---- 引き絞りと発射 ----
 const BW = {drawing:false, t:0, pull:0, cd:0, arrows:[], full:false};
 const bowBarEl = document.createElement('div'); bowBarEl.style.cssText = 'position:fixed;left:50%;bottom:19%;transform:translateX(-50%);width:200px;display:none;text-align:center;color:#fff;font:600 13px sans-serif;text-shadow:0 1px 3px #000;pointer-events:none;z-index:30';
@@ -11472,9 +11632,9 @@ function updateWitches(dt, t, active){
     if(y < WATER + .8 || y > 30 || seaD(x, z) > -SAND_W || inVillage(x, z, 45) || Math.hypot(x - SPAWN.x, z - SPAWN.z) < 40) continue;
     makeWitch(x, z); return; }
 }
-const targetsList = ()=> takos.filter(k=>!k.dead).concat(mmAll()).filter(k=>!k.dead).concat(witches.filter(k=>!k.dead)).concat(onis.filter(k=>!k.dead)).concat(nearRockTargets()).concat(webs.filter(k=>!k.broken)).concat(spiders.filter(k=>!k.dead)).concat(seaMobs.filter(k=>!k.dead)).concat(koi.filter(k=>!k.dead)).concat(rfish.filter(k=>!k.dead && !k.gone)).concat(slimes.filter(s=>!s.dead), skeletons.filter(s=>!s.dead), boars.filter(s=>!s.dead), bears.filter(s=>!s.dead), matangos.filter(s=>!s.dead), rabbits.filter(s=>!s.dead), flowers.filter(s=>!s.dead), horses.filter(s=>!s.dead && s !== ride.horse), crayfish.filter(s=>!s.dead), goblins.filter(s=>!s.dead), crabs.filter(s=>!s.dead), dolphins.filter(s=>!s.dead && s !== ride.horse));
-const centerOf = c => c.kind === 'tako' ? new THREE.Vector3(c.x, c.y, c.z) : c.kind === 'mermaid' ? new THREE.Vector3(c.x, c.y + .35, c.z) : c.kind === 'rfish' ? new THREE.Vector3(c.x, c.y, c.z) : c.kind === 'matango' ? new THREE.Vector3(c.x, c.y + .75*c.baseScale, c.z) : c.kind === 'bear' ? new THREE.Vector3(c.x, c.y + .8*c.baseScale, c.z) : c.kind === 'witch' ? new THREE.Vector3(c.x, c.y + .95, c.z) : c.kind === 'dolphin' ? new THREE.Vector3(c.x, c.y, c.z) : c.kind === 'crab' ? new THREE.Vector3(c.x, c.y + .5*c.baseScale, c.z) : c.kind === 'oni' ? new THREE.Vector3(c.x, c.y + 1.05*c.baseScale, c.z) : c.kind === 'rock' ? new THREE.Vector3(c.x, c.y + c.sc*.35, c.z) : c.kind === 'web' ? new THREE.Vector3(c.x, c.cy, c.z) : c.kind === 'spider' ? new THREE.Vector3(c.x, c.y + .32*c.baseScale, c.z) : c.kind === 'sea' ? new THREE.Vector3(c.x, c.y + c.cy, c.z) : c.kind === 'koi' ? c.mesh.position.clone() : c.kind === 'crayfish' ? new THREE.Vector3(c.x, c.y + .07*c.baseScale + .03, c.z) : c.kind === 'goblin' ? new THREE.Vector3(c.x, c.y + .62*c.baseScale, c.z) : c.kind === 'slime' ? new THREE.Vector3(c.x, c.y + .35*c.baseScale, c.z) : c.kind === 'boar' ? new THREE.Vector3(c.x, c.y + .6*c.baseScale, c.z) : c.kind === 'flower' ? new THREE.Vector3(c.x, c.y + .95*c.baseScale, c.z) : c.kind === 'horse' ? new THREE.Vector3(c.x, c.y + 1.05*c.baseScale, c.z) : c.kind === 'rabbit' ? new THREE.Vector3(c.x, c.y + .11*c.baseScale + (c.hopU >= 0 ? .1 : 0), c.z) : new THREE.Vector3(c.x, c.y + .9, c.z);
-const radiusOf = c => c.kind === 'tako' ? .55*c.baseScale : c.kind === 'mermaid' ? .45 : c.kind === 'rfish' ? .3 : c.kind === 'matango' ? .5*c.baseScale : c.kind === 'bear' ? .72*c.baseScale : c.kind === 'witch' ? .45 : c.kind === 'dolphin' ? .65*c.baseScale : c.kind === 'crab' ? .62*c.baseScale : c.kind === 'oni' ? .6*c.baseScale : c.kind === 'rock' ? c.sc*.9 : c.kind === 'web' ? c.R*.85 : c.kind === 'spider' ? .5*c.baseScale + .15 : c.kind === 'sea' ? c.rad*c.baseScale : c.kind === 'koi' ? .5*c.mesh.scale.x : c.kind === 'crayfish' ? .3*c.baseScale + .14 : c.kind === 'goblin' ? .5*c.baseScale + .1 : c.kind === 'slime' ? .5*c.baseScale : c.kind === 'boar' ? .62*c.baseScale : c.kind === 'flower' ? .62*c.baseScale : c.kind === 'horse' ? .8*c.baseScale : c.kind === 'rabbit' ? .17*c.baseScale + .12 : .55;
+const targetsList = ()=> bedSheep.filter(k=>!k.dead).concat(takos.filter(k=>!k.dead)).concat(mmAll()).filter(k=>!k.dead).concat(witches.filter(k=>!k.dead)).concat(onis.filter(k=>!k.dead)).concat(nearRockTargets()).concat(webs.filter(k=>!k.broken)).concat(spiders.filter(k=>!k.dead)).concat(seaMobs.filter(k=>!k.dead)).concat(koi.filter(k=>!k.dead)).concat(rfish.filter(k=>!k.dead && !k.gone)).concat(slimes.filter(s=>!s.dead), skeletons.filter(s=>!s.dead), boars.filter(s=>!s.dead), bears.filter(s=>!s.dead), matangos.filter(s=>!s.dead), rabbits.filter(s=>!s.dead), flowers.filter(s=>!s.dead), horses.filter(s=>!s.dead && s !== ride.horse), crayfish.filter(s=>!s.dead), goblins.filter(s=>!s.dead), crabs.filter(s=>!s.dead), dolphins.filter(s=>!s.dead && s !== ride.horse));
+const centerOf = c => c.kind === 'bedsheep' ? new THREE.Vector3(c.x, c.y + .65*c.baseScale, c.z) : c.kind === 'tako' ? new THREE.Vector3(c.x, c.y, c.z) : c.kind === 'mermaid' ? new THREE.Vector3(c.x, c.y + .35, c.z) : c.kind === 'rfish' ? new THREE.Vector3(c.x, c.y, c.z) : c.kind === 'matango' ? new THREE.Vector3(c.x, c.y + .75*c.baseScale, c.z) : c.kind === 'bear' ? new THREE.Vector3(c.x, c.y + .8*c.baseScale, c.z) : c.kind === 'witch' ? new THREE.Vector3(c.x, c.y + .95, c.z) : c.kind === 'dolphin' ? new THREE.Vector3(c.x, c.y, c.z) : c.kind === 'crab' ? new THREE.Vector3(c.x, c.y + .5*c.baseScale, c.z) : c.kind === 'oni' ? new THREE.Vector3(c.x, c.y + 1.05*c.baseScale, c.z) : c.kind === 'rock' ? new THREE.Vector3(c.x, c.y + c.sc*.35, c.z) : c.kind === 'web' ? new THREE.Vector3(c.x, c.cy, c.z) : c.kind === 'spider' ? new THREE.Vector3(c.x, c.y + .32*c.baseScale, c.z) : c.kind === 'sea' ? new THREE.Vector3(c.x, c.y + c.cy, c.z) : c.kind === 'koi' ? c.mesh.position.clone() : c.kind === 'crayfish' ? new THREE.Vector3(c.x, c.y + .07*c.baseScale + .03, c.z) : c.kind === 'goblin' ? new THREE.Vector3(c.x, c.y + .62*c.baseScale, c.z) : c.kind === 'slime' ? new THREE.Vector3(c.x, c.y + .35*c.baseScale, c.z) : c.kind === 'boar' ? new THREE.Vector3(c.x, c.y + .6*c.baseScale, c.z) : c.kind === 'flower' ? new THREE.Vector3(c.x, c.y + .95*c.baseScale, c.z) : c.kind === 'horse' ? new THREE.Vector3(c.x, c.y + 1.05*c.baseScale, c.z) : c.kind === 'rabbit' ? new THREE.Vector3(c.x, c.y + .11*c.baseScale + (c.hopU >= 0 ? .1 : 0), c.z) : new THREE.Vector3(c.x, c.y + .9, c.z);
+const radiusOf = c => c.kind === 'bedsheep' ? .5*c.baseScale : c.kind === 'tako' ? .55*c.baseScale : c.kind === 'mermaid' ? .45 : c.kind === 'rfish' ? .3 : c.kind === 'matango' ? .5*c.baseScale : c.kind === 'bear' ? .72*c.baseScale : c.kind === 'witch' ? .45 : c.kind === 'dolphin' ? .65*c.baseScale : c.kind === 'crab' ? .62*c.baseScale : c.kind === 'oni' ? .6*c.baseScale : c.kind === 'rock' ? c.sc*.9 : c.kind === 'web' ? c.R*.85 : c.kind === 'spider' ? .5*c.baseScale + .15 : c.kind === 'sea' ? c.rad*c.baseScale : c.kind === 'koi' ? .5*c.mesh.scale.x : c.kind === 'crayfish' ? .3*c.baseScale + .14 : c.kind === 'goblin' ? .5*c.baseScale + .1 : c.kind === 'slime' ? .5*c.baseScale : c.kind === 'boar' ? .62*c.baseScale : c.kind === 'flower' ? .62*c.baseScale : c.kind === 'horse' ? .8*c.baseScale : c.kind === 'rabbit' ? .17*c.baseScale + .12 : .55;
 
 // --- ドロップ品（干し肉・魚肉）: 地面に落ち、近づくと拾える。食べると体力が回復（干し肉+2、魚肉+1）---
 const drops = [], HEAL = {meat:4, fish:1}, FOODNAME = {meat:'干し肉', fish:'魚肉', potion:'回復薬', string:'糸', stone:'石', hide:'獣皮'};
@@ -12501,6 +12661,7 @@ function makeFuton(){
 }
 let sleepCd = 0, sleepT = -1, sleepEl = null;                                      // sleepCd: 次に眠れるまでの残り（1日=1.0）
 const SLEEP_FRAC = 7/24;
+var sleepFrac = 7/24;
 function futonSpots(){                                                             // プレイヤーの近くにある、村の家の布団の位置
   const out = [];
   for(const v of villagesNear(player.pos.x, player.pos.z)){
@@ -12522,6 +12683,9 @@ function trySleep(){
   const f = nearFuton(); if(!f) return false;
   if(typeof nearestChest === 'function' && nearestChest()) return false;
   if(sleepCd > 0){ toast('まだ眠れない（あと約' + Math.ceil(sleepCd*24) + '時間）'); return true; }
+  sleepFrac = SLEEP_FRAC; startSleep(); return true;
+}
+function startSleep(){
   sleepT = 0; if(!sleepEl){ sleepEl = document.createElement('div'); sleepEl.style.cssText = 'position:fixed;inset:0;background:#05060c;opacity:0;pointer-events:none;z-index:50;display:flex;align-items:center;justify-content:center;color:#9aa8c8;font:600 34px sans-serif;letter-spacing:.3em;transition:none'; sleepEl.textContent = 'Zzz…'; document.body.appendChild(sleepEl); }
   return true;
 }
@@ -12531,8 +12695,8 @@ function updateSleep(dt){
   sleepT += dt; for(const k in keys) keys[k] = false; player.vy = 0;
   const a = sleepT < 1 ? sleepT : (sleepT < 2.2 ? 1 : Math.max(0, 1 - (sleepT - 2.2)/1.1));
   sleepEl.style.opacity = String(a);
-  if(sleepT >= 1 && !sleepEl.__done){ sleepEl.__done = true; tod = (tod + SLEEP_FRAC) % 1; sleepCd = SLEEP_FRAC; if(!pstat.dead){ pstat.hp = Math.min(pstat.maxHp, pstat.hp + 10); renderHp(); } }
-  if(sleepT >= 3.3){ sleepT = -1; sleepEl.style.opacity = '0'; sleepEl.__done = false; toast('ぐっすり眠った（7時間経過・体力が回復）'); }
+  if(sleepT >= 1 && !sleepEl.__done){ sleepEl.__done = true; tod = (tod + sleepFrac) % 1; sleepCd = sleepFrac; if(!pstat.dead){ pstat.hp = Math.min(pstat.maxHp, pstat.hp + 10); renderHp(); } }
+  if(sleepT >= 3.3){ sleepT = -1; sleepEl.style.opacity = '0'; sleepEl.__done = false; toast('ぐっすり眠った（' + Math.round(sleepFrac*24) + '時間経過・体力が回復）'); }
 }
 
 // ===== 鬼（赤鬼）と、村の釣瓶井戸（patch45 が index.html に差し込む）=====
@@ -13678,6 +13842,7 @@ function killCreature(c){
   else if(c.kind === 'oni') killOni(c);
   else if(c.kind === 'witch') killWitch(c);
   else if(c.kind === 'mermaid') mmKill(c);
+  else if(c.kind === 'bedsheep'){ burst(centerOf(c), 0xf4efe2, 26, 3); Snd.sfx('hit'); }
   else if(c.kind === 'tako'){ burst(centerOf(c), 0xc4705a, 18, 3); burst(centerOf(c), 0xdff4ff, 14, 2.4); Snd.sfx('splash'); for(let i=0, n=2+Math.floor(Math.random()*3); i<n; i++) dropItem('fish', c.x, WATER, c.z, true); dropItem('tako', c.x, WATER, c.z, true); }
   else if(c.kind === 'flower'){ burst(centerOf(c), c.variant.burst, 30, 4); burst(centerOf(c), 0x58b040, 10, 3); Snd.sfx('rustle'); }
   else if(c.kind === 'horse'){ burst(centerOf(c), 0x8a5a38, 16, 3.5); Snd.sfx('hit'); mobVoice(c.x, c.z, 'neigh'); for(let i=0;i<3;i++) dropItem('meat', c.x, c.y + .9, c.z, false); }      // 馬: 干し肉を3つ落とす（スコアなし）
@@ -13687,7 +13852,7 @@ function killCreature(c){
   else if(c.kind === 'crayfish'){ burst(centerOf(c), 0xc83a22, 14, 3); burst(centerOf(c), 0xdff4ff, 8, 2); Snd.sfx('splash'); dropItem('fish', c.x, WATER, c.z, true); }      // ザリガニ: 魚肉を1つ落とす
   else if(c.kind === 'rabbit'){ burst(centerOf(c), c.v.name === 'white' ? 0xffffff : c.v.name === 'black' ? 0x444448 : 0xa87a50, 14, 3); Snd.sfx('hit'); dropItem('meat', c.x, c.y + .5, c.z, false); }    // ウサギ: 干し肉を1つ落とす
   else { c.baseScale = c.mesh.scale.x; burst(c.mesh.position, 0xbfe8ff, 16, 3); dropItem('fish', c.mesh.position.x, c.mesh.position.y + .2, c.mesh.position.z, true); }    // 鯉: 魚肉を1つ落とす
-  const pts = c.kind === 'tako' ? TAKO_SCORE : c.kind === 'mermaid' ? 0 : c.kind === 'matango' ? MATANGO_SCORE : c.kind === 'bear' ? BEAR_SCORE : c.kind === 'witch' ? WITCH_SCORE : c.kind === 'slime' ? SCORE_SLIME : c.kind === 'skel' ? SCORE_SKEL : c.kind === 'boar' ? SCORE_BOAR : c.kind === 'rabbit' ? SCORE_RABBIT : c.kind === 'flower' ? SCORE_FLOWER : c.kind === 'horse' ? SCORE_HORSE : c.kind === 'crayfish' ? SCORE_CRAY : c.kind === 'crab' ? CRAB_SCORE : c.kind === 'dolphin' ? 0 : c.kind === 'goblin' ? SCORE_GOB : c.kind === 'oni' ? SCORE_ONI : c.kind === 'spider' ? SCORE_SPIDER : SCORE_KOI;
+  const pts = c.kind === 'bedsheep' ? 0 : c.kind === 'tako' ? TAKO_SCORE : c.kind === 'mermaid' ? 0 : c.kind === 'matango' ? MATANGO_SCORE : c.kind === 'bear' ? BEAR_SCORE : c.kind === 'witch' ? WITCH_SCORE : c.kind === 'slime' ? SCORE_SLIME : c.kind === 'skel' ? SCORE_SKEL : c.kind === 'boar' ? SCORE_BOAR : c.kind === 'rabbit' ? SCORE_RABBIT : c.kind === 'flower' ? SCORE_FLOWER : c.kind === 'horse' ? SCORE_HORSE : c.kind === 'crayfish' ? SCORE_CRAY : c.kind === 'crab' ? CRAB_SCORE : c.kind === 'dolphin' ? 0 : c.kind === 'goblin' ? SCORE_GOB : c.kind === 'oni' ? SCORE_ONI : c.kind === 'spider' ? SCORE_SPIDER : SCORE_KOI;
   if(_npcKill){ popText(centerOf(c), `${c.name}を倒した`, '#ffe27a'); return; }      // 倒すとスコアに加算
   popText(centerOf(c), pts ? `${c.name}を倒した！ +${pts}` : `${c.name}を倒した`, '#ffe27a');
   addScore(pts);
@@ -13704,6 +13869,7 @@ function damageCreature(c, dmg, ranged){
   const pos = centerOf(c);
   popText(pos, `-${dmg}`, '#ffffff'); Snd.sfx('hit');
   if(c.kind === 'tako'){ c.provoked = true; c.puffT = 3; }
+  if(c.kind === 'bedsheep' && c.follow <= 0) c.fleeT = 4;
   if(c.kind === 'koi'){ Snd.sfx('splash'); c.fleeT = 3; burst(pos, 0xdff4ff, 8, 2.2); }
   else {
     c.flash = .15; if(c.kind === 'slime') c.squash = .3; if(c.kind === 'matango') c.provoked = true; if(c.kind === 'bear'){ c.foe = 'player'; c.retal = true; c.calm = 0; mobVoice(c.x, c.z, 'bear'); } if(c.kind === 'boar'){ c.provoked = true; mobVoice(c.x, c.z, 'boar'); } if(c.kind === 'rabbit') c.provoked = true; if(c.kind === 'spider') c.provoked = true; if(c.kind === 'oni' || c.kind === 'witch') c.provoked = true; if(c.kind === 'flower'){ c.provoked = true; c.aggro = true; } if(c.kind === 'horse'){ c.state = 'flee'; c.fleeT = 5; if(!c.ray) mobVoice(c.x, c.z, 'neigh'); } if(c.kind === 'crab'){ c.aggro = 10; c.rest = 0; } if(c.kind === 'dolphin'){ c.fleeT = 6; c.state = 'swim'; } if(c.kind === 'crayfish'){ c.fleeT = 3.5; c.flipCd = 0; Snd.sfx('splash', .6); } if(c.kind === 'goblin'){ c.provoked = true; alertGoblins(c); mobVoice(c.x, c.z, 'gobAlert'); }
@@ -13869,7 +14035,7 @@ function updateCombat(dt, t){
   for(let i=horses.length-1;i>=0;i--) if(horses[i].gone) horses.splice(i,1);
   for(let i=rabbits.length-1;i>=0;i--) if(rabbits[i].gone) rabbits.splice(i,1);
   updateSeaAll(dt, t, playing && !bagOpen); updateEnvLife(dt, t); updateSpiders(dt, t, playing && !bagOpen); updateOnis(dt, t, playing && !bagOpen); updateWitches(dt, t, playing && !bagOpen); shoreTick(dt, t); updateBow(dt, t);
-  updateMermaids(dt, t); updateDrops(dt, t); fsUpdate(dt, t); updateTakos(dt, t, playing && !bagOpen); updateManaBits(dt, t); takoWear(t);
+  updateMermaids(dt, t); updateDrops(dt, t); fsUpdate(dt, t); updateTakos(dt, t, playing && !bagOpen); updateManaBits(dt, t); takoWear(t); updateBedSheepAll(dt, t, playing && !bagOpen);
   for(let i=boars.length-1;i>=0;i--) if(boars[i].gone) boars.splice(i,1);
   for(let i=slimes.length-1;i>=0;i--) if(slimes[i].gone) slimes.splice(i,1);
   for(let i=skeletons.length-1;i>=0;i--) if(skeletons[i].gone) skeletons.splice(i,1);
@@ -13894,7 +14060,7 @@ function updateCombat(dt, t){
     c.barT -= dt;
     let b = bars.get(c);
     if(!b){ b = document.createElement('div'); b.className = 'ebar'; b.innerHTML = '<span></span><i></i>'; document.body.appendChild(b); bars.set(c, b); }
-    const p = centerOf(c); p.y += c.kind === 'tako' ? .4*c.baseScale + .15 : c.kind === 'rfish' ? .25 : c.kind === 'matango' ? .85*c.baseScale : c.kind === 'bear' ? .95*c.baseScale : c.kind === 'witch' ? 1.0 : c.kind === 'slime' ? .6*c.baseScale : c.kind === 'skel' ? .95 : c.kind === 'boar' ? .85 : c.kind === 'rabbit' ? .45 : c.kind === 'flower' ? 1.0*c.baseScale : c.kind === 'horse' ? 1.0*c.baseScale : c.kind === 'dolphin' ? .6 : c.kind === 'crab' ? .75*c.baseScale : c.kind === 'crayfish' ? .3*c.baseScale + .1 : c.kind === 'goblin' ? .85*c.baseScale : c.kind === 'oni' ? 1.3*c.baseScale : c.kind === 'spider' ? .45*c.baseScale + .1 : .5;
+    const p = centerOf(c); p.y += c.kind === 'bedsheep' ? .85*c.baseScale : c.kind === 'tako' ? .4*c.baseScale + .15 : c.kind === 'rfish' ? .25 : c.kind === 'matango' ? .85*c.baseScale : c.kind === 'bear' ? .95*c.baseScale : c.kind === 'witch' ? 1.0 : c.kind === 'slime' ? .6*c.baseScale : c.kind === 'skel' ? .95 : c.kind === 'boar' ? .85 : c.kind === 'rabbit' ? .45 : c.kind === 'flower' ? 1.0*c.baseScale : c.kind === 'horse' ? 1.0*c.baseScale : c.kind === 'dolphin' ? .6 : c.kind === 'crab' ? .75*c.baseScale : c.kind === 'crayfish' ? .3*c.baseScale + .1 : c.kind === 'goblin' ? .85*c.baseScale : c.kind === 'oni' ? 1.3*c.baseScale : c.kind === 'spider' ? .45*c.baseScale + .1 : .5;
     const v = p.project(camera);
     if(v.z > 1 || c.dead){ b.style.display = 'none'; continue; }
     b.style.display = 'block'; b.style.left = ((v.x*.5+.5)*innerWidth) + 'px'; b.style.top = ((-v.y*.5+.5)*innerHeight) + 'px';
@@ -13944,7 +14110,7 @@ addEventListener('keydown', e=>{
   if(e.code==='Escape' && bagOpen){ toggleBag(false); return; }
   if(e.code==='Escape' && playing) setPlaying(false);
   if(e.code==='KeyB' || e.code==='KeyI') toggleBag();
-  if(e.code==='KeyF'){ if(!trySleep()){ if(!tryTalk() && !tryHarvest()) tryOpenChest(); } }
+  if(e.code==='KeyF'){ if(!tryBedSheep() && !trySleep()){ if(!tryTalk() && !tryHarvest()) tryOpenChest(); } }
   if(e.code==='KeyN') hud.dataset.muted = Snd.toggleMute() ? '1' : '';
 });
 addEventListener('mousemove', e=>{
@@ -14068,7 +14234,7 @@ let skinId = 'male'; try{ skinId = localStorage.getItem('grass_skin') === 'femal
 const skinRigs = {};
 let eyeHex = 'default', bustS = 1, eyeShape = 'std', hairColor = 'default', sailorRibbon = '#c7141f';
 try{ eyeHex = localStorage.getItem('grass_eye') || 'default'; bustS = Math.max(0, Math.min(2.6, +localStorage.getItem('grass_bust'))); if(!(bustS >= 0) || localStorage.getItem('grass_bust') === null) bustS = 1; }catch(e){}
-const GAME_VERSION = '6.5';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
+const GAME_VERSION = '6.5.3';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
 let outfitId = 'default', accHP = false, accGL = false;
 const DESIGN_DEFAULT = {
   blazer:{jacket:'#131317', ribbon:'#c7141f', button:'#d9b333', pattern:'check', skirtBase:'#292930', skirtLine:'#454550', skirtAccent:'#611c2b'},
