@@ -1,6 +1,6 @@
 // ===== 魔女の戦闘BGMと笑い声（patch68 が差し込む。Web Audio で作るオリジナル）=====
 // 作り: 女声コーラス（造語の母音唱法）・弦楽器が中心（独奏ヴァイオリン・チェロ・弦の合奏と刻み・ピッツィカート）。ほかにピアノの反復音形・鐘・四つ打ちと太鼓。
-// ホ短調、150BPM、36小節のくり返し: 前奏（独唱）→ A（ヴァイオリン）→ B（合唱）→ C（チェロとヴァイオリン）→ D（全奏、1音上へ転調）
+// ホ短調、150BPM、36小節のくり返し: 前奏（合唱）→ A（ヴァイオリン）→ B（合唱）→ C（チェロとヴァイオリン）→ D（全奏、1音上へ転調）
 const _wb = {on:false, level:0, T:0, idx:0, ctx:null, out:null, bus:null, vow:null};
 const _WB_STEP = 60/150/4, _WB_LEN = 36*16;
 const _wbHz = n=> 440*Math.pow(2, (n - 69)/12);                                   // MIDI番号 → 周波数
@@ -64,9 +64,11 @@ function _wbBeat(i, t){
   // ピアノの反復音形（3・3・2 の区切り）
   const ost = [1,3,2, 1,3,2, 3,2, 1,3,2, 1,3,2, 3,2][s], head = (s === 0 || s === 3 || s === 6 || s === 8 || s === 11 || s === 14);
   _wbPiano(t, ch[ost] + 24, (head ? .06 : .032)*(sec === 'I' ? .9 : 1));
-  if(sec === 'I'){                                                                                       // 前奏: 独唱・ピアノ・鐘・持続低音
+  if(sec === 'I'){                                                                                       // 前奏: 合唱・ピアノ・鐘・持続低音
     if(s === 0){ _wbStr(t, ch[0], S*16, .05, .5); _wbStr(t, ch[0] + 12, S*16, .022, .7); _wbBell(t, ch[1] + 24, .05); }
-    for(const m of _WB_INTRO[bar]) if(m[0] === s) { _wbSing(t, m[1], m[2]*S, .042, bar % 2 ? 'o' : 'a', .18); _wbViolin(t, m[1], m[2]*S*.97, .065); }
+    for(const m of _WB_INTRO[bar]) if(m[0] === s) { const d = m[2]*S, vw = bar % 2 ? 'o' : 'a'; let mid = m[1] - 3; while(!ch.some(n=> (mid - n) % 12 === 0)) mid--;   // 合唱: ソプラノ・アルト（和音の音）・1オクターブ下を、少しずつずらして重ねる
+      [[m[1], .034, 0], [m[1], .018, .045], [mid, .03, .02], [mid, .016, .07], [m[1] - 12, .028, .033]].forEach(([n, v, dt])=> _wbSing(t + dt, n, d - dt, v, vw, .22));
+      _wbViolin(t, m[1], d*.97, .05); }
     if(bar === 3 && s >= 8){ _bgTaiko(t, .1 + (s - 8)*.04, 70); if(s === 8) _bgNoise(t, S*8, .1, 'highpass', 5000); }
     return;
   }
