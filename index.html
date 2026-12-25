@@ -7238,7 +7238,7 @@ function updateSkeleton(s, dt, t){
   }
   if(speed > 0){
     const nx = s.x + Math.sin(face)*speed*dt, nz = s.z + Math.cos(face)*speed*dt;
-    if(wadeOK(s.x,s.z,nx,nz,s.aggro)){ s.x = nx; s.z = nz; }
+    mobStep(s, nx, nz, .4, (a, b)=> wadeOK(s.x, s.z, a, b, s.aggro)); if(s._avA !== null) face = s._avA;
   }
   const q = {x:s.x, z:s.z}; resolveRuin(q); s.x = q.x; s.z = q.z;
   let dh = face - s.g.rotation.y; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); s.g.rotation.y += dh*Math.min(1, dt*7);
@@ -7363,7 +7363,7 @@ function updateBoar(b, dt, t){
   }
   if(speed > 0){
     const nx = b.x + Math.sin(face)*speed*dt, nz = b.z + Math.cos(face)*speed*dt;
-    if(wadeOK(b.x,b.z,nx,nz,b.state === 'charge' || b.state === 'gore')){ b.x = nx; b.z = nz; } else if(b.state === 'wander') b.tt = 0;
+    if(!mobStep(b, nx, nz, .55, (a, b)=> wadeOK(b.x, b.z, a, b, b.state === 'charge' || b.state === 'gore'))){ if(b.state === 'wander') b.tt = 0; } else if(b._avA !== null) face = b._avA;
   }
   for(const tr of trees){ const dx = b.x-tr.x; if(dx > 3 || dx < -3) continue; const dz = b.z-tr.z, d = Math.hypot(dx,dz), m = tr.r + .55; if(d < m && d > 1e-3){ b.x = tr.x + dx/d*m; b.z = tr.z + dz/d*m; } }   // 木の幹はよける
   const q = {x:b.x, z:b.z}; resolveRuin(q); b.x = q.x; b.z = q.z;
@@ -7465,7 +7465,8 @@ function updateRabbit(r, dt, t){
       const fl = r.state === 'flee', ang = fl ? r.h : (r.h += rndS(-.8,.8));
       r.hopDur = fl ? .27 : .36; r.hopDist = fl ? rndS(1.6,2.0) : rndS(.4,.7); r.hopFrom = {x:r.x, z:r.z};
       const tx = r.x + Math.sin(ang)*r.hopDist, tz = r.z + Math.cos(ang)*r.hopDist;
-      if(heightAt(tx,tz) > WATER+.35){ r.hopTo = {x:tx, z:tz}; r.hopU = 0; r.hopAng = ang; } else { r.h += 2.4; r.pause = .1; }
+      const ha = detourDir(r, ang, .3, (a, b)=> heightAt(a, b) > WATER+.35, r.hopDist);
+      if(ha !== null){ r.hopTo = {x:r.x + Math.sin(ha)*r.hopDist, z:r.z + Math.cos(ha)*r.hopDist}; r.hopU = 0; r.hopAng = ha; if(ha !== ang) r.h = ha; } else { r.h += 2.4; r.pause = .1; }
       r.hops--;
     }
   }
@@ -7594,7 +7595,7 @@ function updateFlower(s, dt, t){
   }
   if(speed > 0){
     const nx = s.x + Math.sin(face)*speed*dt, nz = s.z + Math.cos(face)*speed*dt;
-    if(wadeOK(s.x,s.z,nx,nz,s.aggro)){ s.x = nx; s.z = nz; } else s.tt = 0;
+    if(!mobStep(s, nx, nz, .5, (a, b)=> wadeOK(s.x, s.z, a, b, s.aggro))) s.tt = 0; else if(s._avA !== null) face = s._avA;
   }
   for(const tr of trees){ const dx = s.x-tr.x; if(dx > 3 || dx < -3) continue; const dz = s.z-tr.z, d = Math.hypot(dx,dz), m = tr.r + .5; if(d < m && d > 1e-3){ s.x = tr.x + dx/d*m; s.z = tr.z + dz/d*m; } }
   const q = {x:s.x, z:s.z}; resolveRuin(q); s.x = q.x; s.z = q.z;
@@ -7801,7 +7802,7 @@ function updateHorse(h, dt, t){
   h.v += (want - h.v)*Math.min(1, dt*(ridden ? 5 : 2.2));
   if(!ridden && h.v > .05){
     const nx = h.x + Math.sin(face)*h.v*dt, nz = h.z + Math.cos(face)*h.v*dt;
-    if(heightAt(nx,nz) > WATER+.3){ h.x = nx; h.z = nz; } else { h.t = 0; h.v = 0; }
+    if(!mobStep(h, nx, nz, .9, (a, b)=> heightAt(a, b) > WATER+.3)){ h.t = 0; h.v = 0; } else if(h._avA !== null) face = h._avA;
     for(const tr of trees){ const dx = h.x-tr.x; if(dx > 3 || dx < -3) continue; const dz = h.z-tr.z, d = Math.hypot(dx,dz), m = tr.r + .9; if(d < m && d > 1e-3){ h.x = tr.x + dx/d*m; h.z = tr.z + dz/d*m; } }
     const q = {x:h.x, z:h.z}; resolveRuin(q); h.x = q.x; h.z = q.z;
   }
@@ -7881,7 +7882,7 @@ function toggleRide(){
 }
 addEventListener('keydown', e=>{ if(e.code === 'KeyG' && !(heldItem() === 'camp' && !ride.horse)) toggleRide(); });
 
-const FARROW_MANA = 25, FARROW_MULT = 1.5;
+const FARROW_MANA = 25, BURN_SEC = 5, BURN_DMG = 1;
 const useFireArrow = ()=> (inv.farrow || 0) > 0 && inv.fireOn !== false;
 // --- 木の棒・薪・焚き火・火のマナ ---
 // 森には枯れ枝（木の棒）が落ちていて、近づくと拾える。5本集めると薪として置ける（T キー）。夜は光の粒子のほかに「火の粒子」も舞う（昼は見えないが、舞っている）。
@@ -8501,7 +8502,7 @@ function updateGoblin(s, dt, t){
   if(s.aggro && s.voiceT <= 0){ s.voiceT = rndS(3,7); mobVoice(s.x, s.z, 'gob'); }
   if(speed > 0){
     const nx = s.x + Math.sin(face)*speed*dt, nz = s.z + Math.cos(face)*speed*dt;
-    if(wadeOK(s.x,s.z,nx,nz,s.aggro)){ s.x = nx; s.z = nz; } else s.tt = 0;
+    if(!mobStep(s, nx, nz, .5, (a, b)=> wadeOK(s.x, s.z, a, b, s.aggro))) s.tt = 0; else if(s._avA !== null) face = s._avA;
   }
   for(const tr of trees){ const dx = s.x-tr.x; if(dx > 3 || dx < -3) continue; const dz = s.z-tr.z, d = Math.hypot(dx,dz), m = tr.r + .5; if(d < m && d > 1e-3){ s.x = tr.x + dx/d*m; s.z = tr.z + dz/d*m; } }
   const q = {x:s.x, z:s.z}; resolveRuin(q); s.x = q.x; s.z = q.z;
@@ -9295,7 +9296,7 @@ function updateSpider(s, dt, t){
   } else if(s.state === 'back'){
     const dh = Math.hypot(s.homeX - s.x, s.homeZ - s.z); face = Math.atan2(s.homeX - s.x, s.homeZ - s.z); if(dh > .35) speed = 2.6; else { s.state = 'lurk'; s.provoked = false; }
   }
-  if(speed > 0){ const nx = s.x + Math.sin(face)*speed*dt, nz = s.z + Math.cos(face)*speed*dt; if(wadeOK(s.x,s.z,nx,nz,!!s.target)){ s.x = nx; s.z = nz; } }
+  if(speed > 0){ const nx = s.x + Math.sin(face)*speed*dt, nz = s.z + Math.cos(face)*speed*dt; mobStep(s, nx, nz, .45, (a, b)=> wadeOK(s.x, s.z, a, b, !!s.target)); if(s._avA !== null) face = s._avA; }
   for(const tr of trees){ const dx = s.x - tr.x; if(dx > 3 || dx < -3) continue; const dz = s.z - tr.z, d = Math.hypot(dx,dz), m = tr.r + .45; if(d < m && d > 1e-3){ s.x = tr.x + dx/d*m; s.z = tr.z + dz/d*m; } }
   s.y += (heightAt(s.x, s.z) - s.y)*Math.min(1, dt*14);
   let dh2 = face - s.g.rotation.y; dh2 = Math.atan2(Math.sin(dh2), Math.cos(dh2)); s.g.rotation.y += dh2*Math.min(1, dt*(speed > 3 ? 10 : 6)); s.h = s.g.rotation.y;
@@ -9432,8 +9433,32 @@ function bowUp(){
   const v = 42 + 38*p, range = bowRange(p), mesh = buildArrowObj(); mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), fw); scene.add(mesh);
   const o = player.pos.clone().addScaledVector(fw, .7); o.y -= .12; mesh.position.copy(o);
   if(fire){ for(const [r, c, op] of [[.05, 0xfff0a0, .95], [.11, 0xff6a18, .55]]){ const fl = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), new THREE.MeshBasicMaterial({color:c, transparent:true, opacity:op, blending:THREE.AdditiveBlending, depthWrite:false})); fl.position.z = .36; fl.scale.z = 1.8; mesh.add(fl); } }
-  BW.arrows.push({mesh, vel:fw.clone().multiplyScalar(v), life:range/v, dmg:fire ? Math.round(bowDmg(p)*FARROW_MULT*10)/10 : bowDmg(p), stuck:0, p, fire});
+  BW.arrows.push({mesh, vel:fw.clone().multiplyScalar(v), life:range/v, dmg:bowDmg(p), stuck:0, p, fire});
   Snd.sfx('swing'); BW.recoil = .12;
+}
+const burning = new Map();                                                 // 生物 → 炎上の状態
+let _flameGeo = null, _flameMats = null;
+const _inWater = c => c.y !== undefined && c.y < WATER - .05 && heightAt(c.x, c.z) < WATER - .15;
+function ignite(c){
+  if(c.dead || c.gone || c.hp === undefined || c.x === undefined || ['rock','web','sea','rfish','koi','mermaid','crayfish','dolphin'].includes(c.kind) || _inWater(c)) return;
+  let b = burning.get(c);
+  if(!b){
+    if(!_flameGeo){ _flameGeo = new THREE.ConeGeometry(.8, 2.8, 6, 1, true).translate(0, .7, 0); _flameMats = [0xff5a10, 0xffa020, 0xffe070].map(col => new THREE.MeshBasicMaterial({color:col, transparent:true, opacity:.6, blending:THREE.AdditiveBlending, depthWrite:false})); }
+    const g = new THREE.Group(); for(let i=0;i<12;i++) g.add(new THREE.Mesh(_flameGeo, _flameMats[i % 3])); scene.add(g);
+    burning.set(c, b = {g, tick:1, ph:Math.random()*6});
+  }
+  b.left = BURN_SEC;
+}
+function updateBurn(dt){
+  if(!playing || bagOpen) return;
+  for(const [c, b] of burning){
+    const wet = _inWater(c);
+    if(c.dead || c.gone || wet || b.left <= 0){ if(wet && !c.dead) burst(centerOf(c), 0xdfe8f0, 10, 1.6); scene.remove(b.g); burning.delete(c); continue; }
+    b.left -= dt; b.tick -= dt; b.ph += dt;
+    const p = centerOf(c), r = radiusOf(c); b.g.position.copy(p);
+    b.g.children.forEach((m, i)=>{ const u = (b.ph*1.7 + i*.618) % 1, a = i*2.4 + b.ph*.7, s = (.04 + r*.1)*(1 - u*.7); m.position.set(Math.cos(a)*r*.55, -r*.4 + u*r*1.5, Math.sin(a)*r*.55); m.scale.set(s, s*(1.1 + .25*Math.sin(b.ph*17 + i)), s); });
+    if(b.tick <= 1e-6){ b.tick += 1; c.hp = Math.max(0, +(c.hp - BURN_DMG).toFixed(2)); c.barT = Math.max(c.barT || 0, 2); popText(p, '-' + BURN_DMG, '#ff9a40'); if(c.hp <= 0) killCreature(c); }
+  }
 }
 function updateArrows(dt){
   for(let i=BW.arrows.length-1;i>=0;i--){
@@ -9446,7 +9471,7 @@ function updateArrows(dt){
       const q = centerOf(c), r = radiusOf(c) + .12, u = Math.max(0, Math.min(1, q.clone().sub(p0).dot(seg)/L2)), cl = p0.clone().addScaledVector(seg, u);
       if(cl.distanceTo(q) < r && u < hd){ hd = u; hit = c; }
     }
-    if(hit){ damageCreature(hit, a.dmg, true); burst(a.mesh.position.clone().lerp(p1, hd), a.fire ? 0xff7a20 : 0xd8c090, a.fire ? 22 : 5, a.fire ? 3 : 2); scene.remove(a.mesh); BW.arrows.splice(i,1); continue; }
+    if(hit){ damageCreature(hit, a.dmg, true); if(a.fire) ignite(hit); burst(a.mesh.position.clone().lerp(p1, hd), a.fire ? 0xff7a20 : 0xd8c090, a.fire ? 22 : 5, a.fire ? 3 : 2); scene.remove(a.mesh); BW.arrows.splice(i,1); continue; }
     let stop = p1.y < heightAt(p1.x, p1.z) + .03;
     if(!stop) for(const tr of trees){ if(Math.abs(tr.x - p1.x) > 2 || Math.abs(tr.z - p1.z) > 2) continue; if(Math.hypot(tr.x - p1.x, tr.z - p1.z) < tr.r*.7 && p1.y < tr.gy + 7){ stop = true; break; } }
     a.mesh.position.copy(p1); if(a.vel.lengthSq() > 1) a.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), a.vel.clone().normalize());
@@ -9459,7 +9484,7 @@ function updateBow(dt, t){
   if(!okState && BW.drawing) bowCancel();
   if(BW.drawing) BW.t += dt;
   BW.pull += ((BW.drawing ? 1 : 0) - BW.pull)*Math.min(1, dt*(BW.drawing ? 5 : 30));
-  updateArrows(dt);
+  updateArrows(dt); updateBurn(dt);
   const p = bowPow(), tremble = BW.drawing && p > .85 ? Math.sin(t*38)*.004*(p - .85)*6 : 0;
   bowBarEl.style.display = BW.drawing ? 'block' : 'none';
   if(BW.drawing){ document.getElementById('bwf').style.width = (p*100) + '%'; document.getElementById('bwt').textContent = `攻撃力 ${bowDmg(p)}　飛距離 ${bowRange(p)}m${p >= 1 ? '　（最大）' : ''}`; }
@@ -10842,7 +10867,7 @@ function updateCrab(c, dt, t){
     else if(d > 3.1) spd = 4.6;
     else if(c.cd <= 0){ c.wind = .5; }
     let df = th - c.yaw; df = Math.atan2(Math.sin(df), Math.cos(df)); c.yaw += df*Math.min(1, dt*9);
-    if(spd > 0){ const nx = c.x + Math.sin(c.yaw)*spd*dt, nz = c.z + Math.cos(c.yaw)*spd*dt; if((crabOK(nx, nz) || (heightAt(nx, nz) > WATER - 1.1 && seaD(nx, nz) < 20)) && seaD(nx, nz) > -SAND_W - 16){ c.x = nx; c.z = nz; } else spd = 0; }
+    if(spd > 0){ const nx = c.x + Math.sin(c.yaw)*spd*dt, nz = c.z + Math.cos(c.yaw)*spd*dt; if(!mobStep(c, nx, nz, .9, (a, b)=> (crabOK(a, b) || (heightAt(a, b) > WATER - 1.1 && seaD(a, b) < 20)) && seaD(a, b) > -SAND_W - 16)) spd = 0; }
   } else {
     c.wind = -1;
     if(c.rest > 0){ spd = 0; }
@@ -10853,7 +10878,7 @@ function updateCrab(c, dt, t){
       }
       const vx = c.tx - c.x, vz = c.tz - c.z, vl = Math.hypot(vx, vz) || 1; const th = Math.atan2(vx, vz); ty = th - c.side*Math.PI/2;                       // 横歩き
       let df = ty - c.yaw; df = Math.atan2(Math.sin(df), Math.cos(df)); c.yaw += df*Math.min(1, dt*4);
-      if(Math.abs(df) < .8){ spd = 1.7; const nx = c.x + vx/vl*spd*dt, nz = c.z + vz/vl*spd*dt; if(crabOK(nx, nz)) { c.x = nx; c.z = nz; } else { spd = 0; c.tt = 0; } }
+      if(Math.abs(df) < .8){ spd = 1.7; const nx = c.x + vx/vl*spd*dt, nz = c.z + vz/vl*spd*dt; if(!mobStep(c, nx, nz, .9, crabOK)) { spd = 0; c.tt = 0; } }
     }
   }
   if(c.kb){ c.kb.t -= dt; c.x += c.kb.x*dt; c.z += c.kb.z*dt; if(c.kb.t <= 0) c.kb = null; }
@@ -11139,7 +11164,7 @@ function updateWitch(o, dt, t){
     const wx = o.wx - o.x, wz = o.wz - o.z, wd = Math.hypot(wx, wz); if(wd > 1.5){ mx = wx/wd; mz = wz/wd; speed = 1.2; face = Math.atan2(wx, wz); }
   }
   if(speed > 0){ const l = Math.hypot(mx, mz) || 1, nx = o.x + mx/l*speed*dt, nz = o.z + mz/l*speed*dt, ok = (a, b)=> wadeOK(o.x, o.z, a, b, see) && !(houseDist(a, b) < 4.5);
-    if(ok(nx, nz)){ o.x = nx; o.z = nz; } else if(ok(nx, o.z)) o.x = nx; else if(ok(o.x, nz)) o.z = nz; else { o.side = -o.side; o.dash = 0; o.wwait = 0; } }
+    if(!mobStep(o, nx, nz, .35, ok)){ o.side = -o.side; o.dash = 0; o.wwait = 0; } }
   for(const tr of trees){ const ex = o.x - tr.x; if(ex > 3 || ex < -3) continue; const ez = o.z - tr.z, e = Math.hypot(ex, ez), m = tr.r + .35; if(e < m && e > 1e-3){ o.x = tr.x + ex/e*m; o.z = tr.z + ez/e*m; } }
   o.y += (heightAt(o.x, o.z) - o.y)*Math.min(1, dt*10); o.spd += (speed - o.spd)*Math.min(1, dt*8); o.ph += dt*o.spd*2.4;
   let da = face - o.h; da = Math.atan2(Math.sin(da), Math.cos(da)); o.h += da*Math.min(1, dt*7);
@@ -12546,7 +12571,7 @@ function updateOni(o, dt, t){
     const dx = tx - o.x, dz = tz - o.z, dd = Math.hypot(dx, dz) || 1, ty = Math.atan2(dx, dz); let da = ty - o.h; da = Math.atan2(Math.sin(da), Math.cos(da)); o.h += da*Math.min(1, dt*(o.state === 'chase' ? 4 : 2.5));
     const st = speed*dt*(Math.abs(da) < 1.2 ? 1 : .3)*(heightAt(o.x, o.z) < WATER + .1 ? .75 : 1), nx = o.x + Math.sin(o.h)*st, nz = o.z + Math.cos(o.h)*st;
     const ok = (a,b)=> (o.state === 'chase' ? heightAt(a,b) > WATER - 2 : wadeOK(o.x, o.z, a, b, false)) && !(houseDist(a,b) < 5.2);
-    if(ok(nx,nz)){ o.x = nx; o.z = nz; } else if(ok(nx,o.z)) o.x = nx; else if(ok(o.x,nz)) o.z = nz; else o.wwait = 0;
+    if(!mobStep(o, nx, nz, .7*bs, ok)) o.wwait = 0; else if(o._avA !== null) o.h = o._avA;
   }
   for(const tr of trees){ const dx = o.x - tr.x; if(dx > 4 || dx < -4) continue; const dz = o.z - tr.z, d = Math.hypot(dx,dz), m = tr.r + .7*bs; if(d < m && d > 1e-3){ o.x = tr.x + dx/d*m; o.z = tr.z + dz/d*m; } }
   o.y += (heightAt(o.x, o.z) - o.y)*Math.min(1, dt*12);
@@ -13258,6 +13283,31 @@ function breathTick(dt){
   const show = breath < BREATH_MAX - .05; airEl.style.display = show ? 'block' : 'none';
   if(show){ document.getElementById('airfill').style.width = (breath/BREATH_MAX*100) + '%'; document.getElementById('airnum').textContent = Math.ceil(breath) + '秒'; document.getElementById('airfill').style.background = breath < 8 ? 'linear-gradient(#ffb0a0,#e04030)' : 'linear-gradient(#9fe6ff,#3a9ee0)'; }
 }
+function _inHouse(x, z, h){ const D = HOUSE_DIM[h.type], c = Math.cos(h.yaw), s = Math.sin(h.yaw), dx = x - h.x, dz = z - h.z; return Math.abs(dx*c - dz*s) < D.hx*h.s && Math.abs(dx*s + dz*c) < D.hz*h.s; }
+function _obstAt(x, z, rad, o){
+  // 回り込みの途中で戸口から入り込まないように: 自分もプレイヤーもいない家の中は、進めない場所として扱う
+  if(o) for(const v of villagesNear(x, z)) for(const h of v.houses){ if(Math.abs(x - h.x) > 12 || Math.abs(z - h.z) > 12) continue; if(_inHouse(x, z, h) && !_inHouse(o.x, o.z, h) && !_inHouse(player.pos.x, player.pos.z, h)) return true; }
+  for(const tr of trees){ const dx = x - tr.x; if(dx > 4 || dx < -4) continue; const dz = z - tr.z, m = tr.r + rad; if(dx*dx + dz*dz < m*m) return true; }
+  const q = {x, z}; resolveRuin(q); return Math.abs(q.x - x) + Math.abs(q.z - z) > .03;
+}
+function detourDir(o, a0, rad, ok, st){                                   // 進める向きを返す（どこにも進めなければ null）
+  const look = rad + .7;
+  const free = a => { const s = Math.sin(a), c = Math.cos(a); return !_obstAt(o.x + s*look*.55, o.z + c*look*.55, rad, o) && !_obstAt(o.x + s*look, o.z + c*look, rad, o) && ok(o.x + s*st, o.z + c*st); };
+  if(free(a0)) return a0;
+  const now = performance.now(); if(!(o._avT > now)) o._av = 0;
+  const first = o._av || (Math.random() < .5 ? 1 : -1);
+  for(let i=1;i<=12;i++){
+    const k = o._av ? (i <= 6 ? i : i - 6) : Math.ceil(i/2), side = o._av ? (i <= 6 ? first : -first) : (i % 2 ? first : -first), a = a0 + side*k*.45;
+    if(free(a)){ o._av = side; o._avT = now + 1500; return a; }
+  }
+  return null;
+}
+function mobStep(o, nx, nz, rad, ok){                                     // (nx,nz) へ1歩。回り込んだときは o._avA にその向き
+  const dx = nx - o.x, dz = nz - o.z, st = Math.hypot(dx, dz); o._avA = null; if(st < 1e-6) return true;
+  const a0 = Math.atan2(dx, dz), a = detourDir(o, a0, rad, ok, st); if(a === null) return false;
+  if(a !== a0) o._avA = a;
+  o.x += Math.sin(a)*st; o.z += Math.cos(a)*st; return true;
+}
 function wadeOK(x, z, nx, nz, chasing){ const h = heightAt(nx, nz); return h > (chasing ? WATER - 1.1 : WATER + .25) || (h >= heightAt(x, z) && h > WATER - 2.5); }      // 水に残ったときは岸へ戻れる
 function hurtPlayer(dmg, from, raw){
   if(pstat.dead || pstat.inv > 0) return;
@@ -13397,6 +13447,7 @@ function updateSlime(s, dt, t){
       else { s.dirT -= 1; if(s.dirT <= 0){ s.h = rndS(0,6.283); s.dirT = Math.floor(rndS(2,5)); } ang = s.h; }
       const bs = s.baseScale*.6;                                       // 大きいので一歩も大きい
       const dist = s.aggro ? Math.min(1.8*bs, Math.max(.8, dp-1)) : rndS(.7,1.3)*bs;
+      { const da = detourDir(s, ang, .45, (a, b)=> heightAt(a, b) > WATER - 1.1, dist); if(da !== null) ang = da; }
       const nx = s.x + Math.sin(ang)*dist, nz = s.z + Math.cos(ang)*dist, ny = heightAt(nx,nz);
       if((ny > WATER+.25 || (s.aggro && ny > WATER-1.1) || (ny >= heightAt(s.x,s.z) && ny > WATER-2.5)) && Math.abs(nx) < HALF-8 && Math.abs(nz) < HALF-8 && Math.abs(ny - s.y) < 1.2){
         s.hopS = 0; s.hopDx = (nx-s.x); s.hopDz = (nz-s.z); s.fromX = s.x; s.fromZ = s.z; s.fromY = s.y; s.toY = ny; s.faceTo = ang; Snd.sfx('hop');
@@ -13501,7 +13552,9 @@ function updateCombat(dt, t){
     if(p.t >= p.life){ scene.remove(p.m); p.m.material.dispose(); particles.splice(i,1); }
   }
   // 体力バー: 攻撃を受けた生き物の頭上に数秒間表示
-  for(const c of targetsList().concat(slimes.filter(s=>s.dead), koi.filter(k=>k.dead), rfish.filter(k=>k.dead), skeletons.filter(s=>s.dead), boars.filter(s=>s.dead), bears.filter(s=>s.dead), matangos.filter(s=>s.dead), rabbits.filter(s=>s.dead), flowers.filter(s=>s.dead), horses.filter(s=>s.dead), crayfish.filter(s=>s.dead), goblins.filter(s=>s.dead), crabs.filter(s=>s.dead), dolphins.filter(s=>s.dead), seaMobs.filter(s=>s.dead), spiders.filter(s=>s.dead), onis.filter(s=>s.dead))){
+  const _barList = targetsList().concat(slimes.filter(s=>s.dead), koi.filter(k=>k.dead), rfish.filter(k=>k.dead), skeletons.filter(s=>s.dead), boars.filter(s=>s.dead), bears.filter(s=>s.dead), matangos.filter(s=>s.dead), rabbits.filter(s=>s.dead), flowers.filter(s=>s.dead), horses.filter(s=>s.dead), crayfish.filter(s=>s.dead), goblins.filter(s=>s.dead), crabs.filter(s=>s.dead), dolphins.filter(s=>s.dead), seaMobs.filter(s=>s.dead), spiders.filter(s=>s.dead), onis.filter(s=>s.dead));
+  { const seen = new Set(_barList); for(const [c, b] of bars) if(!seen.has(c) || c.gone){ b.remove(); bars.delete(c); } }
+  for(const c of _barList){
     if(!(c.barT > 0)){ const b = bars.get(c); if(b) b.style.display = 'none'; continue; }
     c.barT -= dt;
     let b = bars.get(c);
@@ -13680,7 +13733,7 @@ let skinId = 'male'; try{ skinId = localStorage.getItem('grass_skin') === 'femal
 const skinRigs = {};
 let eyeHex = 'default', bustS = 1, eyeShape = 'std', hairColor = 'default', sailorRibbon = '#c7141f';
 try{ eyeHex = localStorage.getItem('grass_eye') || 'default'; bustS = Math.max(0, Math.min(2.6, +localStorage.getItem('grass_bust'))); if(!(bustS >= 0) || localStorage.getItem('grass_bust') === null) bustS = 1; }catch(e){}
-const GAME_VERSION = '6.4.2';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
+const GAME_VERSION = '6.4.3';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
 let outfitId = 'default', accHP = false, accGL = false;
 const DESIGN_DEFAULT = {
   blazer:{jacket:'#131317', ribbon:'#c7141f', button:'#d9b333', pattern:'check', skirtBase:'#292930', skirtLine:'#454550', skirtAccent:'#611c2b'},
@@ -14908,7 +14961,7 @@ function updateBear(b, dt, t){
   }
   if(speed > 0){
     const nx = b.x + Math.sin(face)*speed*dt, nz = b.z + Math.cos(face)*speed*dt;
-    if(wadeOK(b.x,b.z,nx,nz,b.state !== 'wander')){ b.x = nx; b.z = nz; } else if(b.state === 'wander') b.tt = 0;
+    if(!mobStep(b, nx, nz, .65, (a, b)=> wadeOK(b.x, b.z, a, b, b.state !== 'wander'))){ if(b.state === 'wander') b.tt = 0; } else if(b._avA !== null) face = b._avA;
   }
   for(const tr of trees){ const dx = b.x-tr.x; if(dx > 3 || dx < -3) continue; const dz = b.z-tr.z, dd = Math.hypot(dx,dz), m = tr.r + .65; if(dd < m && dd > 1e-3){ b.x = tr.x + dx/dd*m; b.z = tr.z + dz/dd*m; } }
   const q = {x:b.x, z:b.z}; resolveRuin(q); b.x = q.x; b.z = q.z;
@@ -15146,7 +15199,7 @@ function updateMatango(m, dt, t){
     if(m.tt <= 0 || Math.hypot(m.tx - m.x, m.tz - m.z) < .8){ for(let i=0;i<8;i++){ const a = rndS(0,6.283), r = rndS(2,8), x = m.x + Math.cos(a)*r, z = m.z + Math.sin(a)*r; if(forestAt(x,z) > .3 && heightAt(x,z) > WATER+.4){ m.tx = x; m.tz = z; break; } } m.tt = rndS(6,14); }
     if(m.tt > 4){ speed = .6; face = Math.atan2(m.tx - m.x, m.tz - m.z); }
   }
-  if(speed > 0){ const nx = m.x + Math.sin(face)*speed*dt, nz = m.z + Math.cos(face)*speed*dt; if(wadeOK(m.x,m.z,nx,nz,!pstat.dead && (Math.hypot(player.pos.x - m.x, player.pos.z - m.z) < 13 || m.provoked))){ m.x = nx; m.z = nz; } else m.tt = 0; }
+  if(speed > 0){ const nx = m.x + Math.sin(face)*speed*dt, nz = m.z + Math.cos(face)*speed*dt; if(!mobStep(m, nx, nz, .35, (a, b)=> wadeOK(m.x, m.z, a, b, !pstat.dead && (Math.hypot(player.pos.x - m.x, player.pos.z - m.z) < 13 || m.provoked)))) m.tt = 0; else if(m._avA !== null) face = m._avA; }
   for(const tr of trees){ const ax = m.x - tr.x; if(ax > 2 || ax < -2) continue; const az = m.z - tr.z, dd = Math.hypot(ax, az), k = tr.r + .35; if(dd < k && dd > 1e-3){ m.x = tr.x + ax/dd*k; m.z = tr.z + az/dd*k; } }
   const q = {x:m.x, z:m.z}; resolveRuin(q); m.x = q.x; m.z = q.z; m.y = heightAt(m.x, m.z);
   let dh = face - m.g.rotation.y; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); m.g.rotation.y += dh*Math.min(1, dt*6);
