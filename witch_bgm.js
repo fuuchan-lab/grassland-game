@@ -114,53 +114,22 @@ function _witchBgm(dt, active){
   if(!_wb.T){ _wb.T = c.currentTime + .08; _wb.idx = 0; } else if(_wb.T < c.currentTime - .4){ _wb.T = c.currentTime + .08; }
   while(_wb.T < c.currentTime + .6){ _wbSchedule(_wb.idx, _wb.T); _wb.T += _WB_STEP; _wb.idx++; }
 }
-// ---------- 魔女の笑い声（女性らしい「お姉さん」の声の「ウフフ」「アハハッ」を合成）----------
-// 高めで澄んだ声に息を混ぜる。共鳴は女性の声道に合わせて高め。1音 = [開始秒, 長さ, はじめの高さ, 山の高さ, おわりの高さ(Hz), 音量, 息の強さ, 母音]
-const _WL_F = {u:[[430,6,1],[1500,9,.4],[2900,11,.2],[4100,10,.1]], a:[[950,6,1],[1500,8,.75],[3100,11,.3],[4200,10,.14]]};
-const _WL = {
-  ufu:[[0,.36,370,450,430,.7,.3,'u'],[.47,.15,480,500,420,.95,.85,'u'],[.67,.46,440,460,310,.85,.85,'u']],
-  aha:[[0,.26,470,620,590,.95,.3,'a'],[.34,.15,600,640,540,.95,.85,'a'],[.54,.07,570,660,680,1,1,'a']]};      // 最後は短く跳ね上げて「ハッ」
-function _wlSynth(c, out, kind, t, vol){
-  const bus = c.createGain(), hp = c.createBiquadFilter(), lp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 260; lp.type = 'lowpass'; lp.frequency.value = 6500; bus.gain.value = vol; bus.connect(hp).connect(lp).connect(out);
-  const dl = c.createDelay(.5), fb = c.createGain(), wet = c.createGain(); dl.delayTime.value = .19; fb.gain.value = .24; wet.gain.value = .22; lp.connect(dl); dl.connect(fb).connect(dl); dl.connect(wet).connect(out);      // ほのかな余韻
-  const nb = c.createBuffer(1, c.sampleRate, c.sampleRate), nd = nb.getChannelData(0); for(let i=0;i<nd.length;i++) nd[i] = Math.random()*2 - 1;
-  const vows = {}; for(const v in _WL_F){ const inp = c.createGain(); vows[v] = inp; for(const [fq, q, a] of _WL_F[v]){ const b = c.createBiquadFilter(), g = c.createGain(); b.type = 'bandpass'; b.frequency.value = fq; b.Q.value = q; g.gain.value = a; inp.connect(b).connect(g).connect(bus); } }
-  for(const [at, d, f0, fm, f1, v, br, vw] of _WL[kind]){ const s = t + at + .1, short = d < .1, g = c.createGain(), lfo = c.createOscillator(), lg = c.createGain();
-    g.gain.setValueAtTime(.0001, s); g.gain.linearRampToValueAtTime(v, s + (short ? .012 : .045)); g.gain.setValueAtTime(v*(short ? 1 : .85), s + d*(short ? .8 : .55)); g.gain.exponentialRampToValueAtTime(.001, s + d); g.connect(vows[vw]);      // 短い音は、ぱっと切る（「ッ」）
-    lfo.frequency.value = 5.8; lg.gain.setValueAtTime(0, s); lg.gain.linearRampToValueAtTime(30, s + d*.75); lfo.connect(lg); lfo.start(s); lfo.stop(s + d);
-    for(const [type, det, a] of [['sawtooth', -5, .22], ['triangle', 5, 1], ['sine', 0, .65]]){ const o = c.createOscillator(), og = c.createGain(); o.type = type; og.gain.value = a; o.frequency.setValueAtTime(f0, s); o.frequency.exponentialRampToValueAtTime(fm, s + d*.35); o.frequency.exponentialRampToValueAtTime(f1, s + d); o.detune.value = det; lg.connect(o.detune); o.connect(og).connect(g); o.start(s); o.stop(s + d + .02); }
-    const n = c.createBufferSource(), ng = c.createGain(); n.buffer = nb; n.loop = true;                       // 息（やわらかい「フ」「ハ」と、吐息）
-    ng.gain.setValueAtTime(.0001, s - .07); ng.gain.linearRampToValueAtTime(.8*br*v, s); ng.gain.linearRampToValueAtTime(.3*v, s + (short ? .03 : .08)); ng.gain.exponentialRampToValueAtTime(.001, s + d + (short ? .015 : .09)); n.connect(ng).connect(vows[vw]); n.start(s - .07, Math.random()*.4); n.stop(s + d + .12); }
-}
-// ブラウザに日本語の女性の読み上げ音声（AI音声）があれば、台詞を読ませる。なければ上の合成音（笑い声だけ）。
-function _wlVoice(){
-  if(!window.speechSynthesis) return null;
-  const L = speechSynthesis.getVoices().filter(v=> /^ja/i.test(v.lang) && !/Ichiro|Keita|Otoya|Hattori|Daichi|Naoki/i.test(v.name));
-  for(const re of [/Nanami/i, /Aoi|Mayu|Shiori/i, /Google/i, /Kyoko|O-?ren/i, /Ayumi|Haruka|Sayaka/i]){ const v = L.find(v=> re.test(v.name)); if(v) return v; }
-  return L[0] || null;
-}
-if(window.speechSynthesis) speechSynthesis.getVoices();                        // 一覧の読み込みを先に始めておく
-// 場面ごとの台詞。1つの台詞 = 区切りごとの [言葉, 高さ, 速さ, 音量] で、高さと速さを変えて感情を出す。低め・ゆっくりで艶っぽく
-const _WL_LINES = {                                                             // 台詞がない場面（ウフフ・打撃）は黙る
-  spot: [[['あら……', .92, .66, .85], ['可愛いお客さんね。', 1.08, .8, 1]]],
-  cast: [[['眠りなさい、', .94, .7, .9], ['坊や。', 1.12, .68, 1]]],
-  aha:  [[['あはは、', 1.34, 1.02, 1], ['あはははっ！', 1.5, 1.14, 1]], [['ほら、', 1.14, .9, 1], ['踊りなさい！', 1.36, 1.02, 1]]],
-  hurt: [[['きゃっ……！', 1.55, 1.2, 1]]],
-  death:[[['うそ……', 1.2, .62, .9], ['この私が……', 1.02, .56, .8], ['また、会いましょう……', .86, .52, .65]]]
-};
-let _wlUrg = 0, _wlHold = 0;                                                   // いま話している台詞の強さと、終わる目安の時刻
+// ---------- 魔女の声（VOICEVOX:後鬼 の録音 _WV。台詞のない場面は黙る）----------
+const _wvBuf = {};                                                            // デコードした声
+let _wlUrg = 0, _wlHold = 0;                                                  // いま話している台詞の強さと、終わる時刻
 function witchLaugh(kind, vol){
   const s = Snd.ctxGet && Snd.ctxGet(); if(!s || vol <= .02 || s.ctx.state === 'suspended' || s.master.gain.value === 0) return;    // 音OFF（N）のときは鳴らさない
+  const list = _WV[kind]; if(!list) return;
   const urg = kind === 'death' ? 3 : kind === 'hurt' ? 2 : kind === 'spot' || kind === 'cast' ? 1 : 0, now = performance.now();
-  if(now < _wlHold && urg <= _wlUrg) return;                                    // 話している途中は、より大事な台詞だけが割り込む
-  const synth = ()=>{ if(kind !== 'hurt' && kind !== 'death') _wlSynth(s.ctx, s.master, kind === 'aha' || kind === 'cast' ? 'aha' : 'ufu', s.ctx.currentTime + .03, vol*1.6); }, voice = _wlVoice();
-  if(!voice){ _wlUrg = urg; _wlHold = now + 1200; synth(); return; }
-  const list = _WL_LINES[kind]; if(!list) return;
-  const line = list[Math.floor(Math.random()*list.length)];
-  _wlUrg = urg; _wlHold = now + line.reduce((n, p)=> n + 350 + p[0].length*190/p[2], 0);
-  speechSynthesis.cancel();
-  line.forEach(([text, pitch, rate, v], k)=>{ const u = new SpeechSynthesisUtterance(text);
-    u.voice = voice; u.lang = 'ja-JP'; u.pitch = pitch; u.rate = rate; u.volume = Math.min(1, vol*1.3*v);
-    if(k === 0) u.onerror = e=>{ if(e.error !== 'interrupted' && e.error !== 'canceled') synth(); };      // 読み上げに失敗したら合成音
-    speechSynthesis.speak(u); });
+  if(now < _wlHold && urg <= _wlUrg) return;                                  // 話している途中は、より大事な台詞だけが割り込む
+  const i = Math.floor(Math.random()*list.length), key = kind + i; _wlUrg = urg; _wlHold = now + 1500;
+  const play = buf=>{
+    if(_wvBuf.src){ try{ _wvBuf.src.stop(); }catch(e){} }
+    const src = s.ctx.createBufferSource(), g = s.ctx.createGain();
+    src.buffer = buf; g.gain.value = Math.min(1.6, vol*1.6); src.connect(g); g.connect(s.master); src.start(); _wvBuf.src = src;
+    _wlHold = performance.now() + buf.duration*1000;
+  };
+  if(_wvBuf[key]) return play(_wvBuf[key]);
+  const bin = atob(list[i]), u8 = new Uint8Array(bin.length); for(let k=0;k<bin.length;k++) u8[k] = bin.charCodeAt(k);
+  s.ctx.decodeAudioData(u8.buffer, buf=>{ _wvBuf[key] = buf; play(buf); }, ()=>{});
 }
