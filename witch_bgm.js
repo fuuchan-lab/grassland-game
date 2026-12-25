@@ -49,7 +49,7 @@ const _wbStr   = (t, m, d, v, a)=> _wbInst(t, m, d, v, {n:3, det:18, att:a || .0
 const _wbSpicc = (t, m, d, v)=> _wbInst(t, m, d, v, {n:2, det:12, att:.008, rel:.05, lp:3000});                                        // 弦の刻み
 const _wbViolin= (t, m, d, v)=> _wbInst(t, m, d, v, {n:2, det:8, att:.05, rel:.09, lp0:1400, lp:4600, vib:28});                        // ヴァイオリン独奏
 const _wbCello = (t, m, d, v)=> _wbInst(t, m, d, v, {n:2, det:9, att:.012, rel:.07, lp:900});                                          // 低弦
-const _wbSing  = (t, m, d, v, vw, a)=>{ while(m > 79) m -= 12;                                                     // 女声（高い音は笛に聞こえるので下げる）
+const _wbSing  = (t, m, d, v, vw, a)=>{ while(m > 79) m -= 12; v *= m >= 60 ? 1.7 : .85;                                                     // 女声（高い音は笛に聞こえるので下げる）
   _wbInst(t, m, d, v, {n:3, det:34, att:a || .07, rel:.18, vib:14, out:_wb.vow[vw]}); _wbInst(t, m, d, v*.22, {n:2, det:26, att:a || .07, rel:.18, lp:1500, vib:14}); };   // 共鳴の声＋胸の響き
 const _wbSolo  = (t, m, d, v)=> _wbInst(t, m, d, v, {n:2, det:7, att:.07, rel:.14, lp0:600, lp:2200, vib:26});                        // チェロ独奏
 const _wbPizz  = (t, m, d, v)=> _wbInst(t, m, d, v, {n:2, det:9, att:.004, rel:.18, lp:1800});                                          // ピッツィカート
