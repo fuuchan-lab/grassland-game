@@ -141,13 +141,11 @@ function _wlVoice(){
 }
 if(window.speechSynthesis) speechSynthesis.getVoices();                        // 一覧の読み込みを先に始めておく
 // 場面ごとの台詞。1つの台詞 = 区切りごとの [言葉, 高さ, 速さ, 音量] で、高さと速さを変えて感情を出す。低め・ゆっくりで艶っぽく
-const _WL_LINES = {
-  spot: [[['あら……', .92, .66, .85], ['可愛いお客さんね。', 1.08, .8, 1]], [['ふふ……', 1.0, .7, .8], ['私に会いに来たの？', 1.14, .82, 1]]],
-  ufu:  [[['うふふ……', 1.08, .7, .9]], [['ねぇ、', 1.02, .72, .9], ['もっと近くにいらっしゃい。', .94, .76, .9]], [['いい子ね……', .9, .66, .85]]],
-  cast: [[['忘れさせて……', .88, .64, .85], ['あげる。', 1.16, .7, 1]], [['眠りなさい、', .94, .7, .9], ['坊や。', 1.12, .68, 1]]],
+const _WL_LINES = {                                                             // 台詞がない場面（ウフフ・打撃）は黙る
+  spot: [[['あら……', .92, .66, .85], ['可愛いお客さんね。', 1.08, .8, 1]]],
+  cast: [[['眠りなさい、', .94, .7, .9], ['坊や。', 1.12, .68, 1]]],
   aha:  [[['あはは、', 1.34, 1.02, 1], ['あはははっ！', 1.5, 1.14, 1]], [['ほら、', 1.14, .9, 1], ['踊りなさい！', 1.36, 1.02, 1]]],
-  hit:  [[['つかまえた。', .98, .74, 1]], [['ふふ、', 1.06, .8, .9], ['油断したわね。', .94, .8, 1]]],
-  hurt: [[['きゃっ……！', 1.55, 1.2, 1]], [['あぁっ……', 1.38, .85, 1]], [['痛いじゃない……！', .9, 1.0, 1]]],
+  hurt: [[['きゃっ……！', 1.55, 1.2, 1]]],
   death:[[['うそ……', 1.2, .62, .9], ['この私が……', 1.02, .56, .8], ['また、会いましょう……', .86, .52, .65]]]
 };
 let _wlUrg = 0, _wlHold = 0;                                                   // いま話している台詞の強さと、終わる目安の時刻
@@ -157,7 +155,8 @@ function witchLaugh(kind, vol){
   if(now < _wlHold && urg <= _wlUrg) return;                                    // 話している途中は、より大事な台詞だけが割り込む
   const synth = ()=>{ if(kind !== 'hurt' && kind !== 'death') _wlSynth(s.ctx, s.master, kind === 'aha' || kind === 'cast' ? 'aha' : 'ufu', s.ctx.currentTime + .03, vol*1.6); }, voice = _wlVoice();
   if(!voice){ _wlUrg = urg; _wlHold = now + 1200; synth(); return; }
-  const list = _WL_LINES[kind] || _WL_LINES.ufu, line = list[Math.floor(Math.random()*list.length)];
+  const list = _WL_LINES[kind]; if(!list) return;
+  const line = list[Math.floor(Math.random()*list.length)];
   _wlUrg = urg; _wlHold = now + line.reduce((n, p)=> n + 350 + p[0].length*190/p[2], 0);
   speechSynthesis.cancel();
   line.forEach(([text, pitch, rate, v], k)=>{ const u = new SpeechSynthesisUtterance(text);

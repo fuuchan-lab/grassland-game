@@ -119,7 +119,7 @@ function twBuildUI(){
     + '<h4>スポーンエッグ（押すと正面に出る）</h4><div class="row" id="twE"></div><h4>個数</h4><div class="row" id="twN"><button data-n="1" class="on">1</button><button data-n="3">3</button><button data-n="5">5</button><button data-n="10">10</button></div>'
     + '<h4>場所の移動</h4><div class="row" id="twP"></div>'
     + '<h4>持ち物</h4><div class="row"><button id="twStk">持ち物を補充（本・鉄20・リンゴ50など）</button><button id="twBook">本を手放す（遺跡で再入手を試す）</button></div>'
-    + '<h4>魔女の声</h4><div class="row"><button data-l="spot">出会い</button><button data-l="ufu">ウフフ</button><button data-l="cast">詠唱</button><button data-l="aha">アハハッ</button><button data-l="hit">打撃</button><button data-l="hurt">被ダメ</button><button data-l="death">最期</button></div>'
+    + '<h4>魔女の声</h4><div class="row"><button data-l="spot">出会い</button><button data-l="cast">詠唱</button><button data-l="aha">アハハッ</button><button data-l="hurt">被ダメ</button><button data-l="death">最期</button></div>'
     + '<h4>そのほか</h4><div class="row"><button id="twClr">生物を全部消す</button><button id="twDay">昼</button><button id="twNight">夜</button></div>'
     + '<small>バッグを閉じていても、X: 選んだエッグを出す／Z・C: エッグ切替／T: 剣と弓の持ちかえ</small>';
   const E = p.querySelector('#twE');
