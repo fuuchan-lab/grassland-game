@@ -8858,9 +8858,9 @@ const turtle2 = sp=> sp === 'turtle';
 function spawnSeaNear(nfNow){
   const px = player.pos.x, pz = player.pos.z;
   if(seaD(px,pz) < -260) return;                                                                    // 海から遠いときは出ない
-  const r0 = Math.random(), sp = r0 < .12 ? 'turtle' : r0 < .38 ? 'aji' : r0 < .6 ? 'saba' : r0 < .8 ? 'tai' : 'hirame';
+  const r0 = Math.random(), sp = r0 < .1 ? 'turtle' : r0 < .46 ? 'aji' : r0 < .78 ? 'saba' : r0 < .9 ? 'tai' : 'hirame';
   const n = SCHOOLERS[sp] ? 3 + Math.floor(Math.random()*8) : 1;                                    // 群れは3〜10匹
-  if(n > 1 && nfNow + n > 112) return;
+  if(n > 1 && nfNow + n > 136) return;
   const beachT = sp === 'turtle' && Math.random() < .4;                                            // ウミガメの一部は浜辺で日なたぼっこ
   const deep = !beachT && Math.random() < .4;                                                      // 4割は沖の深いところに現れる
   for(let i=0;i<80;i++){
@@ -8997,7 +8997,7 @@ function updateSeaAll(dt, t, active){
   if(!active) return;
   seaSpawnT -= dt; let nf = 0, nt = 0;
   for(const c of seaMobs){ if(c.dead) continue; if(c.sp === 'turtle') nt++; else nf++; }
-  if(seaSpawnT <= 0 && (nf < 104 || nt < 6)){ spawnSeaNear(nf); seaSpawnT = (nf < 20) ? .15 : .4; }
+  if(seaSpawnT <= 0 && (nf < 128 || nt < 6)){ spawnSeaNear(nf); seaSpawnT = (nf < 20) ? .15 : .4; }
 }
 
 // ===== 海藻（ワカメ・昆布）と砂浜のバイオームの飾り（patch14 が index.html に差し込む）=====
@@ -9733,7 +9733,14 @@ function bsKit(){
   const trunk = loft([[-.56,.03,.06,.07], [-.53,.19,.19,.19], [-.45,.27,.235,.27], [-.26,.30,.245,.28], [0,.31,.245,.30], [.22,.30,.245,.295], [.37,.26,.24,.26], [.46,.18,.2,.19], [.51,.03,.07,.06]], {nz:72, m:72, y:.66, eTop:3.6, eBot:2.4, fuzz:.042, color:wool});
   const neck = loft([[-.16,.13,.14,.15], [0,.14,.14,.14], [.13,.11,.12,.12], [.18,.02,.03,.03]], {nz:18, m:32, eTop:2.2, eBot:2.2, fuzz:.03, color:wool});
   neck.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(0, .77, .45), new THREE.Quaternion().setFromEuler(new THREE.Euler(-.72, 0, 0)), new THREE.Vector3(1, 1, 1)));
-  const bodyG = _bsMergeColored([trunk, neck, fluff(.085, .14, .08, wool, .03).applyMatrix4(new THREE.Matrix4().makeTranslation(0, .66, -.54))]);
+  const futon = (()=>{ const NZ = 40, M = 40, pos = [], col = [], idx = [], S = trunk.userData.surf, blue = new THREE.Color("#2f5fc4"), white = new THREE.Color("#f4f1e8"), c = new THREE.Color();
+    for(let i=0;i<=NZ;i++) for(let j=0;j<=M;j++){ const u = i/NZ, v = j/M, z = -.5 + .76*u, th = -.2 + v*(Math.PI + .4), p = S(z, th), out = new THREE.Vector3(p.x, p.y - .66, 0).normalize();
+      const q = Math.abs(Math.sin(u*Math.PI*4))*Math.abs(Math.sin(v*Math.PI*6)), edge = Math.min(1, Math.min(u, 1 - u)*14, Math.min(v, 1 - v)*14), fold = u > .83;
+      p.addScaledVector(out, .022 + edge*(.034 + .03*Math.sqrt(q) + (fold ? .012 : 0))); pos.push(p.x, p.y, p.z);
+      c.copy(fold ? white : blue).multiplyScalar(.78 + .26*Math.min(1, Math.sqrt(q)*1.6)); if(!fold && edge < 1) c.copy(blue).multiplyScalar(.65); col.push(c.r, c.g, c.b); }
+    for(let i=0;i<NZ;i++) for(let j=0;j<M;j++){ const a = i*(M+1) + j, d = a + M + 1; idx.push(a, a+1, d, a+1, d+1, d); }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); return g; })();
+  const bodyG = _bsMergeColored([futon, trunk, neck, fluff(.085, .14, .08, wool, .03).applyMatrix4(new THREE.Matrix4().makeTranslation(0, .66, -.54))]);
   // 頭: 黒い顔。額から鼻先へ、ゆるく下がる長い顔
   const face = loft([[-.12,.03,.04,.04], [-.09,.105,.11,.1], [0,.128,.125,.125], [.08,.103,.1,.112], [.16,.078,.076,.095], [.235,.068,.062,.08], [.275,.05,.042,.056], [.292,.012,.012,.016]], {nz:36, m:32, eTop:2.5, eBot:2.2, tilt:.34, color:black});
   const F = face.userData.surf, V = (p)=> [p.x, p.y, p.z], parts = [];
@@ -12042,11 +12049,43 @@ function makeVillager(v, i, spec){
   else if(tod > o.nt1 || tod < o.nt2){ o.rolled = true; o.stayOut = _vlR(o) < .14; if(!o.stayOut) _vilEnter(o, true); }      // 夜に近づいたときは、すでに家の中にいる
   o.g.scale.setScalar(sc); o.g.rotation.order = 'YXZ'; o.g.position.set(o.x, heightAt(o.x, o.z), o.z); scene.add(o.g); villagers.push(o); return o;
 }
+const _VL_TALK = [
+  ['今年のニンジンは甘いねえ', 'うちの畑のもね、よく太ったよ', 'じゃあ今夜は煮物だ'],
+  ['ゆうべの足音、聞いたかい', '鬼だろう。戸をしっかり閉めておいたよ', '朝が来てほっとしたねえ'],
+  ['川に小魚がたくさんいたよ', 'ほう、網を持っていこうか', '子どもたちも喜ぶだろうね'],
+  ['鍛冶屋の音が朝から響いてるな', 'いい刀を打ってるらしい', '金貨がいくつあっても足りないね'],
+  ['井戸の水が冷たくてうまいよ', '汗をかいた後は格別だ'],
+  ['旅の人を見かけたかい', '剣を持った若い人だろう', 'モンスターを追い払ってくれるといいね'],
+  ['森の方で光るものを見たんだ', '魔女かもしれないよ', 'おお怖い。近づかないでおこう', '笑い声がしたら逃げるんだよ'],
+  ['腰が痛くてねえ', '焚き火で温めるといいよ'],
+  ['草原にヒツジが寝ていたよ', '帽子をかぶったやつかい', 'トウモロコシをやると付いてくるんだとさ'],
+  ['明日は晴れそうだね', '洗濯日和だ'],
+  ['海の深い所には近づくなよ', 'タコの足を持つ魚が出るんだろう', 'あれは足が長いからねえ'],
+  ['隣の家、屋根をふき替えたね', '立派な茅葺きになったよ'],
+  ['おなかがすいたなあ', 'さっき食べたばかりじゃないか', 'トウモロコシは別腹だよ']];
+let _vlBub = [], _vlBv = null;
+function _vlBubbles(dt){
+  const groups = [], seen = new Set(), show = playing && !bagOpen && !talkOpen && !pstat.dead;
+  for(const o of villagers){ const c = o.chat; if(!c || !c.on || o.dead || o.gone || seen.has(c.g)) continue; const G = c.g; seen.add(G); if(G.end) continue;
+    const talkers = G.m.filter(q=> q.chat && q.chat.g === G && q.chat.on && !q.dead && !q.gone); if(talkers.length < 2) continue;
+    if(!G.lines){ G.lines = _VL_TALK[Math.floor(Math.random()*_VL_TALK.length)]; G.li = -1; G.lt = 0; G.t = Math.max(G.t, G.lines.length*3 + 1); }
+    G.lt -= dt; if(G.lt <= 0){ G.li++; G.lt = 3; if(G.li > G.lines.length){ G.lines = _VL_TALK[Math.floor(Math.random()*_VL_TALK.length)]; G.li = 0; } }   // 話し終えたら、ひと呼吸おいて次の話題
+    G.spk = G.li < G.lines.length ? talkers[G.li % talkers.length] : null;
+    if(G.spk && G.spk.talking){ const d = Math.hypot(G.spk.x - player.pos.x, G.spk.z - player.pos.z); if(d < 18) groups.push({o:G.spk, text:G.lines[G.li], d}); } }
+  groups.sort((a, b)=> a.d - b.d);
+  if(!_vlBv) _vlBv = new THREE.Vector3();
+  for(let i=0;i<3;i++){ const q = show ? groups[i] : null; let el = _vlBub[i];
+    if(q){ _vlBv.set(q.o.x, q.o.g.position.y + 1.85*q.o.g.scale.y, q.o.z).project(camera); }
+    if(!q || _vlBv.z > 1 || Math.abs(_vlBv.x) > 1 || Math.abs(_vlBv.y) > 1.1){ if(el) el.style.display = 'none'; continue; }
+    if(!el){ el = _vlBub[i] = document.createElement('div'); el.className = 'vlbub'; el.style.cssText = 'position:fixed;transform:translate(-50%,-100%);max-width:250px;padding:5px 11px;background:rgba(255,250,238,.93);color:#3a2a18;border:1px solid #b8893a;border-radius:12px;font:14px/1.45 sans-serif;pointer-events:none;z-index:6;text-align:center;width:max-content'; document.body.appendChild(el); }
+    if(el.textContent !== q.text) el.textContent = q.text;
+    el.style.display = 'block'; el.style.left = (_vlBv.x + 1)/2*innerWidth + 'px'; el.style.top = Math.max(46, (1 - _vlBv.y)/2*innerHeight) + 'px'; }
+}
 function _vlStartChat(o){                                                // 近くの手のあいた村人（1〜2人）を誘って、輪になって立ち話をする
   if(!o.vrm) return; const c = []; for(const q of villagers){ if(q === o || q.dead || q.gone || q.v !== o.v || q.mode !== 'day' || q.chat || q.work || q.role || q.samurai || q.scared > 0 || !q.vrm) continue; const d = Math.hypot(q.x - o.x, q.z - o.z); if(d > 2.2 && d < 16) c.push({q, d}); }
   if(!c.length) return; c.sort((a, b)=> a.d - b.d); const m = [o, c[0].q]; if(c.length > 1 && Math.random() < .5) m.push(c[1].q);
   let cx = 0, cz = 0; for(const q of m){ cx += q.x; cz += q.z; } cx /= m.length; cz /= m.length;
-  const G = {m, cx, cz, t:9 + Math.random()*12, end:false}, r = m.length === 2 ? .85 : 1.05, a0 = Math.atan2(o.z - cz, o.x - cx);
+  const G = {m, cx, cz, t:9 + Math.random()*12, end:false}, r = m.length === 2 ? .46 : .66, a0 = Math.atan2(o.z - cz, o.x - cx);
   m.forEach((q, k)=>{ const a = a0 + k*6.2832/m.length; q.chat = {g:G, on:false}; q.tx = cx + Math.cos(a)*r; q.tz = cz + Math.sin(a)*r; q.moving = true; q.wait = 0; });
 }
 function _vlR(o){ const x = Math.sin(o.idx*127.1 + performance.now()*.311 + o.ph*57.3 + o.x*3.7)*43758.5453; return x - Math.floor(x); }      // 世界の乱数は決まった並びなので、夜ごとの運だめしには時刻を混ぜる
@@ -12284,10 +12323,10 @@ function updateVillagers(dt){
       if(G.end || G.m.some(q=> q.dead || q.gone || q.mode !== 'day' || q.scared > 0 || !q.chat || q.chat.g !== G)){ G.end = true; o.chat = null; o.wait = Math.max(o.wait, .3); o.talking = false; }
       else { if(G.m[0] === o && (G.t -= dt) <= 0) G.end = true; if(!o.chat.on && !o.moving && Math.hypot(G.cx - o.x, G.cz - o.z) < 2.4) o.chat.on = true; } }
     else if(o.mode === 'day' && o.wait > 0 && !o.work && o.scared <= 0 && !o.role && pd >= 3.6){ o._ct = (o._ct || 0) - dt; if(o._ct <= 0){ o._ct = 2 + Math.random()*4; if(Math.random() < .45) _vlStartChat(o); } }
-    if(o.chat && o.chat.on && pd >= 3.6 && o.scared <= 0){                                               // 向かい合って立ち止まり、身ぶりをまじえて話す（2〜3人）
+    if(o.chat && o.chat.on && pd >= 2.2 && o.scared <= 0){                                               // 向かい合って立ち止まり、身ぶりをまじえて話す（2〜3人）
       o.moving = false; o.work = false; o.wait = Math.max(o.wait, .5); const ty = Math.atan2(o.chat.g.cx - o.x, o.chat.g.cz - o.z); let dy = ty - o.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); o.yaw += dy*Math.min(1, dt*5); o.talking = true;
     } else o.talking = false;
-    if(o.mode === 'day' && pd < 3.6 && !o.job && !(o.stayOut && o.scared > 0)){                                   // 近づくと立ち止まって、こちらを向く（時々手を振る）
+    if(o.mode === 'day' && pd < (o.chat && o.chat.on ? 2.2 : 3.6) && !o.job && !(o.stayOut && o.scared > 0)){                                   // 近づくと立ち止まって、こちらを向く（時々手を振る）
       o.moving = false; o.work = false; const ty = Math.atan2(px, pz); let dy = ty - o.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); o.yaw += dy*Math.min(1, dt*4);
       o.wave -= dt; if(o.wave < -5) o.wave = 1.6; o.wait = Math.max(o.wait, .5);
     } else if(o.wait > 0){ o.wait -= dt; o.moving = false;
@@ -12296,7 +12335,7 @@ function updateVillagers(dt){
     } else if(o.moving){
       if(o.scared > 0 && o.v){ const vx = o.tx - o.v.x, vz = o.tz - o.v.z, vl = Math.hypot(vx, vz), lim = Math.max(8, o.v.r - 4); if(vl > lim){ o.tx = o.v.x + vx/vl*lim; o.tz = o.v.z + vz/vl*lim; } }      // 逃げても集落の外へは出ない
       const dx = o.tx - o.x, dz = o.tz - o.z, dd = Math.hypot(dx, dz);
-      if(dd < .35){ if(o.mode === 'goHome'){ if(o.stage === 0){ o.stage = 1; o.tx = o.door.x; o.tz = o.door.z; } else { _vilEnter(o, false); } } else { o.moving = false; o.wait = 2 + Math.random()*8; if(o.role === 'smith' && o.forge && Math.hypot(o.x - o.forge.sx, o.z - o.forge.sz) < 2){ o.work = true; o.wait = 8 + Math.random()*12; } } }
+      if(dd < (o.chat ? .12 : .35)){ if(o.mode === 'goHome'){ if(o.stage === 0){ o.stage = 1; o.tx = o.door.x; o.tz = o.door.z; } else { _vilEnter(o, false); } } else { o.moving = false; o.wait = 2 + Math.random()*8; if(o.role === 'smith' && o.forge && Math.hypot(o.x - o.forge.sx, o.z - o.forge.sz) < 2){ o.work = true; o.wait = 8 + Math.random()*12; } } }
       else { const ty = Math.atan2(dx, dz); let dy = ty - o.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); o.yaw += dy*Math.min(1, dt*5); const st = Math.min(dd, (o.scared > 0 ? 3.1 : o.mode === 'goHome' ? 1.8 : o.spd)*dt); o.x += dx/dd*st; o.z += dz/dd*st; want = 1; }
     }
     if(pd < .6){ const k = (.6 - pd)/Math.max(pd, .01); player.pos.x += -px*k*.5; player.pos.z += -pz*k*.5; }      // プレイヤーと重ならない（村人は押される側ではない）
@@ -12407,7 +12446,7 @@ function _vrmPrep(scene3, key){
       if(m.isMeshBasicMaterial){ if(m.map) m.map.encoding = THREE.LinearEncoding; return m; }
       const l = new THREE.MeshLambertMaterial({color:m.color ? m.color.clone() : 0xffffff, map:m.map || null, side:m.side, emissive:0x2a2622});
       l.name = m.name || '';
-      if(/SKIN/.test(l.name)){ l.color.setRGB(1, .81, .65); l.emissive.setHex(0x2b190f); }                       // 肌: 黄みのある日本人らしい暖かい色に（青白く見えないように）
+      if(/SKIN/.test(l.name)){ l.color.setRGB(1, .85, .71); l.emissive.setHex(0x342115); }                       // 肌: 黄みのある日本人らしい暖かい色に（青白く見えないように）
       if(l.map) l.map.encoding = THREE.LinearEncoding;
       if(m.transparent) l.alphaTest = .12; else if(m.alphaTest > 0) l.alphaTest = m.alphaTest;
       
@@ -12537,7 +12576,7 @@ function _vaim(o, name, child, dx, dy, dz){                                // �
   }
   if(o.planting) _faPose(o); else if(o._bent){ o._bent = false; _vset(o, 'J_Bip_C_Spine', 0, 0, 0); _vset(o, 'J_Bip_C_Chest', 0, 0, 0); }
   if(o.talking && !want && !W && !o.work){                                  // 立ち話: 話す側は手ぶり・うなずき、聞く側は小さくうなずく（話し手は交互に入れかわる）
-    const spk = Math.sin(t*.55 + o.idx*2.3) > -.15, g1 = Math.sin(t*3.3 + o.idx), g2 = Math.sin(t*4.7 + o.idx*1.7);
+    const spk = o.chat && o.chat.g.spk ? o.chat.g.spk === o : Math.sin(t*.55 + o.idx*2.3) > -.15, g1 = Math.sin(t*3.3 + o.idx), g2 = Math.sin(t*4.7 + o.idx*1.7);
     if(spk){ _vaim(o, 'J_Bip_R_UpperArm', 'J_Bip_R_LowerArm', -.45, -.55, .55); _vaim(o, 'J_Bip_R_LowerArm', 'J_Bip_R_Hand', -.3 + g1*.25, .15 + g2*.35, .9);
       if(Math.sin(t*.9 + o.idx) > .2){ _vaim(o, 'J_Bip_L_UpperArm', 'J_Bip_L_LowerArm', .45, -.6, .5); _vaim(o, 'J_Bip_L_LowerArm', 'J_Bip_L_Hand', .3 - g2*.2, .0 + g1*.3, .9); }
       _vset(o, 'J_Bip_C_Head', .05 + Math.max(0, g1)*.1, Math.sin(t*1.3 + o.idx)*.18, Math.sin(t*1.1 + o.idx)*.05); _vset(o, 'J_Bip_C_Spine', .02 + Math.max(0, g2)*.03, 0, 0); }
@@ -14378,7 +14417,7 @@ let skinId = 'male'; try{ skinId = localStorage.getItem('grass_skin') === 'femal
 const skinRigs = {};
 let eyeHex = 'default', bustS = 1, eyeShape = 'std', hairColor = 'default', sailorRibbon = '#c7141f';
 try{ eyeHex = localStorage.getItem('grass_eye') || 'default'; bustS = Math.max(0, Math.min(2.6, +localStorage.getItem('grass_bust'))); if(!(bustS >= 0) || localStorage.getItem('grass_bust') === null) bustS = 1; }catch(e){}
-const GAME_VERSION = '6.6.1';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
+const GAME_VERSION = '6.6.2';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
 let outfitId = 'default', accHP = false, accGL = false;
 const DESIGN_DEFAULT = {
   blazer:{jacket:'#131317', ribbon:'#c7141f', button:'#d9b333', pattern:'check', skirtBase:'#292930', skirtLine:'#454550', skirtAccent:'#611c2b'},
@@ -15210,7 +15249,7 @@ function loop(){
   updateCombat(dt, t);
   updateRuin(dt, t);
   updateHouses(dt, t);
-  updateCaves(dt, t); updateCamps(dt, t); updateFireMana(dt, t); updateWaterMana(dt, t); updateSticks(); updateApple(dt); updateBustJiggle(dt); updateSkirtSway(dt); updateVillagers(dt); updateSleep(dt);
+  updateCaves(dt, t); updateCamps(dt, t); updateFireMana(dt, t); updateWaterMana(dt, t); updateSticks(); updateApple(dt); updateBustJiggle(dt); updateSkirtSway(dt); updateVillagers(dt); _vlBubbles(dt); updateSleep(dt);
   setUnderwater(!_cvDry && player.pos.y < WATER);                                  // 水中では視界が青緑にかすむ
   updatePlayerRig(dt, t); hbHandUpdate(playerRig.by); armorTick();
   crossEl.style.visibility = viewMode === 2 ? 'hidden' : '';
@@ -15996,12 +16035,12 @@ function addRFishSchool(x, z, sp, n, chunkKey){
 function _rfWet(x, z){ return WATER - heightAt(x,z) > .7 && seaD(x,z) < -25; }
 function spawnChunkRFish(cx, cz, key){
   withChunkRng(cx, cz, 23, ()=>{
-    if(rfish.length > 90) return;
+    if(rfish.length > 140) return;
     const pp = (()=>{ try{ return player.pos; }catch(e){ return SPAWN; } })(), pts = [], x0 = cx*CHUNK, z0 = cz*CHUNK;
     for(let a=0;a<9;a++) for(let b=0;b<9;b++){ const x = x0 + (a+.5)*CHUNK/9, z = z0 + (b+.5)*CHUNK/9; if(_rfWet(x,z) && Math.hypot(x-pp.x, z-pp.z) >= NO_SPAWN + 4) pts.push({x,z}); }
     if(pts.length < 3) return;
-    const list = ['ugui','oikawa','funa'], groups = pts.length > 14 ? 2 : 1, a0 = Math.floor(Math.random()*3);
-    for(let g=0; g<groups; g++){ const p = pts[Math.floor(Math.random()*pts.length)]; addRFishSchool(p.x, p.z, list[(a0 + g) % 3], 5 + Math.floor(Math.random()*4), key); }
+    const list = ['ugui','oikawa','funa'], groups = pts.length > 14 ? 3 : 2, a0 = Math.floor(Math.random()*3);
+    for(let g=0; g<groups; g++){ const p = pts[Math.floor(Math.random()*pts.length)]; addRFishSchool(p.x, p.z, list[(a0 + g) % 3], 7 + Math.floor(Math.random()*4), key); }
   });
 }
 function _rfDrop(f){ scene.remove(f.m); f.m.children[0].geometry.dispose(); f.m.children[1].geometry.dispose(); f.gone = true; }
