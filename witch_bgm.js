@@ -30,7 +30,7 @@ function _wbInit(){
     const cv = c.createConvolver(); cv.buffer = ir; const wet = c.createGain(); wet.gain.value = .65; _wb.bus.connect(cv); cv.connect(wet); wet.connect(comp);
     _wb.lfo = c.createOscillator(); _wb.lfo.frequency.value = 5.6; _wb.lfo.start();
     _wb.vow = {};
-    for(const v in _WB_VOW){ const inp = c.createGain(); _wb.vow[v] = inp; for(const [f, q, a] of _WB_VOW[v]){ const b = c.createBiquadFilter(), g = c.createGain(); b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; g.gain.value = a*3.2; inp.connect(b).connect(g).connect(_wb.bus); } }
+    for(const v in _WB_VOW){ const inp = c.createGain(); _wb.vow[v] = inp; for(const [f, q, a] of _WB_VOW[v]){ const b = c.createBiquadFilter(), g = c.createGain(); b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q*.4; g.gain.value = a*1.9; inp.connect(b).connect(g).connect(_wb.bus); } }
   }
   return true;
 }
@@ -49,7 +49,8 @@ const _wbStr   = (t, m, d, v, a)=> _wbInst(t, m, d, v, {n:3, det:18, att:a || .0
 const _wbSpicc = (t, m, d, v)=> _wbInst(t, m, d, v, {n:2, det:12, att:.008, rel:.05, lp:3000});                                        // 弦の刻み
 const _wbViolin= (t, m, d, v)=> _wbInst(t, m, d, v, {n:2, det:8, att:.05, rel:.09, lp0:1400, lp:4600, vib:28});                        // ヴァイオリン独奏
 const _wbCello = (t, m, d, v)=> _wbInst(t, m, d, v, {n:2, det:9, att:.012, rel:.07, lp:900});                                          // 低弦
-const _wbSing  = (t, m, d, v, vw, a)=> _wbInst(t, m, d, v, {n:2, det:22, att:a || .07, rel:.18, vib:22, out:_wb.vow[vw]});              // 女声
+const _wbSing  = (t, m, d, v, vw, a)=>{ while(m > 79) m -= 12;                                                     // 女声（高い音は笛に聞こえるので下げる）
+  _wbInst(t, m, d, v, {n:3, det:34, att:a || .07, rel:.18, vib:14, out:_wb.vow[vw]}); _wbInst(t, m, d, v*.22, {n:2, det:26, att:a || .07, rel:.18, lp:1500, vib:14}); };   // 共鳴の声＋胸の響き
 const _wbSolo  = (t, m, d, v)=> _wbInst(t, m, d, v, {n:2, det:7, att:.07, rel:.14, lp0:600, lp:2200, vib:26});                        // チェロ独奏
 const _wbPizz  = (t, m, d, v)=> _wbInst(t, m, d, v, {n:2, det:9, att:.004, rel:.18, lp:1800});                                          // ピッツィカート
 function _wbTone(t, f, dur, vol, type, f1){ const c = _bgm.ctx, o = c.createOscillator(), g = c.createGain(); o.type = type || 'sine'; o.frequency.setValueAtTime(f, t); if(f1) o.frequency.exponentialRampToValueAtTime(f1, t + .09);
@@ -66,7 +67,7 @@ function _wbBeat(i, t){
   _wbPiano(t, ch[ost] + 24, (head ? .06 : .032)*(sec === 'I' ? .9 : 1));
   if(sec === 'I'){                                                                                       // 前奏: 合唱・ピアノ・鐘・持続低音
     if(s === 0){ _wbStr(t, ch[0], S*16, .05, .5); _wbStr(t, ch[0] + 12, S*16, .022, .7); _wbBell(t, ch[1] + 24, .05); }
-    for(const m of _WB_INTRO[bar]) if(m[0] === s) { const d = m[2]*S, vw = bar % 2 ? 'o' : 'a'; let mid = m[1] - 3; while(!ch.some(n=> (mid - n) % 12 === 0)) mid--;   // 合唱: ソプラノ・アルト（和音の音）・1オクターブ下を、少しずつずらして重ねる
+    for(const m of _WB_INTRO[bar]) if(m[0] === s) { const d = m[2]*S, vw = 'a'; let mid = m[1] - 3; while(!ch.some(n=> (mid - n) % 12 === 0)) mid--;   // 合唱: ソプラノ・アルト（和音の音）・1オクターブ下を、少しずつずらして重ねる
       [[m[1], .034, 0], [m[1], .018, .045], [mid, .03, .02], [mid, .016, .07], [m[1] - 12, .028, .033]].forEach(([n, v, dt])=> _wbSing(t + dt, n, d - dt, v, vw, .22));
       _wbViolin(t, m[1], d*.97, .05); }
     if(bar === 3 && s >= 8){ _bgTaiko(t, .1 + (s - 8)*.04, 70); if(s === 8) _bgNoise(t, S*8, .1, 'highpass', 5000); }
