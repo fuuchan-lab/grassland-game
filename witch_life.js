@@ -107,24 +107,25 @@ function updateWitch(o, dt, t){
     return;
   }
   o.cd -= dt; o.chantCd -= dt; o.meleeCd -= dt; o.flash = Math.max(0, o.flash - dt); o.cast = Math.max(0, o.cast - dt); o.swing = Math.max(0, o.swing - dt);
+  if(o.kb && !(o.ouch > 0)) witchLaugh('hurt', Math.max(0, 1 - Math.hypot(o.x - player.pos.x, o.z - player.pos.z)/55));   // 斬られた瞬間の声
   if(o.kb) o.ouch = .6; o.ouch = Math.max(0, (o.ouch || 0) - dt); _wiHurt(o, o.ouch > 0);
   if(o.kb){ o.kb.t -= dt; const nx = o.x + o.kb.x*dt*.5, nz = o.z + o.kb.z*dt*.5; if(heightAt(nx, nz) > WATER - .3){ o.x = nx; o.z = nz; } if(o.kb.t <= 0) o.kb = null; }
   const dx = player.pos.x - o.x, dz = player.pos.z - o.z, d = Math.hypot(dx, dz) || 1, see = !pstat.dead && d < (o.provoked ? 60 : 38);
   let mx = 0, mz = 0, speed = 0, face = o.h;
   if(see){
     face = Math.atan2(dx, dz);
-    if(!o.seen){ o.seen = true; o.laughN = 8; _wiLaugh(o, 'ufu'); } else if((o.laughN -= dt) <= 0){ o.laughN = rndS(8, 14); _wiLaugh(o, 'ufu'); }      // 見つけたとき・ときどき「ウフフ」
+    if(!o.seen){ o.seen = true; o.laughN = 8; _wiLaugh(o, 'spot'); } else if((o.laughN -= dt) <= 0){ o.laughN = rndS(8, 14); _wiLaugh(o, 'ufu'); }      // 見つけたとき・ときどき「ウフフ」
     if(o.chant > 0){                                                      // 詠唱中は立ち止まる
       o.chant -= dt; if(o.chant <= 0){ _wiShoot(o, true); _wiLaugh(o, 'aha'); o.chantCd = 11; o.cd = 1.6; o.cast = .5; o.dash = .9; o.dx = -dx/d + dz/d*o.side; o.dz = -dz/d - dx/d*o.side; }
     } else if(o.dash > 0){ o.dash -= dt; mx = o.dx; mz = o.dz; speed = 6.2; }        // ヒットアンドアウェイ: 撃ったら・殴ったらすぐ離れる
-    else if(d < 2.2 && o.meleeCd <= 0){ o.meleeCd = 2.2; o.swing = .45; hurtPlayer(WITCH_ATK, o); Snd.sfx('swing'); _wiLaugh(o, 'ufu'); o.side = -o.side; o.dash = 1.3; o.dx = -dx/d + dz/d*.5*o.side; o.dz = -dz/d - dx/d*.5*o.side; }
+    else if(d < 2.2 && o.meleeCd <= 0){ o.meleeCd = 2.2; o.swing = .45; hurtPlayer(WITCH_ATK, o); Snd.sfx('swing'); _wiLaugh(o, 'hit'); o.side = -o.side; o.dash = 1.3; o.dx = -dx/d + dz/d*.5*o.side; o.dz = -dz/d - dx/d*.5*o.side; }
     else {
       o.sideT -= dt; if(o.sideT <= 0){ o.sideT = rndS(.9, 2); o.side = rndS(0, 1) < .5 ? -1 : 1; }
       if(d > 19){ mx = dx/d; mz = dz/d; speed = 3.4; }
       else if(d < 8 && d > 2.2){ mx = -dx/d + dz/d*.4*o.side; mz = -dz/d - dx/d*.4*o.side; speed = 4.4; }
       else if(d >= 8){ mx = dz/d*o.side; mz = -dx/d*o.side; speed = 2.2; }
       else { mx = dx/d; mz = dz/d; speed = 2; }
-      if(o.chantCd <= 0 && d > 5 && d < 30){ o.chant = 2.2; popText(new THREE.Vector3(o.x, o.y + 2.4, o.z), '✨ 呪文を唱えている…', '#e0a0ff'); Snd.sfx('chant', Math.max(0, 1 - d/55)); speed = 0; }
+      if(o.chantCd <= 0 && d > 5 && d < 30){ o.chant = 2.2; _wiLaugh(o, 'cast'); popText(new THREE.Vector3(o.x, o.y + 2.4, o.z), '✨ 呪文を唱えている…', '#e0a0ff'); Snd.sfx('chant', Math.max(0, 1 - d/55)); speed = 0; }
       else if(o.cd <= 0 && d > 3 && d < 28){ o.cd = rndS(2, 2.8); o.cast = .4; _wiShoot(o, false); o.side = -o.side; o.dash = .65; o.dx = dz/d*o.side - dx/d*(d < 12 ? .7 : 0); o.dz = -dx/d*o.side - dz/d*(d < 12 ? .7 : 0); }
     }
   } else {
@@ -156,6 +157,7 @@ function updateWitch(o, dt, t){
   o.circle.visible = o.chant > 0; if(o.circle.visible){ o.circle.rotation.y += dt*2.2; if(Math.random() < dt*14) burst(new THREE.Vector3(o.x + rndS(-.8, .8), o.y + rndS(.1, .5), o.z + rndS(-.8, .8)), 0xc070ff, 1, 1.2); }
 }
 function killWitch(o){
+  witchLaugh('death', Math.max(.3, 1 - Math.hypot(o.x - player.pos.x, o.z - player.pos.z)/55));
   burst(centerOf(o), 0x9a50e0, 36, 4.5); burst(centerOf(o), 0x221040, 14, 3); Snd.sfx('spell', .6);
   inv.gold += 300; inv.potion++; renderGear(); if(bagOpen) renderBag(); Snd.sfx('coin'); popText(new THREE.Vector3(o.x, o.y + 2.4, o.z), '+300 金貨　回復薬 +1', '#ffd24a');
 }

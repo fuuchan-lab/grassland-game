@@ -132,7 +132,7 @@ function _wlSynth(c, out, kind, t, vol){
     const n = c.createBufferSource(), ng = c.createGain(); n.buffer = nb; n.loop = true;                       // 息（やわらかい「フ」「ハ」と、吐息）
     ng.gain.setValueAtTime(.0001, s - .07); ng.gain.linearRampToValueAtTime(.8*br*v, s); ng.gain.linearRampToValueAtTime(.3*v, s + (short ? .03 : .08)); ng.gain.exponentialRampToValueAtTime(.001, s + d + (short ? .015 : .09)); n.connect(ng).connect(vows[vw]); n.start(s - .07, Math.random()*.4); n.stop(s + d + .12); }
 }
-// ブラウザに日本語の女性の読み上げ音声（AI音声）があれば、それを使う。なければ上の合成音。
+// ブラウザに日本語の女性の読み上げ音声（AI音声）があれば、台詞を読ませる。なければ上の合成音（笑い声だけ）。
 function _wlVoice(){
   if(!window.speechSynthesis) return null;
   const L = speechSynthesis.getVoices().filter(v=> /^ja/i.test(v.lang) && !/Ichiro|Keita|Otoya|Hattori|Daichi|Naoki/i.test(v.name));
@@ -140,12 +140,28 @@ function _wlVoice(){
   return L[0] || null;
 }
 if(window.speechSynthesis) speechSynthesis.getVoices();                        // 一覧の読み込みを先に始めておく
+// 場面ごとの台詞。1つの台詞 = 区切りごとの [言葉, 高さ, 速さ, 音量] で、高さと速さを変えて感情を出す。低め・ゆっくりで艶っぽく
+const _WL_LINES = {
+  spot: [[['あら……', .92, .66, .85], ['可愛いお客さんね。', 1.08, .8, 1]], [['ふふ……', 1.0, .7, .8], ['私に会いに来たの？', 1.14, .82, 1]]],
+  ufu:  [[['うふふ……', 1.08, .7, .9]], [['ねぇ、', 1.02, .72, .9], ['もっと近くにいらっしゃい。', .94, .76, .9]], [['いい子ね……', .9, .66, .85]]],
+  cast: [[['忘れさせて……', .88, .64, .85], ['あげる。', 1.16, .7, 1]], [['眠りなさい、', .94, .7, .9], ['坊や。', 1.12, .68, 1]]],
+  aha:  [[['あはは、', 1.34, 1.02, 1], ['あはははっ！', 1.5, 1.14, 1]], [['ほら、', 1.14, .9, 1], ['踊りなさい！', 1.36, 1.02, 1]]],
+  hit:  [[['つかまえた。', .98, .74, 1]], [['ふふ、', 1.06, .8, .9], ['油断したわね。', .94, .8, 1]]],
+  hurt: [[['きゃっ……！', 1.55, 1.2, 1]], [['あぁっ……', 1.38, .85, 1]], [['痛いじゃない……！', .9, 1.0, 1]]],
+  death:[[['うそ……', 1.2, .62, .9], ['この私が……', 1.02, .56, .8], ['また、会いましょう……', .86, .52, .65]]]
+};
+let _wlUrg = 0, _wlHold = 0;                                                   // いま話している台詞の強さと、終わる目安の時刻
 function witchLaugh(kind, vol){
   const s = Snd.ctxGet && Snd.ctxGet(); if(!s || vol <= .02 || s.ctx.state === 'suspended' || s.master.gain.value === 0) return;    // 音OFF（N）のときは鳴らさない
-  const synth = ()=> _wlSynth(s.ctx, s.master, kind, s.ctx.currentTime + .03, vol*1.6), voice = _wlVoice();
-  if(!voice){ synth(); return; }
-  const u = new SpeechSynthesisUtterance(kind === 'aha' ? 'アハハッ' : 'ウフフ');
-  u.voice = voice; u.lang = 'ja-JP'; u.pitch = kind === 'aha' ? 1.3 : 1.1; u.rate = kind === 'aha' ? 1.05 : .8; u.volume = Math.min(1, vol*1.2);
-  u.onerror = e=>{ if(e.error !== 'interrupted' && e.error !== 'canceled') synth(); };      // 読み上げに失敗したら合成音
-  speechSynthesis.cancel(); speechSynthesis.speak(u);
+  const urg = kind === 'death' ? 3 : kind === 'hurt' ? 2 : kind === 'spot' || kind === 'cast' ? 1 : 0, now = performance.now();
+  if(now < _wlHold && urg <= _wlUrg) return;                                    // 話している途中は、より大事な台詞だけが割り込む
+  const synth = ()=>{ if(kind !== 'hurt' && kind !== 'death') _wlSynth(s.ctx, s.master, kind === 'aha' || kind === 'cast' ? 'aha' : 'ufu', s.ctx.currentTime + .03, vol*1.6); }, voice = _wlVoice();
+  if(!voice){ _wlUrg = urg; _wlHold = now + 1200; synth(); return; }
+  const list = _WL_LINES[kind] || _WL_LINES.ufu, line = list[Math.floor(Math.random()*list.length)];
+  _wlUrg = urg; _wlHold = now + line.reduce((n, p)=> n + 350 + p[0].length*190/p[2], 0);
+  speechSynthesis.cancel();
+  line.forEach(([text, pitch, rate, v], k)=>{ const u = new SpeechSynthesisUtterance(text);
+    u.voice = voice; u.lang = 'ja-JP'; u.pitch = pitch; u.rate = rate; u.volume = Math.min(1, vol*1.3*v);
+    if(k === 0) u.onerror = e=>{ if(e.error !== 'interrupted' && e.error !== 'canceled') synth(); };      // 読み上げに失敗したら合成音
+    speechSynthesis.speak(u); });
 }
