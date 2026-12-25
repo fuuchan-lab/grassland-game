@@ -11595,24 +11595,25 @@ function updateWitch(o, dt, t){
     return;
   }
   o.cd -= dt; o.chantCd -= dt; o.meleeCd -= dt; o.flash = Math.max(0, o.flash - dt); o.cast = Math.max(0, o.cast - dt); o.swing = Math.max(0, o.swing - dt);
+  if(o.kb && !(o.ouch > 0)) witchLaugh('hurt', Math.max(0, 1 - Math.hypot(o.x - player.pos.x, o.z - player.pos.z)/55));   // 斬られた瞬間の声
   if(o.kb) o.ouch = .6; o.ouch = Math.max(0, (o.ouch || 0) - dt); _wiHurt(o, o.ouch > 0);
   if(o.kb){ o.kb.t -= dt; const nx = o.x + o.kb.x*dt*.5, nz = o.z + o.kb.z*dt*.5; if(heightAt(nx, nz) > WATER - .3){ o.x = nx; o.z = nz; } if(o.kb.t <= 0) o.kb = null; }
   const dx = player.pos.x - o.x, dz = player.pos.z - o.z, d = Math.hypot(dx, dz) || 1, see = !pstat.dead && d < (o.provoked ? 60 : 38);
   let mx = 0, mz = 0, speed = 0, face = o.h;
   if(see){
     face = Math.atan2(dx, dz);
-    if(!o.seen){ o.seen = true; o.laughN = 8; _wiLaugh(o, 'ufu'); } else if((o.laughN -= dt) <= 0){ o.laughN = rndS(8, 14); _wiLaugh(o, 'ufu'); }      // 見つけたとき・ときどき「ウフフ」
+    if(!o.seen){ o.seen = true; o.laughN = 8; _wiLaugh(o, 'spot'); } else if((o.laughN -= dt) <= 0){ o.laughN = rndS(8, 14); _wiLaugh(o, 'ufu'); }      // 見つけたとき・ときどき「ウフフ」
     if(o.chant > 0){                                                      // 詠唱中は立ち止まる
       o.chant -= dt; if(o.chant <= 0){ _wiShoot(o, true); _wiLaugh(o, 'aha'); o.chantCd = 11; o.cd = 1.6; o.cast = .5; o.dash = .9; o.dx = -dx/d + dz/d*o.side; o.dz = -dz/d - dx/d*o.side; }
     } else if(o.dash > 0){ o.dash -= dt; mx = o.dx; mz = o.dz; speed = 6.2; }        // ヒットアンドアウェイ: 撃ったら・殴ったらすぐ離れる
-    else if(d < 2.2 && o.meleeCd <= 0){ o.meleeCd = 2.2; o.swing = .45; hurtPlayer(WITCH_ATK, o); Snd.sfx('swing'); _wiLaugh(o, 'ufu'); o.side = -o.side; o.dash = 1.3; o.dx = -dx/d + dz/d*.5*o.side; o.dz = -dz/d - dx/d*.5*o.side; }
+    else if(d < 2.2 && o.meleeCd <= 0){ o.meleeCd = 2.2; o.swing = .45; hurtPlayer(WITCH_ATK, o); Snd.sfx('swing'); _wiLaugh(o, 'hit'); o.side = -o.side; o.dash = 1.3; o.dx = -dx/d + dz/d*.5*o.side; o.dz = -dz/d - dx/d*.5*o.side; }
     else {
       o.sideT -= dt; if(o.sideT <= 0){ o.sideT = rndS(.9, 2); o.side = rndS(0, 1) < .5 ? -1 : 1; }
       if(d > 19){ mx = dx/d; mz = dz/d; speed = 3.4; }
       else if(d < 8 && d > 2.2){ mx = -dx/d + dz/d*.4*o.side; mz = -dz/d - dx/d*.4*o.side; speed = 4.4; }
       else if(d >= 8){ mx = dz/d*o.side; mz = -dx/d*o.side; speed = 2.2; }
       else { mx = dx/d; mz = dz/d; speed = 2; }
-      if(o.chantCd <= 0 && d > 5 && d < 30){ o.chant = 2.2; popText(new THREE.Vector3(o.x, o.y + 2.4, o.z), '✨ 呪文を唱えている…', '#e0a0ff'); Snd.sfx('chant', Math.max(0, 1 - d/55)); speed = 0; }
+      if(o.chantCd <= 0 && d > 5 && d < 30){ o.chant = 2.2; _wiLaugh(o, 'cast'); popText(new THREE.Vector3(o.x, o.y + 2.4, o.z), '✨ 呪文を唱えている…', '#e0a0ff'); Snd.sfx('chant', Math.max(0, 1 - d/55)); speed = 0; }
       else if(o.cd <= 0 && d > 3 && d < 28){ o.cd = rndS(2, 2.8); o.cast = .4; _wiShoot(o, false); o.side = -o.side; o.dash = .65; o.dx = dz/d*o.side - dx/d*(d < 12 ? .7 : 0); o.dz = -dx/d*o.side - dz/d*(d < 12 ? .7 : 0); }
     }
   } else {
@@ -11644,6 +11645,7 @@ function updateWitch(o, dt, t){
   o.circle.visible = o.chant > 0; if(o.circle.visible){ o.circle.rotation.y += dt*2.2; if(Math.random() < dt*14) burst(new THREE.Vector3(o.x + rndS(-.8, .8), o.y + rndS(.1, .5), o.z + rndS(-.8, .8)), 0xc070ff, 1, 1.2); }
 }
 function killWitch(o){
+  witchLaugh('death', Math.max(.3, 1 - Math.hypot(o.x - player.pos.x, o.z - player.pos.z)/55));
   burst(centerOf(o), 0x9a50e0, 36, 4.5); burst(centerOf(o), 0x221040, 14, 3); Snd.sfx('spell', .6);
   inv.gold += 300; inv.potion++; renderGear(); if(bagOpen) renderBag(); Snd.sfx('coin'); popText(new THREE.Vector3(o.x, o.y + 2.4, o.z), '+300 金貨　回復薬 +1', '#ffd24a');
 }
@@ -13389,7 +13391,7 @@ function _wlSynth(c, out, kind, t, vol){
     const n = c.createBufferSource(), ng = c.createGain(); n.buffer = nb; n.loop = true;                       // 息（やわらかい「フ」「ハ」と、吐息）
     ng.gain.setValueAtTime(.0001, s - .07); ng.gain.linearRampToValueAtTime(.8*br*v, s); ng.gain.linearRampToValueAtTime(.3*v, s + (short ? .03 : .08)); ng.gain.exponentialRampToValueAtTime(.001, s + d + (short ? .015 : .09)); n.connect(ng).connect(vows[vw]); n.start(s - .07, Math.random()*.4); n.stop(s + d + .12); }
 }
-// ブラウザに日本語の女性の読み上げ音声（AI音声）があれば、それを使う。なければ上の合成音。
+// ブラウザに日本語の女性の読み上げ音声（AI音声）があれば、台詞を読ませる。なければ上の合成音（笑い声だけ）。
 function _wlVoice(){
   if(!window.speechSynthesis) return null;
   const L = speechSynthesis.getVoices().filter(v=> /^ja/i.test(v.lang) && !/Ichiro|Keita|Otoya|Hattori|Daichi|Naoki/i.test(v.name));
@@ -13397,14 +13399,30 @@ function _wlVoice(){
   return L[0] || null;
 }
 if(window.speechSynthesis) speechSynthesis.getVoices();                        // 一覧の読み込みを先に始めておく
+// 場面ごとの台詞。1つの台詞 = 区切りごとの [言葉, 高さ, 速さ, 音量] で、高さと速さを変えて感情を出す。低め・ゆっくりで艶っぽく
+const _WL_LINES = {
+  spot: [[['あら……', .92, .66, .85], ['可愛いお客さんね。', 1.08, .8, 1]], [['ふふ……', 1.0, .7, .8], ['私に会いに来たの？', 1.14, .82, 1]]],
+  ufu:  [[['うふふ……', 1.08, .7, .9]], [['ねぇ、', 1.02, .72, .9], ['もっと近くにいらっしゃい。', .94, .76, .9]], [['いい子ね……', .9, .66, .85]]],
+  cast: [[['忘れさせて……', .88, .64, .85], ['あげる。', 1.16, .7, 1]], [['眠りなさい、', .94, .7, .9], ['坊や。', 1.12, .68, 1]]],
+  aha:  [[['あはは、', 1.34, 1.02, 1], ['あはははっ！', 1.5, 1.14, 1]], [['ほら、', 1.14, .9, 1], ['踊りなさい！', 1.36, 1.02, 1]]],
+  hit:  [[['つかまえた。', .98, .74, 1]], [['ふふ、', 1.06, .8, .9], ['油断したわね。', .94, .8, 1]]],
+  hurt: [[['きゃっ……！', 1.55, 1.2, 1]], [['あぁっ……', 1.38, .85, 1]], [['痛いじゃない……！', .9, 1.0, 1]]],
+  death:[[['うそ……', 1.2, .62, .9], ['この私が……', 1.02, .56, .8], ['また、会いましょう……', .86, .52, .65]]]
+};
+let _wlUrg = 0, _wlHold = 0;                                                   // いま話している台詞の強さと、終わる目安の時刻
 function witchLaugh(kind, vol){
   const s = Snd.ctxGet && Snd.ctxGet(); if(!s || vol <= .02 || s.ctx.state === 'suspended' || s.master.gain.value === 0) return;    // 音OFF（N）のときは鳴らさない
-  const synth = ()=> _wlSynth(s.ctx, s.master, kind, s.ctx.currentTime + .03, vol*1.6), voice = _wlVoice();
-  if(!voice){ synth(); return; }
-  const u = new SpeechSynthesisUtterance(kind === 'aha' ? 'アハハッ' : 'ウフフ');
-  u.voice = voice; u.lang = 'ja-JP'; u.pitch = kind === 'aha' ? 1.3 : 1.1; u.rate = kind === 'aha' ? 1.05 : .8; u.volume = Math.min(1, vol*1.2);
-  u.onerror = e=>{ if(e.error !== 'interrupted' && e.error !== 'canceled') synth(); };      // 読み上げに失敗したら合成音
-  speechSynthesis.cancel(); speechSynthesis.speak(u);
+  const urg = kind === 'death' ? 3 : kind === 'hurt' ? 2 : kind === 'spot' || kind === 'cast' ? 1 : 0, now = performance.now();
+  if(now < _wlHold && urg <= _wlUrg) return;                                    // 話している途中は、より大事な台詞だけが割り込む
+  const synth = ()=>{ if(kind !== 'hurt' && kind !== 'death') _wlSynth(s.ctx, s.master, kind === 'aha' || kind === 'cast' ? 'aha' : 'ufu', s.ctx.currentTime + .03, vol*1.6); }, voice = _wlVoice();
+  if(!voice){ _wlUrg = urg; _wlHold = now + 1200; synth(); return; }
+  const list = _WL_LINES[kind] || _WL_LINES.ufu, line = list[Math.floor(Math.random()*list.length)];
+  _wlUrg = urg; _wlHold = now + line.reduce((n, p)=> n + 350 + p[0].length*190/p[2], 0);
+  speechSynthesis.cancel();
+  line.forEach(([text, pitch, rate, v], k)=>{ const u = new SpeechSynthesisUtterance(text);
+    u.voice = voice; u.lang = 'ja-JP'; u.pitch = pitch; u.rate = rate; u.volume = Math.min(1, vol*1.3*v);
+    if(k === 0) u.onerror = e=>{ if(e.error !== 'interrupted' && e.error !== 'canceled') synth(); };      // 読み上げに失敗したら合成音
+    speechSynthesis.speak(u); });
 }
 function _oniBgm(dt, active){
   let nd = 1e9; if(active && !pstat.dead){ for(const o of onis){ if(o.dead || o.gone) continue; const d = Math.hypot(o.x - player.pos.x, o.z - player.pos.z); if(d < nd) nd = d; } }
@@ -15466,7 +15484,7 @@ function twBuildUI(){
     + '<h4>スポーンエッグ（押すと正面に出る）</h4><div class="row" id="twE"></div><h4>個数</h4><div class="row" id="twN"><button data-n="1" class="on">1</button><button data-n="3">3</button><button data-n="5">5</button><button data-n="10">10</button></div>'
     + '<h4>場所の移動</h4><div class="row" id="twP"></div>'
     + '<h4>持ち物</h4><div class="row"><button id="twStk">持ち物を補充（本・鉄20・リンゴ50など）</button><button id="twBook">本を手放す（遺跡で再入手を試す）</button></div>'
-    + '<h4>魔女の声</h4><div class="row"><button data-l="ufu">ウフフ</button><button data-l="aha">アハハッ</button></div>'
+    + '<h4>魔女の声</h4><div class="row"><button data-l="spot">出会い</button><button data-l="ufu">ウフフ</button><button data-l="cast">詠唱</button><button data-l="aha">アハハッ</button><button data-l="hit">打撃</button><button data-l="hurt">被ダメ</button><button data-l="death">最期</button></div>'
     + '<h4>そのほか</h4><div class="row"><button id="twClr">生物を全部消す</button><button id="twDay">昼</button><button id="twNight">夜</button></div>'
     + '<small>バッグを閉じていても、X: 選んだエッグを出す／Z・C: エッグ切替／T: 剣と弓の持ちかえ</small>';
   const E = p.querySelector('#twE');
