@@ -64,4 +64,6 @@ rep("const bodyG = _bsMergeColored([trunk, neck,", `const futon = (()=>{ const N
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); return g; })();
   const bodyG = _bsMergeColored([futon, trunk, neck,`);
 rep("if(dd < .35){ if(o.mode === \x27goHome\x27){", "if(dd < (o.chat ? .12 : .35)){ if(o.mode === \x27goHome\x27){");
+// 村長のセリフの刀の値段を、今の値段（金貨200枚）に合わせる
+rep('金貨を百枚持っていくがええ', '金貨を二百枚持っていくがええ');
 fs.writeFileSync(f, h);
