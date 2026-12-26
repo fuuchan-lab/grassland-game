@@ -51,7 +51,8 @@ function _qHatch(q){                                                   // 夜明
   toast(`子ガメが${n}匹生まれた！ +${Q_SCORE}　翡翠を手に入れた`); renderGear(); if(bagOpen) renderBag();
 }
 function _qRaidSpawn(q){
-  const n = q.nest, boar = Math.random() < .5;
+  const n = q.nest, r0 = Math.random(); if(r0 >= .75) return;          // イノシシは半分に（カニの出る割合はそのまま）
+  const boar = r0 >= .5;
   for(let i=0;i<40;i++){
     const a = Math.random()*6.283, r = 16 + Math.random()*10, x = n.x + Math.cos(a)*r, z = n.z + Math.sin(a)*r;
     if(Math.hypot(x - player.pos.x, z - player.pos.z) < 8 || (boar ? heightAt(x, z) < WATER + .4 : !crabOK(x, z))) continue;
