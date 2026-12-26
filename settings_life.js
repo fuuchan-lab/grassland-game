@@ -1,0 +1,50 @@
+// ---------- 設定画面（タイトル画面・一時停止の画面の「⚙ 設定」から開く）----------
+//  アカウント（ログイン・アカウントの切り替え・ログアウト） / 言語（日本語・English） / 画面（PC の横画面・スマホの縦画面）
+(function(){
+  const panel = document.createElement('div'); panel.id = 'setpanel';
+  panel.innerHTML = `<div class="sbox">
+    <h2>⚙ 設定</h2>
+    <section><h3>アカウント</h3><div id="setacct"></div></section>
+    <section><h3>言語</h3><div class="sbtns" id="setlang"><button data-l="ja">日本語</button><button data-l="en">English</button></div>
+      <p class="snote">日本語・English を切り替えます。辞書にない文章（村人の会話など）は日本語のままです</p></section>
+    <section><h3>画面</h3><div class="sbtns" id="setui"><button data-u="pc">🖥 横画面のPC用</button><button data-u="phone">📱 縦画面のスマホ用</button></div>
+      <p class="snote">スマホは、画面の左下の円をなぞると歩き、右側をなぞると見回します</p><p class="snote">この設定は、この端末に保存されます</p></section>
+    <button id="setclose">閉じる</button>
+  </div>`;
+  document.body.appendChild(panel);
+
+  // タイトル画面に「⚙ 設定」ボタンを足す
+  const open = document.createElement('button'); open.id = 'setbtn'; open.textContent = '⚙ 設定';
+  const bar = document.getElementById('cloudbar'); if(bar) bar.after(open);
+  for(const el of [open, panel]) for(const ev of ['click', 'pointerdown', 'mousedown', 'keydown']) el.addEventListener(ev, e=> e.stopPropagation());
+
+  const acct = document.getElementById('setacct');
+  const btn = (label, fn)=>{ const b = document.createElement('button'); b.textContent = label; b.addEventListener('click', e=>{ e.stopPropagation(); fn(); }); return b; };
+  function render(){
+    const c = window.cloudApi && cloudApi.info();
+    acct.textContent = '';
+    const p = document.createElement('p'); p.className = 'snote';
+    const row = document.createElement('div'); row.className = 'sbtns';
+    if(!c){ p.textContent = 'ログインしてください'; }
+    else if(c.loggedIn){
+      p.textContent = (c.name || 'Google アカウント') + (c.email && c.email !== c.name ? ' <' + c.email + '>' : '') + ' でログイン中';
+      row.append(btn('アカウントを切り替える', ()=> cloudApi.login('select_account')), btn('ログアウト', ()=> cloudApi.logout()));
+    } else {
+      p.textContent = 'ログインしていません。ログインすると、アバターとセーブを Google ドライブに保存できます。';
+      row.append(btn('☁ Google でログインして保存', ()=> cloudApi.login('select_account')));
+    }
+    acct.append(p, row);
+    if(c && c.msg){ const m = document.createElement('p'); m.className = 'snote' + (c.err ? ' err' : ''); m.textContent = c.msg; acct.append(m); }
+    for(const b of document.querySelectorAll('#setlang button')) b.classList.toggle('on', b.dataset.l === (window.I18N ? I18N.lang : 'ja'));
+    for(const b of document.querySelectorAll('#setui button')) b.classList.toggle('on', b.dataset.u === (window.touchUi ? touchUi.mode : 'pc'));
+  }
+  document.querySelectorAll('#setlang button').forEach(b=> b.addEventListener('click', ()=>{ I18N.set(b.dataset.l); render(); }));
+  document.querySelectorAll('#setui button').forEach(b=> b.addEventListener('click', ()=>{ touchUi.apply(b.dataset.u); render(); }));
+  const show = v=>{ panel.style.display = v ? 'flex' : 'none'; if(v) render(); };
+  open.addEventListener('click', ()=> show(true));
+  document.getElementById('setclose').addEventListener('click', ()=> show(false));
+  panel.addEventListener('click', e=>{ if(e.target === panel) show(false); });
+  if(window.cloudApi){ const prev = cloudApi.onChange; cloudApi.onChange = ()=>{ if(prev) prev(); if(panel.style.display === 'flex') render(); }; }
+  show(false);
+  window.settingsUi = {show};
+})();

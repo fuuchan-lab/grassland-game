@@ -9,7 +9,7 @@
   const SCOPE = DRIVE_SCOPE + ' https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email';
   const FOLDER = '異世界冒険譚', FILE = 'isekai-save.json';
   const SAVE_KEYS = ['grass_avatar', 'grass_avatar_slots', 'grass_designs', 'grass_skin', 'grass_eye', 'grass_bust', 'grass_best', 'grass_save'];   // ← ゲームの保存キー（変更しない）。grass_save は F5 のセーブ（つづきから）
-  const SESS = 'grass_cloud_sess', TS = 'grass_cloud_ts', DIRTY = 'grass_cloud_dirty';
+  const SESS = 'grass_cloud_sess', TS = 'grass_cloud_ts', DIRTY = 'grass_cloud_dirty', ACCT = 'grass_cloud_acct';
   const S = {token:null, exp:0, email:null, name:null, folder:null, fileId:null, busy:false, msg:'', err:false, last:0, stale:false};
   let applying = false, pushTimer = 0, again = false;
 
@@ -96,10 +96,11 @@
       } else if(dirty){ await push(); say('ドライブに保存しました'); }
       else { S.last = S.last || localTs; say('ドライブと同期済みです'); }
     }catch(e){ fail(e); }
-    finally{ S.busy = false; render(); }
+    finally{ S.busy = false; if(again){ again = false; schedulePush(); } render(); }
   }
   function flush(){                                                    // F5 のセーブはこの直後に画面が読み込み直されるので、待たずに送る（keepalive で、読み込み直しても送信が続く）
-    clearTimeout(pushTimer); if(!S.token || S.busy) return;
+    clearTimeout(pushTimer); if(!S.token) return;
+    if(S.busy){ again = true; return; }                                // 同期中なら、終わってから送る
     S.busy = true; push(true).then(()=> say('ドライブに保存しました')).catch(fail).finally(()=>{ S.busy = false; render(); });
   }
   function schedulePush(){
@@ -129,6 +130,8 @@
         if(google.accounts.oauth2.hasGrantedAllScopes && !google.accounts.oauth2.hasGrantedAllScopes(resp, DRIVE_SCOPE)){ say('Google ドライブへのアクセスが許可されていません。ログインし直して、チェックを入れてください', true); return; }
         S.token = resp.access_token; S.exp = Date.now() + (+resp.expires_in || 3600)*1000; S.stale = false;
         try{ const u = await (await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {headers:{Authorization:'Bearer ' + S.token}})).json(); S.email = u.email || S.email; S.name = u.name || u.email || S.name; }catch(e){}
+        const prev = lget(ACCT); if(S.email && prev && prev !== S.email){ ldel(TS); lset(DIRTY)('1'); }   // 別のアカウントに切り替えたら、前のアカウントとの同期の記録は使わない（この端末のデータは「未保存」として扱う）
+        if(S.email) lset(ACCT)(S.email);
         lset(SESS)(JSON.stringify({token:S.token, exp:S.exp, email:S.email, name:S.name}));
         S.folder = S.fileId = null; sync();
       },
@@ -146,6 +149,7 @@
 
   // ---- 画面（タイトル画面と、キャラクター作成の画面）----
   function render(){
+    if(window.cloudApi && cloudApi.onChange) try{ cloudApi.onChange(); }catch(e){}
     for(const id of ['cloudbar', 'cloudrow']){
       const el = document.getElementById(id); if(!el) continue;
       el.textContent = '';
@@ -180,5 +184,9 @@
       if(s.token && s.exp > Date.now() + 60000){ S.token = s.token; S.exp = s.exp; sync(); } else S.stale = true;
     }catch(e){}
   }
+  window.cloudApi = {                                                  // 設定画面から使う（アクセストークンは渡さない）
+    info: ()=>({loggedIn:!!S.token, stale:S.stale, email:S.email, name:S.name, busy:S.busy, msg:S.msg, err:S.err}),
+    login: prompt=> login(prompt || ''), logout, onChange:null,
+  };
   wire(); restore(); render(); loadGis();
 })();
