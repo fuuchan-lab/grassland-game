@@ -78,6 +78,49 @@
   #cvdone:hover{filter:brightness(1.1)}
   #creator .cvhint{font-size:12px;opacity:.7}
   #avsum{margin:6px 0 4px;font-size:13px;opacity:.9}
+  .cloud{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 8px;margin:4px 0;font-size:12px}
+  .cloud button{font:inherit;padding:5px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:inherit;cursor:pointer}
+  .cloud button:disabled{opacity:.5;cursor:default}
+  .cloud .cloudst{opacity:.85}
+  .cloud .cloudst.err{color:#ff9a8a;opacity:1}
+  #setpanel{position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:60;background:rgba(5,10,8,.6);backdrop-filter:blur(3px);color:#fff;text-align:left;cursor:default}
+  #setpanel .sbox{width:min(480px,92vw);max-height:90vh;overflow:auto;background:linear-gradient(#26352a,#18221b);border:1px solid #fff4;border-radius:14px;padding:18px 20px;box-sizing:border-box}
+  #setpanel h2{margin:0 0 8px;font-size:20px;letter-spacing:.1em}
+  #setpanel h3{margin:14px 0 6px;font-size:14px;opacity:.85;border-top:1px solid #fff2;padding-top:10px}
+  #setpanel .sbtns{display:flex;flex-wrap:wrap;gap:8px}
+  #setpanel button,#setbtn{font:inherit;font-size:14px;padding:7px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.1);color:#fff;cursor:pointer}
+  #setpanel button.on{background:rgba(255,255,255,.88);color:#234;font-weight:700}
+  #setpanel .snote{margin:6px 0 0;font-size:12px;opacity:.8;line-height:1.6}
+  #setpanel .snote.err{color:#ff9a8a;opacity:1}
+  #setpanel #setclose{display:block;margin:16px auto 0}
+  #setbtn{margin:4px 0 8px}
+  #touch{display:none;position:fixed;inset:0;z-index:15;pointer-events:none;-webkit-user-select:none;user-select:none;touch-action:none}
+  #touch *{-webkit-tap-highlight-color:transparent}
+  #tjoy{position:absolute;left:22px;bottom:70px;width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.14);border:2px solid rgba(255,255,255,.4);pointer-events:auto;touch-action:none}
+  #tknob{position:absolute;left:36px;top:36px;width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,.5);box-shadow:0 2px 8px #0006;pointer-events:none}
+  .tb{position:absolute;pointer-events:auto;touch-action:none;font:700 20px system-ui;color:#fff;border-radius:50%;border:2px solid rgba(255,255,255,.55);background:rgba(20,30,20,.45);width:60px;height:60px;padding:0;text-shadow:0 1px 3px #000}
+  .tb.on{background:rgba(255,255,255,.55);color:#123}
+  #tatk{right:20px;bottom:70px;width:92px;height:92px;font-size:36px}
+  #tjump{right:122px;bottom:58px}
+  #tuse{right:20px;bottom:174px;width:56px;height:56px}
+  #tspe{right:92px;bottom:160px;width:50px;height:50px;font-size:17px}
+  #tbag,#tmap,#tpause,#tsnd{right:8px;width:44px;height:44px;font-size:20px}
+  #tbag{top:96px}#tmap{top:146px}#tpause{top:196px}#tsnd{top:246px}
+  #tg,#tt{bottom:204px;width:44px;height:44px;font-size:16px}
+  #tg{left:22px}#tt{left:76px}
+  body.ui-phone #hud{font-size:12px;top:8px;left:8px}
+  body.ui-phone #score{font-size:16px;top:8px;right:10px}
+  body.ui-phone #score b{font-size:22px}
+  body.ui-phone #hp{left:8px;bottom:auto;top:62px;font-size:12px}
+  body.ui-phone #hp .meter{width:170px;height:13px}
+  body.ui-phone #gear{left:8px;bottom:auto;top:98px;font-size:12px}
+  body.ui-phone #hotbar{pointer-events:auto!important;z-index:16!important}
+  body.ui-phone #toast{font-size:14px;max-width:88vw;white-space:normal;text-align:center;border-radius:18px}
+  body.ui-phone #overlay .keys{display:none}
+  body.ui-phone #overlay .card{padding:12px;max-width:94vw}
+  body.ui-phone #creator .cpanel,body.ui-phone #designer .cpanel{top:auto;width:100%;height:58vh;padding:14px 14px 24px}
+  body.ui-phone #bag .panel{padding:12px;width:96vw}
+  body.ui-phone #bag .slots{grid-template-columns:repeat(5,1fr)}
   #gamever{position:fixed;right:12px;bottom:8px;font-size:12px;letter-spacing:.1em;color:#fff;opacity:.75;text-shadow:0 1px 3px #0008;pointer-events:none;z-index:5}
   #skinsel button{font:inherit;color:#fff;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.55);border-radius:20px;padding:6px 16px;cursor:pointer}
   #skinsel button.on{background:rgba(255,255,255,.88);color:#234;font-weight:700}
@@ -191,6 +234,7 @@
     <div class="row"><span>装飾</span><div class="btns" id="accsel"><button data-acc="hp">🎧 ヘッドホン</button><button data-acc="gl">👓 眼鏡</button><button data-acc="hat">🎩 ハット</button><button data-acc="cap">🧢 キャップ</button><button data-acc="santa">🎅 サンタ帽</button></div></div>
     <div class="row"><span>保存</span><div id="slotsel"><div class="slot" data-i="0"><i>①</i><button class="save">保存</button><button class="load">呼出</button><em class="sum"></em></div><div class="slot" data-i="1"><i>②</i><button class="save">保存</button><button class="load">呼出</button><em class="sum"></em></div><div class="slot" data-i="2"><i>③</i><button class="save">保存</button><button class="load">呼出</button><em class="sum"></em></div></div></div>
     <div class="row filebtns"><button id="avexport">📤 ファイルに書き出し</button><button id="avimport">📥 ファイルから読み込み</button><input type="file" id="avfile" accept=".json,application/json" style="display:none"></div>
+    <div class="row"><span>クラウド</span><div id="cloudrow" class="cloud"></div></div>
     <div class="note">アバターは自動で保存され、バージョンが変わっても引き継がれます</div>
   </div>
   <div class="cviews"><span>表示</span><button data-v="full">全身</button><button data-v="half">上半身</button><button data-v="face">顔</button></div>
@@ -223,6 +267,7 @@
   <div id="msg">はじめる</div>
   <div id="skinsel"><span>性別を選ぶ</span><button data-skin="male">🧑 男性</button><button data-skin="female">👩 女性</button></div>
   <div id="avsum"></div>
+  <div id="cloudbar" class="cloud"></div>
   <div class="seed" id="seed"></div>
   <div class="keys">
     <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>移動</span>
@@ -16205,7 +16250,544 @@ let skinId = 'male'; try{ skinId = localStorage.getItem('grass_skin') === 'femal
 const skinRigs = {};
 let eyeHex = 'default', bustS = 1, eyeShape = 'std', hairColor = 'default', sailorRibbon = '#c7141f';
 try{ eyeHex = localStorage.getItem('grass_eye') || 'default'; bustS = Math.max(0, Math.min(2.6, +localStorage.getItem('grass_bust'))); if(!(bustS >= 0) || localStorage.getItem('grass_bust') === null) bustS = 1; }catch(e){}
-const GAME_VERSION = '7.0';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
+const GAME_VERSION = '7.2';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
+// ---------- Google ログイン＋Google ドライブへの保存（アバター・デザイン・ハイスコア）----------
+// LeadLog と同じ方式（Google Identity Services のトークン方式、スコープは drive.file）。
+// ログインすると、そのアカウントのドライブの「異世界冒険譚」フォルダーに isekai-save.json を作り、
+// アバターなどが変わるたびに自動で上書きする。別の端末で同じアカウントにログインすれば、同じキャラクターになる。
+// ログインしなくても、これまでどおり端末（localStorage）に保存される。
+(function(){
+  const CLIENT_ID = '863708069436-8tecsivi7koq5hpurr1g5ha1tk7bmmq2.apps.googleusercontent.com';   // 公開されるID（秘密ではない）。「異世界冒険譚 Web」専用の OAuth クライアント。「承認済みの JavaScript 生成元」に https://fuuchan-lab.github.io が必要
+  const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+  const SCOPE = DRIVE_SCOPE + ' https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email';
+  const FOLDER = '異世界冒険譚', FILE = 'isekai-save.json';
+  const SAVE_KEYS = ['grass_avatar', 'grass_avatar_slots', 'grass_designs', 'grass_skin', 'grass_eye', 'grass_bust', 'grass_best', 'grass_save'];   // ← ゲームの保存キー（変更しない）。grass_save は F5 のセーブ（つづきから）
+  const SESS = 'grass_cloud_sess', TS = 'grass_cloud_ts', DIRTY = 'grass_cloud_dirty', ACCT = 'grass_cloud_acct';
+  const S = {token:null, exp:0, email:null, name:null, folder:null, fileId:null, busy:false, msg:'', err:false, last:0, stale:false};
+  let applying = false, pushTimer = 0, again = false;
+
+  const _get = Storage.prototype.getItem, _set = Storage.prototype.setItem, _rm = Storage.prototype.removeItem;
+  const lget = k=>{ try{ return _get.call(localStorage, k); }catch(e){ return null; } };
+  const lset = k=>v=>{ try{ _set.call(localStorage, k, v); }catch(e){} };
+  const ldel = k=>{ try{ _rm.call(localStorage, k); }catch(e){} };
+
+  // アバターなどの保存が変わったら、ログイン中なら少し待ってクラウドへ送る
+  Storage.prototype.setItem = function(k, v){
+    const watch = this === localStorage && SAVE_KEYS.indexOf(k) >= 0 && !applying, old = watch ? _get.call(this, k) : null;
+    _set.call(this, k, v);
+    if(watch && old !== String(v)){ lset(DIRTY)('1'); if(S.token){ if(k === 'grass_save') flush(); else schedulePush(); } }
+  };
+  Storage.prototype.removeItem = function(k){                          // 「はじめから」「やられた」でセーブを消したことも、クラウドへ伝える
+    const watch = this === localStorage && SAVE_KEYS.indexOf(k) >= 0 && !applying, had = watch && _get.call(this, k) !== null;
+    _rm.call(this, k);
+    if(had){ lset(DIRTY)('1'); if(S.token) flush(); }
+  };
+
+  const say = (msg, err)=>{ S.msg = msg; S.err = !!err; render(); };
+  const hhmm = t=>{ const d = new Date(t); return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); };
+
+  // ---- Google ドライブ ----
+  async function api(url, opt){
+    if(!S.token || Date.now() > S.exp - 15000){ expire(); throw new Error('auth'); }
+    const r = await fetch(url, Object.assign({}, opt, {headers:Object.assign({Authorization:'Bearer ' + S.token}, opt && opt.headers)}));
+    if(r.status === 401){ expire(); throw new Error('auth'); }
+    if(!r.ok){ const e = new Error('drive ' + r.status); e.status = r.status; throw e; }
+    return r;
+  }
+  const q = s=> encodeURIComponent(s);
+  async function ensureFolder(){
+    if(S.folder) return S.folder;
+    const r = await (await api('https://www.googleapis.com/drive/v3/files?fields=files(id)&q=' + q("name='" + FOLDER + "' and mimeType='application/vnd.google-apps.folder' and trashed=false"))).json();
+    if(r.files && r.files[0]) return (S.folder = r.files[0].id);
+    const c = await (await api('https://www.googleapis.com/drive/v3/files?fields=id', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({name:FOLDER, mimeType:'application/vnd.google-apps.folder'})})).json();
+    return (S.folder = c.id);
+  }
+  async function findFile(folder){
+    const r = await (await api('https://www.googleapis.com/drive/v3/files?fields=files(id)&q=' + q("name='" + FILE + "' and '" + folder + "' in parents and trashed=false"))).json();
+    return (S.fileId = (r.files && r.files[0]) ? r.files[0].id : null);
+  }
+  async function readRemote(){
+    const folder = await ensureFolder(), id = await findFile(folder); if(!id) return null;
+    const d = await (await api('https://www.googleapis.com/drive/v3/files/' + id + '?alt=media')).json();
+    return d && d.data && typeof d.savedAt === 'number' ? d : null;
+  }
+  async function push(keep){
+    const folder = await ensureFolder(); if(!S.fileId) await findFile(folder);
+    const savedAt = Date.now(), data = {}; SAVE_KEYS.forEach(k=>{ data[k] = lget(k); });
+    const body = JSON.stringify({game:'isekai', version:GAME_VERSION, savedAt, data});
+    if(S.fileId) await api('https://www.googleapis.com/upload/drive/v3/files/' + S.fileId + '?uploadType=media', {method:'PATCH', headers:{'Content-Type':'application/json'}, body, keepalive:!!keep && body.length < 60000});
+    else {
+      const bd = 'isekai' + savedAt, meta = JSON.stringify({name:FILE, parents:[folder], mimeType:'application/json'});
+      const mp = '--' + bd + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + meta + '\r\n--' + bd + '\r\nContent-Type: application/json\r\n\r\n' + body + '\r\n--' + bd + '--';
+      const c = await (await api('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {method:'POST', headers:{'Content-Type':'multipart/related; boundary=' + bd}, body:mp})).json();
+      S.fileId = c.id;
+    }
+    lset(TS)(String(savedAt)); ldel(DIRTY); S.last = savedAt;
+  }
+
+  // ---- 同期 ----
+  const hasLocalData = ()=> ['grass_avatar', 'grass_avatar_slots', 'grass_designs'].some(k=> lget(k) !== null);
+  function adopt(remote){                                              // クラウドのデータを端末に書いて、読み込み直す（アバターは起動時に読み込まれるため）
+    applying = true;
+    try{ for(const k of SAVE_KEYS){
+      let v = remote.data[k]; if(k === 'grass_best') v = String(Math.max(+v || 0, +lget(k) || 0));
+      if(v === null || v === undefined) ldel(k); else lset(k)(String(v));
+    } }finally{ applying = false; }
+    lset(TS)(String(remote.savedAt)); ldel(DIRTY);
+    say('クラウドのデータを読み込みました。画面を読み込み直します…'); setTimeout(()=> location.reload(), 600);
+  }
+  async function sync(){
+    if(S.busy) return; S.busy = true; say('同期中…');
+    try{
+      const remote = await readRemote(), localTs = +lget(TS) || 0, dirty = lget(DIRTY) === '1';
+      if(!remote){ await push(); say('ドライブに保存しました'); }
+      else if(remote.savedAt > localTs){
+        let useCloud = true;
+        if(dirty || (!localTs && hasLocalData())) useCloud = confirm('Google ドライブに、保存済みのデータがあります。\n\nOK：ドライブのデータを使う（この端末のアバターは置き換わります）\nキャンセル：この端末のデータで、ドライブを上書きする');
+        if(useCloud){ adopt(remote); return; }
+        await push(); say('この端末のデータをドライブに保存しました');
+      } else if(dirty){ await push(); say('ドライブに保存しました'); }
+      else { S.last = S.last || localTs; say('ドライブと同期済みです'); }
+    }catch(e){ fail(e); }
+    finally{ S.busy = false; if(again){ again = false; schedulePush(); } render(); }
+  }
+  function flush(){                                                    // F5 のセーブはこの直後に画面が読み込み直されるので、待たずに送る（keepalive で、読み込み直しても送信が続く）
+    clearTimeout(pushTimer); if(!S.token) return;
+    if(S.busy){ again = true; return; }                                // 同期中なら、終わってから送る
+    S.busy = true; push(true).then(()=> say('ドライブに保存しました')).catch(fail).finally(()=>{ S.busy = false; render(); });
+  }
+  function schedulePush(){
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(async ()=>{
+      if(!S.token) return; if(S.busy){ again = true; return; }
+      S.busy = true;
+      try{ await push(); say('ドライブに保存しました'); }catch(e){ fail(e); }
+      finally{ S.busy = false; if(again){ again = false; schedulePush(); } render(); }
+    }, 3500);
+  }
+  function fail(e){
+    if(e && e.message === 'auth') say('ログインの期限が切れました。もう一度ログインしてください', true);
+    else if(navigator.onLine === false || (e && e instanceof TypeError)) say('ネットに繋がっていません。繋がったら、もう一度「今すぐ保存」を押してください', true);
+    else if(e && e.status === 403) say('ドライブを使えませんでした（Google ドライブへのアクセスを許可してください）', true);
+    else { console.error('[cloud]', e); say('ドライブに保存できませんでした（' + (e && e.message || e) + '）', true); }
+  }
+
+  // ---- ログイン ----
+  function expire(){ S.token = null; S.stale = true; try{ const s = JSON.parse(lget(SESS) || 'null'); if(s){ s.token = null; lset(SESS)(JSON.stringify(s)); } }catch(e){} }
+  function login(prompt){                                              // クリックの直後に呼ぶ（ポップアップが止められないように）
+    if(!window.google || !google.accounts || !google.accounts.oauth2){ say('Google のログイン部品を読み込めませんでした。ネットに繋がっているか確認してください', true); loadGis(); return; }
+    const client = google.accounts.oauth2.initTokenClient({
+      client_id:CLIENT_ID, scope:SCOPE, login_hint:S.email || undefined,
+      callback: async resp=>{
+        if(!resp || resp.error || !resp.access_token){ say(resp && resp.error === 'access_denied' ? 'ログインがキャンセルされました' : 'ログインできませんでした（' + ((resp && resp.error) || '不明') + '）', true); return; }
+        if(google.accounts.oauth2.hasGrantedAllScopes && !google.accounts.oauth2.hasGrantedAllScopes(resp, DRIVE_SCOPE)){ say('Google ドライブへのアクセスが許可されていません。ログインし直して、チェックを入れてください', true); return; }
+        S.token = resp.access_token; S.exp = Date.now() + (+resp.expires_in || 3600)*1000; S.stale = false;
+        try{ const u = await (await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {headers:{Authorization:'Bearer ' + S.token}})).json(); S.email = u.email || S.email; S.name = u.name || u.email || S.name; }catch(e){}
+        const prev = lget(ACCT); if(S.email && prev && prev !== S.email){ ldel(TS); lset(DIRTY)('1'); }   // 別のアカウントに切り替えたら、前のアカウントとの同期の記録は使わない（この端末のデータは「未保存」として扱う）
+        if(S.email) lset(ACCT)(S.email);
+        lset(SESS)(JSON.stringify({token:S.token, exp:S.exp, email:S.email, name:S.name}));
+        S.folder = S.fileId = null; sync();
+      },
+      error_callback: err=> say(err && err.type === 'popup_closed' ? 'ログインがキャンセルされました' : 'ログインの画面を開けませんでした（ポップアップを許可してください）', true),
+    });
+    client.requestAccessToken({prompt: prompt || ''});
+  }
+  function logout(){
+    const t = S.token; try{ if(t && window.google && google.accounts.oauth2.revoke) google.accounts.oauth2.revoke(t, ()=>{}); }catch(e){}
+    S.token = null; S.email = S.name = S.folder = S.fileId = null; S.stale = false; ldel(SESS); clearTimeout(pushTimer);
+    say('ログアウトしました（この端末のデータはそのまま残ります）');
+  }
+  let gisAsked = false;
+  function loadGis(){ if(gisAsked && window.google) return; gisAsked = true; const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true; document.head.appendChild(s); }
+
+  // ---- 画面（タイトル画面と、キャラクター作成の画面）----
+  function render(){
+    if(window.cloudApi && cloudApi.onChange) try{ cloudApi.onChange(); }catch(e){}
+    for(const id of ['cloudbar', 'cloudrow']){
+      const el = document.getElementById(id); if(!el) continue;
+      el.textContent = '';
+      const btn = (a, label)=>{ const b = document.createElement('button'); b.dataset.a = a; b.textContent = label; if(S.busy) b.disabled = true; el.appendChild(b); };
+      const st = document.createElement('span'); st.className = 'cloudst' + (S.err ? ' err' : '');
+      if(S.token){
+        btn('sync', '☁ 今すぐ保存'); btn('out', 'ログアウト');
+        st.textContent = (S.name || 'Google アカウント') + ' ／ ' + (S.msg || (S.last ? '最終保存 ' + hhmm(S.last) : ''));
+      } else {
+        btn('in', '☁ Google でログインして保存');
+        st.textContent = S.msg || (S.stale ? (S.email || '') + ' ログインの期限が切れました。ボタンでログインし直せます' : 'ログインすると、アバターを Google ドライブに保存して、どの端末でも使えます');
+      }
+      el.appendChild(st);
+    }
+  }
+  function wire(){
+    for(const id of ['cloudbar', 'cloudrow']){
+      const el = document.getElementById(id); if(!el) continue;
+      for(const ev of ['pointerdown', 'mousedown', 'keydown']) el.addEventListener(ev, e=> e.stopPropagation());
+      el.addEventListener('click', e=>{
+        e.stopPropagation(); const b = e.target.closest('button'); if(!b || b.disabled) return;
+        if(b.dataset.a === 'in') login(S.stale ? '' : 'select_account');
+        else if(b.dataset.a === 'out') logout();
+        else if(b.dataset.a === 'sync'){ if(S.busy) return; clearTimeout(pushTimer); S.busy = true; say('保存中…'); push().then(()=> say('ドライブに保存しました')).catch(fail).finally(()=>{ S.busy = false; render(); }); }
+      });
+    }
+  }
+  function restore(){                                                  // 前回ログインしていたら、期限内ならそのまま使う
+    try{
+      const s = JSON.parse(lget(SESS) || 'null'); if(!s) return;
+      S.email = s.email || null; S.name = s.name || null;
+      if(s.token && s.exp > Date.now() + 60000){ S.token = s.token; S.exp = s.exp; sync(); } else S.stale = true;
+    }catch(e){}
+  }
+  window.cloudApi = {                                                  // 設定画面から使う（アクセストークンは渡さない）
+    info: ()=>({loggedIn:!!S.token, stale:S.stale, email:S.email, name:S.name, busy:S.busy, msg:S.msg, err:S.err}),
+    login: prompt=> login(prompt || ''), logout, onChange:null,
+  };
+  wire(); restore(); render(); loadGis();
+})();
+// ---------- 日本語 / English の切り替え ----------
+// 画面の文字（HTML・HUD・メッセージ・バッグなど）を、辞書で英語に置き換える。切り替えは設定画面から（保存キー grass_lang）。
+// 辞書にない文（村人の会話・本・クエストの文章・キャンバスに描いた文字）は、日本語のまま表示される。
+// 日本語に戻したときは、置き換え前の文字を WeakMap に覚えておいて、そのまま戻す。
+(function(){
+  const LANG_KEY = 'grass_lang';
+  // 文字列まるごとが一致したときだけ使う（短い語が、別の語の一部を壊さないように）
+  const EXACT = {
+    '異世界冒険譚':'Isekai Adventure', '⚔ 異世界冒険譚':'⚔ Isekai Adventure', 'はじめる':'Start', '再開する':'Resume', 'つづきから':'Continue',
+    '性別を選ぶ':'Choose gender', '🧑 男性':'🧑 Male', '👩 女性':'👩 Female', '男性':'Male', '女性':'Female',
+    '🎒 バッグ':'🎒 Bag', 'バッグ':'Bag', '✕ 閉じる (B)':'✕ Close (B)', '金貨':'Gold', 'F キーで宝箱を開ける':'Press F to open the chest',
+    'キャラクター作成':'Character Creator', '目の色':'Eye color', '髪の色':'Hair color', '目の形':'Eye shape', '標準':'Standard', 'つり目':'Upturned', 'たれ目':'Droopy', '丸目':'Round', '細目':'Narrow', '大きめ':'Large',
+    '胸の大きさ':'Bust size', '髪型':'Hairstyle', '標準（既存）':'Standard (current)', 'ショート':'Short', 'ツインテール':'Twin tails', 'ストレートロング':'Long straight', '三つ編み':'Braid',
+    'セーラー服のリボン':'Sailor uniform ribbon', '服装':'Outfit', 'ブレザー':'Blazer', 'ジャケット':'Jacket', 'パーカー':'Hoodie', 'ワンピース':'Dress', 'セーラー服(白)':'Sailor uniform (white)', 'セーラー服(黒)':'Sailor uniform (black)',
+    '体操着':'Gym wear', 'ブルマ':'Bloomers', '道着':'Martial arts gi', 'シャツ':'Shirt', 'スカート':'Skirt', 'ズボン':'Trousers', 'スカート丈':'Skirt length', '靴下':'Socks', '装飾':'Accessories',
+    '🎧 ヘッドホン':'🎧 Headphones', '👓 眼鏡':'👓 Glasses', '🎩 ハット':'🎩 Hat', '🧢 キャップ':'🧢 Cap', '🎅 サンタ帽':'🎅 Santa hat', '保存':'Save', '呼出':'Load',
+    '📤 ファイルに書き出し':'📤 Export to file', '📥 ファイルから読み込み':'📥 Import from file', 'クラウド':'Cloud', '表示':'View', '全身':'Full body', '上半身':'Upper body', '顔':'Face',
+    '👗 衣装デザインを編集・管理':'👗 Edit / manage outfit designs', '✔ 決定してタイトルへ':'✔ Done — back to title', '衣装デザイン':'Outfit designer', '上着':'Jacket', 'リボン':'Ribbon', 'ボタン':'Buttons',
+    'スカートの柄':'Skirt pattern', 'チェック':'Plaid', 'ストライプ':'Stripes', '無地':'Plain', 'スカート地':'Skirt fabric', 'スカートの線':'Skirt lines', 'スカートの差し色':'Skirt accent',
+    '本体':'Body', 'ひも':'Cord', '帯':'Sash', 'ブルマの色':'Bloomers color', 'シャツの縁取り（袖・襟）':'Shirt trim (sleeves/collar)',
+    'ヘッドホン本体':'Headphones', 'ヘッドホン飾り':'Headphone decoration', '眼鏡フレーム':'Glasses frame', 'この衣装を標準に戻す':'Reset this outfit', '保存したデザイン':'Saved designs',
+    '💾 現在のデザインを保存':'💾 Save current design', '📥 スタジオのデザインを取り込む':'📥 Import studio designs', '← キャラクター作成に戻る':'← Back to character creator',
+    '移動':'Move', 'ダッシュ':'Dash', 'ジャンプ（水中では浮上）':'Jump (swim up in water)', 'マウスカーソル':'Mouse cursor', '視点（左右は端ほど速く回転）':'Look (turns faster near the screen edge)', '回転':'Turn',
+    '一時停止':'Pause', '地図（まわりの地形と村）':'Map (terrain and villages)', '音のON/OFF':'Sound ON/OFF', '左クリック':'Left click', '攻撃':'Attack', '右クリック':'Right click', '必殺技（武器装備時）':'Special attack (weapon equipped)',
+    '宝箱を開ける':'Open chest', '馬に乗る／降りる':'Ride / dismount horse', '持ち替え（食べ物はもう一度で食べる）':'Switch item (press again to eat)', '持っている焚き火を置く（バッグで作成）':'Place held campfire (craft in the bag)',
+    '武器の持ちかえ（剣/弓）':'Switch weapon (sword/bow)', '強制終了（タイトルへ）':'Force quit (to title)',
+    '茶（標準）':'Brown (standard)', '黒':'Black', '青':'Blue', '緑':'Green', '赤':'Red', '紫':'Purple', 'ピンク':'Pink', '金':'Gold', '好きな色':'Custom color', 'もとの色':'Original color', '茶':'Brown', '金茶':'Golden brown', '白・銀':'White / silver', 'デザイン名':'Design name',
+    '剣':'Sword', '弓':'Bow', '刀':'Katana', '焚き火':'Campfire', '矢':'Arrow', '石':'Stone', '糸':'String', '獣皮':'Hide', '卵':'Egg', '岩':'Rock', '村':'Village', '馬':'Horse', '干し肉':'Dried meat', '魚肉':'Fish meat', '回復薬':'Potion', 'リンゴ':'Apple', 'ニンジン':'Carrot', 'トウモロコシ':'Corn', '焼き魚':'Grilled fish',
+    'タコ足':'Octopus leg', 'ヘルメット':'Helmet', '毛皮の服':'Fur clothes', '普通の剣':'Plain sword', '普通の釣り竿':'Fishing rod', '素朴な釣り竿':'Simple fishing rod',
+    'スライム':'Slime', '骸骨':'Skeleton', 'イノシシ':'Boar', 'ウサギ':'Rabbit', '花のモンスター':'Flower monster', 'ゴブリン':'Goblin', 'ゴブリン（弓）':'Goblin (archer)', '魔女':'Witch', '赤鬼':'Red oni', '茶鬼':'Brown oni', 'クマ':'Bear', '人食い熊':'Man-eating bear', 'タランチュラ':'Tarantula',
+    'クモの巣':'Spider web', 'ウミガメ':'Sea turtle', 'イルカ':'Dolphin', 'ピンクイルカ':'Pink dolphin', 'フライングレイ':'Flying ray', 'ジャイアントクラブ':'Giant crab', 'ザリガニ':'Crayfish', 'マタンゴ':'Matango', '人魚':'Mermaid', 'ベッドヒツジ':'Bed sheep',
+    'めんどり':'Hen', 'おんどり':'Rooster', '鯉':'Koi', 'アジ':'Horse mackerel', 'タイ':'Sea bream', 'ヒラメ':'Flounder', 'サバ':'Mackerel', 'コイ':'Carp', 'フナ':'Crucian carp', 'ウグイ':'Dace', 'オイカワ':'Pale chub', 'タコフグ':'Octopus-puffer',
+    '外す':'Remove', '腕に着ける':'Wear on arm', 'はずす':'Unequip', '装備する':'Equip', '飲む':'Drink', '食べる':'Eat', '竹林':'Bamboo grove',
+    '広範囲斬撃':'Wide slash', '居合斬り':'Iaijutsu', '標準（既存）':'Standard (current)',
+    '体力':'HP', 'スコア':'Score', '強化ポイント':'Upgrade points', 'B: バッグ':'B: Bag', '（空）':'(empty)', '🫧 息':'🫧 Breath', '装備中':'Equipped', '作る':'Craft', 'リーチ':'Reach', '必殺技':'Special',
+    '💧 水のマナ':'💧 Water mana', '🔥 火のマナ':'🔥 Fire mana', '✨ 強化ポイント':'✨ Upgrade points', '❤ 最大体力':'❤ Max HP', '弓を作る':'Craft a bow', '矢を作る':'Craft arrows', '🔥 火矢を作る':'🔥 Craft a fire arrow', '焚き火を作る':'Craft a campfire',
+    'ヘルメットを作る':'Craft a helmet', '毛皮の服を作る':'Craft fur clothes', '素朴な釣り竿を作る':'Craft a simple fishing rod', '普通の釣り竿を作る':'Craft a fishing rod', 'スロットに入れる':'Put in slot', 'v7.2　VOICEVOX:後鬼':'v7.2  VOICEVOX: Goki', '　VOICEVOX:後鬼':'  VOICEVOX: Goki',
+    '男性・Standard':'Male · Standard', '女性・Standard':'Female · Standard',
+    '⚙ 設定':'⚙ Settings', '設定':'Settings', 'アカウント':'Account', '言語':'Language', '画面':'Screen', '閉じる':'Close', '日本語':'日本語',
+    'ログアウト':'Log out', '☁ 今すぐ保存':'☁ Save now', '☁ Google でログインして保存':'☁ Log in with Google to save',
+  };
+  // 文のなかの一部（長いものから順に置き換える。動的な文は、数字などの前後で区切ってある）
+  const SUB = [
+    ['平らな草原','Flat grassland'], ['なだらかな丘','Gentle hills'], ['山岳地帯','Mountains'], ['丘陵','Hills'], ['砂浜','Beach'], ['竹林','Bamboo grove'], ['標高','Elev.'],
+    ['M: 地図','M: Map'], ['N: 音のON/OFF','N: Sound ON/OFF'], ['👁 一人称視点','👁 First person'], ['🧍 三人称視点（背後）','🧍 Third person (behind)'], ['🧍 三人称視点（正面）','🧍 Third person (front)'], ['F3で切り替え','F3 to switch'],
+    ['ワールド番号','World no. '], ['（同じ世界に入るには、URLの末尾に','(To enter the same world, add '], ['を付ける）',' to the end of the URL)'], ['現在のキャラ:','Current character:'], ['標準','Standard'],
+    ['はじめから（セーブを消す）','New game (delete save)'], ['セーブして終了しました。このまま閉じても大丈夫です。','Saved and quit. You can safely close this page.'], ['セーブできませんでした（ブラウザの保存領域を確認してください）','Could not save (check the browser storage).'],
+    ['💀 力尽きた…','💀 You collapsed…'], ['新しい世界で再挑戦','Try again in a new world'],
+    ['⬆ 強化ポイントが貯まった！ B キーのバッグで強化できる','⬆ Upgrade points gained! Upgrade in the bag (B)'], ['　⬆ 強化できます（B）','  ⬆ Upgrade available (B)'],
+    ['馬がなついた！ 鞍をつけた  G キーで乗れる','The horse trusts you! Saddle on. Press G to ride'], ['馬はニンジンをぽりぽり食べた…  まだ警戒している','The horse munched the carrot… still wary'], ['馬に蹴られた！  ニンジン（1〜5個）をあげるとなつく','Kicked by the horse! Give it 1–5 carrots to tame it'],
+    ['イルカから降りた（泳いで浮くには Space）','Got off the dolphin (Space to float)'], ['馬から降りた','Dismounted the horse'], ['イルカに乗った','Riding the dolphin'], ['馬に乗った','Riding the horse'], ['フライングレイに乗った','Riding the flying ray'],
+    ['W で泳ぐ・Shift で加速・Space で浮上、C で潜る・水面で W+Shift+Space でジャンプ  G で降りる','W swim, Shift boost, Space up, C dive; W+Shift+Space at the surface to jump. G to dismount'], ['W で進む・Shift で加速・視線を上げ下げで上昇・下降（Space/C も可）  G で降りる','W forward, Shift boost, look up/down to climb/descend (Space/C too). G to dismount'], ['W で走る・Shift で全速力  G で降りる','W run, Shift full speed. G to dismount'],
+    ['近くにすでに薪がある','There is already firewood nearby'], ['焚き火を組んだ。近くで','Campfire built. Nearby, press '], ['キー（火のマナ',' (fire mana '], ['）で着火できる',') to light it'], ['火のマナが足りない（','Not enough fire mana ('], ['）。夜に舞う火の粒子に触れよう','). Touch the fire sparks floating at night'],
+    ['焚き火に火がついた！ このあたりにモンスターは湧かない','The campfire is lit! No monsters will spawn around here'], ['タコ足は腐って消えた','The octopus leg rotted away'], ['タコ足を外した','Took off the octopus leg'], ['タコ足を腕に着けた','Wore the octopus leg on your arm'],
+    ['まだ眠れない（あと約','Not sleepy yet (about '], ['時間）',' h left)'], ['ぐっすり眠った（','Slept soundly ('], ['時間経過・体力が回復）',' h passed, HP restored)'], ['F キーで眠る（7時間）','Press F to sleep (7 h)'],
+    ['矢がない（バッグで 棒4本と石4個から作れる）','No arrows (craft from 4 sticks and 4 stones in the bag)'], ['火矢を1本作った','Made 1 fire arrow'], ['弓を作った！ バッグで装備できる','Made a bow! Equip it in the bag'], ['矢を5本作った','Made 5 arrows'], ['弓を手に入れた！','Got a bow!'],
+    ['落下ダメージ -','Fall damage -'], ['m 落下）','m fall)'], ['魚肉がない  魚肉をあげるとなつくことがある','No fish meat. Giving fish meat may tame it'], ['体力は満タンです','HP is full'],
+    ['登っている！ 天面まで登ると上に立てる（離れると落ちる）','Climbing! Reach the top to stand on it (you fall if you let go)'], ['子ガメが','Baby turtles hatched: '], ['匹生まれた！',' ! '], ['翡翠を手に入れた','Got jade'], ['卵が壊されてしまった','The egg was destroyed'], ['卵を守っている間は眠れない','Cannot sleep while guarding the eggs'],
+    ['刀を手に入れた！ B キーのバッグで装備できる','Got a katana! Equip it in the bag (B)'], ['クエスト受注「','Quest accepted: "'], ['クエスト達成「','Quest complete: "'], ['カニの群れ　残り','Crab swarm — remaining '], ['匹','' ], ['回復薬を作った','Made a potion'], ['回復薬を手に入れた！','Got a potion!'],
+    ['息が続かない！ 水面へ','Out of breath! Head to the surface'], ['必殺技には武器の装備が必要（B キーのバッグ）','Special attack needs a weapon equipped (bag: B)'], ['焚き火を持った。G キーで置ける','Picked up a campfire. Press G to place it'], ['焚き火を作った！ スロットで持って G キーで置ける','Made a campfire! Hold it in a slot and press G to place'],
+    ['を持った。もう一度','- picked up. Press '], ['キーで',' again to '], ['を作って身につけた',' made and worn'], ['攻撃力','Attack '], ['飛距離','Range '], ['（最大）',' (max)'], ['現在地','Position'], ['集落','Settlements'], ['表示幅','View width'], ['（ホイール・＋－で拡大縮小）','(wheel / + − to zoom)'],
+    ['G キーで降りる','Press G to dismount'], ['G キーで馬から降りる','Press G to dismount'], ['G キーでイルカに乗る','Press G to ride the dolphin'], ['G キーで馬に乗る','Press G to ride the horse'], ['馬から降りて置こう','Dismount first to place it'], ['ここには置けない',"Can't place it here"],
+    ['F キーで焼き魚を取る','Press F to take the grilled fish'], ['F キーで魚を焼く','Press F to grill a fish'], ['焼いている… あと','Grilling… '], ['クモの巣を壊した','Broke the spider web'], ['岩を壊した','Broke the rock'],
+    ['体力は満タンです','HP is full'], ['食べると体力','Eating restores HP '], ['自然回復','natural regen'], ['干し肉 ×','Dried meat ×'], ['金貨 ×','Gold ×'], ['最終保存 ','Last saved '], ['保存中…','Saving…'],
+    ['食べられてしまった…','It was eaten…'], ['逃げられた…','It got away…'], ['作成済み',' crafted'], ['腕に装備中','  equipped on arm'], ['素朴な釣り竿を作った！','Made a simple fishing rod!'], ['普通の釣り竿を作った！','Made a fishing rod!'], ['T: 剣/弓','T: sword/bow'],
+    ['必殺技「広範囲斬撃」 右クリック / R','Special "Wide slash": right click / R'], ['✨ 呪文を唱えている…','✨ Casting a spell…'], ['素手','Bare hands'], ['リーチ長','long reach'],
+    ['剣（','Sword ('], ['刀（','Katana ('], ['弓（','Bow ('], ['男性','Male'], ['女性','Female'], ['ハイスコア','High score'], ['スコア','Score'], ['強化ポイント','Upgrade points'], ['体力','HP'], ['回復薬','Potion'], ['干し肉','Dried meat'], ['魚肉','Fish meat'], ['焼き魚','Grilled fish'], ['矢','Arrow'],
+    ['川や海の水面に漂う水の粒子に触れると増える','Increases when you touch the water particles drifting over rivers and the sea'], ['夜に舞う火の粒子（川や海の上には出ない）に触れると増える。','Increases when you touch the fire particles floating at night (not over rivers or the sea). '], ['薪の着火に','Lighting firewood costs '],
+    ['スコアが増えるのと同じだけ増え、強化で消費します','Grows with your score and is spent on upgrades'], ['最大体力','Max HP'], ['に ',' for '], ['ポイント',' pts'], ['強化（','Upgrade ('], ['強化','Upgrade'], ['火のマナ','Fire mana'], ['水のマナ','Water mana'], ['所持','owned'], ['持って G で置く','hold it and press G to place'],
+    ['頭へのダメージ20%減','-20% damage to the head'], ['胴へのダメージ20%減','-20% damage to the body'], ['素朴な釣り竿','Simple fishing rod'], ['木の棒','Sticks'], ['獣皮','Hide'], ['石','Stone'], ['再使用','cooldown'], ['秒','s'], ['必殺技','Special'], ['右クリック','Right click'], ['リーチ','Reach'],
+    ['旅立ちのときから持っている、ごく普通の鋼の剣。使い込まれているが刃こぼれはない。','An ordinary steel sword you have carried since you set out. Well used, but not chipped.'], ['今後増える武器にも同じポイントを','The same points apply to future weapons'], ['武器の','Weapon '], ['スロットに入れる','Put in slot'],
+    // 設定・クラウド
+    ['Google でログインして保存','Log in with Google to save'], ['今すぐ保存','Save now'], ['同期中…','Syncing…'], ['ドライブに保存しました','Saved to Drive'], ['ドライブと同期済みです','Synced with Drive'], ['この端末のデータをドライブに保存しました','Saved this device\'s data to Drive'],
+    ['ログインすると、アバターを Google ドライブに保存して、どの端末でも使えます','Log in to save your avatar and progress to Google Drive and use them on any device'], ['ログインの期限が切れました。もう一度ログインしてください','Your login expired. Please log in again'], ['ログインしてください','Please log in'],
+    ['ログインの期限が切れました。ボタンでログインし直せます','Your login expired. Use the button to log in again'], ['クラウドのデータを読み込みました。画面を読み込み直します…','Loaded the cloud data. Reloading…'], ['ログアウトしました（この端末のデータはそのまま残ります）','Logged out (data on this device is kept)'],
+    ['ログインがキャンセルされました','Login was cancelled'], ['ログインできませんでした（','Could not log in ('], ['Google のログイン部品を読み込めませんでした。ネットに繋がっているか確認してください','Could not load Google sign-in. Check your internet connection'],
+    ['ネットに繋がっていません。繋がったら、もう一度「今すぐ保存」を押してください','Offline. When you are back online, press "Save now" again'], ['ドライブを使えませんでした（Google ドライブへのアクセスを許可してください）','Could not use Drive (please allow access to Google Drive)'],
+    ['ドライブに保存できませんでした（','Could not save to Drive ('], ['Google ドライブへのアクセスが許可されていません。ログインし直して、チェックを入れてください','Access to Google Drive was not granted. Log in again and tick the box'], ['ログインの画面を開けませんでした（ポップアップを許可してください）','Could not open the login window (allow pop-ups)'],
+    ['Google アカウント','Google account'], ['ログアウト','Log out'],
+    ['Google ドライブに、保存済みのデータがあります。','There is saved data in Google Drive.'], ['OK：ドライブのデータを使う（この端末のアバターは置き換わります）','OK: use the Drive data (this device\'s avatar will be replaced)'], ['キャンセル：この端末のデータで、ドライブを上書きする','Cancel: overwrite Drive with this device\'s data'],
+    ['アカウントを切り替える','Switch account'], ['でログイン中','(logged in)'], ['ログインしていません。ログインすると、アバターとセーブを Google ドライブに保存できます。','Not logged in. Log in to save your avatar and progress to Google Drive.'],
+    ['縦画面のスマホ用','Portrait smartphone'], ['横画面のPC用','Landscape PC'], ['アバターは自動で保存され、バージョンが変わっても引き継がれます','The avatar is saved automatically and carries over between versions'], ['右側をドラッグで回転 ／ 変更はすぐ反映・自動保存されます','Drag the right side to rotate / changes apply and save automatically'], ['右側をドラッグで回転 ／ 色の変更はすぐ反映・自動保存されます','Drag the right side to rotate / color changes apply and save automatically'],
+    ['初期色は男性が青、女性が赤。「初期化」で元にもどります','Default colors: blue for men, red for women. "Reset" restores them'], ['スマホは、画面の左下の円をなぞると歩き、右側をなぞると見回します','On a phone: slide the circle at the lower left to walk, drag the right side to look around'],
+    ['この設定は、この端末に保存されます','This setting is saved on this device'], ['日本語・English を切り替えます。辞書にない文章（村人の会話など）は日本語のままです','Switches between 日本語 and English. Text not in the dictionary (villager chat etc.) stays Japanese'],
+  ];
+  const RX = [
+    [/木の棒(\d+)本/g, '$1 sticks'], [/糸(\d+)個/g, '$1 string'], [/石(\d+)個/g, '$1 stones'], [/獣皮(\d+)枚/g, '$1 hides'], [/矢(\d+)本/g, '$1 arrow(s)'], [/(\d+)本/g, '$1'], [/＋/g, '+'],
+    [/（棒(\d+)・糸(\d+)）/g, '(sticks $1 · string $2)'], [/（棒(\d+)・石(\d+)）/g, '(sticks $1 · stones $2)'], [/（棒(\d+)・所持 (\d+)）/g, '(sticks $1 · owned $2)'], [/（所持 (\d+)）/g, '(owned $1)'], [/（矢(\d+)・火のマナ(\d+)・所持 (\d+)）/g, '(arrows $1 · fire mana $2 · owned $3)'],
+    [/(\d+) stonesで (\d+)/g, '$1 stones → $2'], [/(\d+)時間/g, '$1 h'], [/(\d+)分/g, '$1 min'], [/(\d+)匹/g, '$1'], [/(\d+)個/g, '$1'], [/(\d+)枚/g, '$1'],
+  ];
+  const PUNCT = [['（', ' ('], ['）', ') '], ['・', ' · '], ['、', ', '], ['。', '. '], ['　', ' '], ['／', ' / ']];
+  const subs = SUB.filter(p=>p[0].length >= 1).sort((a, b)=> b[0].length - a[0].length);
+  const JP = /[\u3000-\u30ff\u4e00-\u9fff\uff00-\uffef]/;
+  const cache = new Map();
+  function tr(s){
+    if(!JP.test(s)) return s;
+    const lead = s.match(/^\s*/)[0], trail = s.match(/\s*$/)[0], core = s.trim();
+    let r = cache.get(core); if(r !== undefined) return lead + r + trail;
+    if(EXACT[core] !== undefined) r = EXACT[core];
+    else {
+      r = core; for(const x of RX) r = r.replace(x[0], x[1]);
+      for(const p of subs) if(r.indexOf(p[0]) >= 0) r = r.split(p[0]).join(p[1]);
+      if(r !== core){ for(const p of PUNCT) if(r.indexOf(p[0]) >= 0) r = r.split(p[0]).join(p[1]); r = r.replace(/ {2,}/g, ' ').replace(/ \)/g, ')').replace(/\( /g, '(').trim(); }   // 辞書で置き換えたときだけ、全角の記号を直す
+    }
+    if(cache.size > 4000) cache.clear(); cache.set(core, r);
+    return lead + r + trail;
+  }
+  let lang = 'ja'; try{ lang = localStorage.getItem(LANG_KEY) === 'en' ? 'en' : 'ja'; }catch(e){}
+  const orig = new WeakMap(), shown = new WeakMap(), origAttr = new WeakMap();
+  let busy = false;
+  function text(n){
+    const cur = n.data, prev = shown.get(n);
+    const src = (prev !== undefined && cur === prev) ? orig.get(n) : cur;                  // ゲームが文字を書き換えていたら、その新しい文字を元にする
+    const out = tr(src);
+    if(out !== cur){ orig.set(n, src); shown.set(n, out); n.data = out; }
+    else if(prev === undefined && out === src && JP.test(src)) { /* 辞書にない文 */ }
+  }
+  function attrs(el){
+    for(const a of ['title', 'placeholder', 'aria-label']){
+      const v = el.getAttribute && el.getAttribute(a); if(!v || !JP.test(v)) continue;
+      let m = origAttr.get(el); if(!m){ m = {}; origAttr.set(el, m); }
+      if(m[a] === undefined) m[a] = v; el.setAttribute(a, tr(m[a]));
+    }
+  }
+  const SKIP = {SCRIPT:1, STYLE:1, CANVAS:1, TEXTAREA:1};
+  function walk(root){
+    if(root.nodeType === 3){ text(root); return; }
+    if(root.nodeType !== 1 || SKIP[root.tagName]) return;
+    attrs(root);
+    for(let c = root.firstChild; c; c = c.nextSibling) walk(c);
+  }
+  function restore(root){
+    if(root.nodeType === 3){ const o = orig.get(root); if(o !== undefined && root.data === shown.get(root)){ root.data = o; orig.delete(root); shown.delete(root); } return; }
+    if(root.nodeType !== 1 || SKIP[root.tagName]) return;
+    const m = origAttr.get(root); if(m){ for(const a in m) root.setAttribute(a, m[a]); origAttr.delete(root); }
+    for(let c = root.firstChild; c; c = c.nextSibling) restore(c);
+  }
+  const mo = new MutationObserver(list=>{
+    if(lang !== 'en') return;
+    mo.disconnect();
+    try{
+      for(const m of list){
+        if(m.type === 'characterData') text(m.target);
+        else if(m.type === 'attributes') attrs(m.target);
+        else for(const n of m.addedNodes) walk(n);
+      }
+    }finally{ observe(); }
+  });
+  function observe(){ mo.observe(document.body, {childList:true, subtree:true, characterData:true, attributes:true, attributeFilter:['title', 'placeholder']}); }
+  function set(l){
+    lang = l === 'en' ? 'en' : 'ja'; try{ localStorage.setItem(LANG_KEY, lang); }catch(e){}
+    document.documentElement.lang = lang;
+    mo.disconnect();
+    if(lang === 'en') walk(document.body); else restore(document.body);
+    observe();
+    if(window.I18N && I18N.onChange) I18N.onChange();
+  }
+  // confirm / alert の文も英語にする
+  const _confirm = window.confirm.bind(window), _alert = window.alert.bind(window);
+  window.confirm = s=> _confirm(lang === 'en' ? tr(String(s)) : s);
+  window.alert = s=> _alert(lang === 'en' ? tr(String(s)) : s);
+  window.I18N = {get lang(){ return lang; }, set, tr, onChange:null};
+  document.documentElement.lang = lang; observe();
+  if(lang === 'en') walk(document.body);
+})();
+
+// ---------- スマホ（縦画面）用の操作と画面 ----------
+// 設定で「スマホ（縦画面）用」を選ぶと、画面に操作ボタンが出る（保存キー grass_ui = 'phone' | 'pc'。PC 用は今までどおり）。
+//  左下: 十字の代わりのスティック（歩く。大きく倒すとダッシュ） / 右側のどこかをなぞる: 見回す
+//  右下: 攻撃・ジャンプ・調べる(F)・必殺技(R) / 右上: バッグ・地図・一時停止・音 / 左: G（馬・焚き火）・T（剣と弓） / 下のスロットは、タップして持ち替え
+// キーボードのキーやマウスのボタンと同じイベントを作って送るだけなので、ゲーム本体は PC のときと同じ処理で動く。
+(function(){
+  const UI_KEY = 'grass_ui';
+  const coarse = (()=>{ try{ return matchMedia('(pointer:coarse)').matches; }catch(e){ return false; } })();
+  let mode = 'pc'; try{ const s = localStorage.getItem(UI_KEY); mode = s === 'phone' || s === 'pc' ? s : (coarse ? 'phone' : 'pc'); }catch(e){ mode = coarse ? 'phone' : 'pc'; }
+
+  const root = document.createElement('div'); root.id = 'touch';
+  root.innerHTML = `
+    <div id="tjoy"><i id="tknob"></i></div>
+    <button class="tb big" id="tatk" data-m="atk">⚔</button>
+    <button class="tb" id="tjump" data-k="Space">⤒</button>
+    <button class="tb" id="tuse" data-k="KeyF">F</button>
+    <button class="tb" id="tspe" data-k="KeyR">R</button>
+    <button class="tb sm" id="tbag" data-k="KeyB">🎒</button>
+    <button class="tb sm" id="tmap" data-k="KeyM">🗺</button>
+    <button class="tb sm" id="tpause" data-k="Escape">⏸</button>
+    <button class="tb sm" id="tsnd" data-k="KeyN">🔊</button>
+    <button class="tb sm" id="tg" data-k="KeyG">G</button>
+    <button class="tb sm" id="tt" data-k="KeyT">T</button>`;
+  document.body.appendChild(root);
+
+  const KEYS = {Space:' ', KeyF:'f', KeyR:'r', KeyB:'b', KeyM:'m', Escape:'Escape', KeyN:'n', KeyG:'g', KeyT:'t', Digit1:'1', Digit2:'2', Digit3:'3', Digit4:'4', Digit5:'5', Digit6:'6', KeyW:'w', KeyA:'a', KeyS:'s', KeyD:'d', ShiftLeft:'Shift'};
+  const send = (type, code, extra)=> window.dispatchEvent(new KeyboardEvent(type, Object.assign({key:KEYS[code] || code, code, bubbles:true, cancelable:true}, extra)));
+  const tap = code=>{ send('keydown', code); setTimeout(()=> send('keyup', code), 70); };
+  const mouseBtn = (type, button)=> window.dispatchEvent(new MouseEvent(type, {button, bubbles:true, cancelable:true}));
+
+  // ---- ボタン ----
+  const stop = e=>{ e.stopPropagation(); e.preventDefault(); };
+  root.querySelectorAll('button').forEach(b=>{
+    const code = b.dataset.k;
+    if(b.dataset.m === 'atk'){                                          // 攻撃: 押している間だけ（弓は引いて離す）
+      b.addEventListener('touchstart', e=>{ stop(e); b.classList.add('on'); mouseBtn('mousedown', 0); }, {passive:false});
+      const up = e=>{ stop(e); b.classList.remove('on'); mouseBtn('mouseup', 0); };
+      b.addEventListener('touchend', up, {passive:false}); b.addEventListener('touchcancel', up, {passive:false});
+    } else if(code === 'Space'){                                        // ジャンプ・水中で浮上は、押している間
+      b.addEventListener('touchstart', e=>{ stop(e); b.classList.add('on'); send('keydown', code); }, {passive:false});
+      const up = e=>{ stop(e); b.classList.remove('on'); send('keyup', code); };
+      b.addEventListener('touchend', up, {passive:false}); b.addEventListener('touchcancel', up, {passive:false});
+    } else {
+      b.addEventListener('touchstart', e=>{ stop(e); b.classList.add('on'); tap(code); }, {passive:false});
+      const up = e=>{ stop(e); b.classList.remove('on'); };
+      b.addEventListener('touchend', up, {passive:false}); b.addEventListener('touchcancel', up, {passive:false});
+    }
+    b.addEventListener('click', e=>{ e.stopPropagation(); });           // マウスでも試せるように
+    if(!('ontouchstart' in window)) b.addEventListener('mousedown', e=>{ e.stopPropagation(); if(b.dataset.m === 'atk') mouseBtn('mousedown', 0); else if(code) tap(code); });
+  });
+
+  // ---- 移動スティック（左下）と、見回す（そのほかの場所）----
+  const joy = root.querySelector('#tjoy'), knob = root.querySelector('#tknob');
+  const held = {KeyW:false, KeyA:false, KeyS:false, KeyD:false, ShiftLeft:false};
+  const setKey = (code, on)=>{ if(held[code] === on) return; held[code] = on; send(on ? 'keydown' : 'keyup', code, code === 'ShiftLeft' ? {shiftKey:on} : undefined); };
+  const releaseAll = ()=>{ for(const k in held) setKey(k, false); knob.style.transform = ''; };
+  let jid = null, jc = null, lid = null, lx = 0, ly = 0;
+  const R = 52;
+  function joyMove(t){
+    let dx = t.clientX - jc.x, dy = t.clientY - jc.y; const d = Math.hypot(dx, dy) || 1, k = Math.min(1, d/R);
+    knob.style.transform = `translate(${dx/d*Math.min(d, R)}px,${dy/d*Math.min(d, R)}px)`;
+    const th = .3;                                                       // 中心付近は反応しない
+    const nx = dx/R, ny = dy/R;
+    setKey('KeyW', ny < -th); setKey('KeyS', ny > th); setKey('KeyA', nx < -th); setKey('KeyD', nx > th);
+    setKey('ShiftLeft', k >= .98 && d > R*1.25);                          // 大きく倒すとダッシュ
+  }
+  const onLookPad = t=> !t.target.closest || !t.target.closest('.tb, #tjoy, #hotbar');
+  window.addEventListener('touchstart', e=>{
+    if(mode !== 'phone' || !visible()) return;
+    for(const t of e.changedTouches){
+      const r = joy.getBoundingClientRect();
+      if(jid === null && t.target.closest && t.target.closest('#tjoy')){ jid = t.identifier; jc = {x:r.left + r.width/2, y:r.top + r.height/2}; joyMove(t); e.preventDefault(); }
+      else if(lid === null && onLookPad(t)){ lid = t.identifier; lx = t.clientX; ly = t.clientY; e.preventDefault(); }
+    }
+  }, {passive:false, capture:true});
+  window.addEventListener('touchmove', e=>{
+    if(mode !== 'phone') return;
+    for(const t of e.changedTouches){
+      if(t.identifier === jid){ joyMove(t); e.preventDefault(); }
+      else if(t.identifier === lid){
+        const dx = t.clientX - lx, dy = t.clientY - ly; lx = t.clientX; ly = t.clientY;
+        player.yaw -= dx*.0065;
+        player.pitch = Math.max(-1.25, Math.min(1.25, player.pitch - dy*.0045)); mouse.y = -player.pitch;   // 見上げ・見下ろし（ゲーム本体は mouse.y から向きを決める）
+        e.preventDefault();
+      }
+    }
+  }, {passive:false, capture:true});
+  const end = e=>{
+    for(const t of e.changedTouches){
+      if(t.identifier === jid){ jid = null; releaseAll(); }
+      if(t.identifier === lid) lid = null;
+    }
+  };
+  window.addEventListener('touchend', end, true); window.addEventListener('touchcancel', end, true);
+  // 画面下のスロット（ゲーム本体の #hotbar）を、タップで選べるようにする（キーの 1〜6 と同じ）
+  document.addEventListener('touchstart', e=>{
+    if(mode !== 'phone') return; const c = e.target.closest && e.target.closest('#hotbar > div'); if(!c) return;
+    const i = Array.prototype.indexOf.call(c.parentNode.children, c); if(i >= 0 && i < 6){ e.preventDefault(); e.stopPropagation(); tap('Digit' + (i + 1)); }
+  }, {passive:false, capture:true});
+  // スマホで指で触ったあとに届く、疑似のマウス操作（視点が勝手に回る・攻撃してしまう）を、ゲーム本体に渡さない
+  for(const ty of ['mousemove', 'mousedown', 'mouseup']) window.addEventListener(ty, e=>{
+    if(mode === 'phone' && e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents) e.stopImmediatePropagation();
+  }, true);
+
+  // ---- 表示の切り替え ----
+  const shown = id=>{ const el = document.getElementById(id); return !!el && getComputedStyle(el).display !== 'none'; };
+  function visible(){                                                  // 遊んでいる最中だけ（タイトル・バッグ・地図・キャラクター作成・設定では隠す）
+    const ov = document.getElementById('overlay'); if(!ov || ov.style.display !== 'none' || shown('creator') || shown('designer') || shown('setpanel')) return false;
+    try{ if(bagOpen) return false; }catch(e){}                           // バッグと地図は、どちらも bagOpen が立つ
+    return true;
+  }
+  function refresh(){ root.style.display = mode === 'phone' && visible() ? 'block' : 'none'; }
+  setInterval(refresh, 250);
+  function fov(){ try{ camera.fov = mode === 'phone' && innerWidth < innerHeight ? 88 : 70; camera.updateProjectionMatrix(); }catch(e){} }   // 縦長の画面は、横の見える幅が狭くなるので、視野を広げる
+  function apply(m){
+    if(m) mode = m === 'phone' ? 'phone' : 'pc';
+    try{ localStorage.setItem(UI_KEY, mode); }catch(e){}
+    document.body.classList.toggle('ui-phone', mode === 'phone');
+    if(mode !== 'phone') releaseAll();
+    refresh(); fov();
+  }
+  addEventListener('resize', ()=> setTimeout(fov, 0));
+  addEventListener('orientationchange', ()=> setTimeout(fov, 200));
+  window.touchUi = {get mode(){ return mode; }, apply};
+  apply();
+})();
+
+// ---------- 設定画面（タイトル画面・一時停止の画面の「⚙ 設定」から開く）----------
+//  アカウント（ログイン・アカウントの切り替え・ログアウト） / 言語（日本語・English） / 画面（PC の横画面・スマホの縦画面）
+(function(){
+  const panel = document.createElement('div'); panel.id = 'setpanel';
+  panel.innerHTML = `<div class="sbox">
+    <h2>⚙ 設定</h2>
+    <section><h3>アカウント</h3><div id="setacct"></div></section>
+    <section><h3>言語</h3><div class="sbtns" id="setlang"><button data-l="ja">日本語</button><button data-l="en">English</button></div>
+      <p class="snote">日本語・English を切り替えます。辞書にない文章（村人の会話など）は日本語のままです</p></section>
+    <section><h3>画面</h3><div class="sbtns" id="setui"><button data-u="pc">🖥 横画面のPC用</button><button data-u="phone">📱 縦画面のスマホ用</button></div>
+      <p class="snote">スマホは、画面の左下の円をなぞると歩き、右側をなぞると見回します</p><p class="snote">この設定は、この端末に保存されます</p></section>
+    <button id="setclose">閉じる</button>
+  </div>`;
+  document.body.appendChild(panel);
+
+  // タイトル画面に「⚙ 設定」ボタンを足す
+  const open = document.createElement('button'); open.id = 'setbtn'; open.textContent = '⚙ 設定';
+  const bar = document.getElementById('cloudbar'); if(bar) bar.after(open);
+  for(const el of [open, panel]) for(const ev of ['click', 'pointerdown', 'mousedown', 'keydown']) el.addEventListener(ev, e=> e.stopPropagation());
+
+  const acct = document.getElementById('setacct');
+  const btn = (label, fn)=>{ const b = document.createElement('button'); b.textContent = label; b.addEventListener('click', e=>{ e.stopPropagation(); fn(); }); return b; };
+  function render(){
+    const c = window.cloudApi && cloudApi.info();
+    acct.textContent = '';
+    const p = document.createElement('p'); p.className = 'snote';
+    const row = document.createElement('div'); row.className = 'sbtns';
+    if(!c){ p.textContent = 'ログインしてください'; }
+    else if(c.loggedIn){
+      p.textContent = (c.name || 'Google アカウント') + (c.email && c.email !== c.name ? ' <' + c.email + '>' : '') + ' でログイン中';
+      row.append(btn('アカウントを切り替える', ()=> cloudApi.login('select_account')), btn('ログアウト', ()=> cloudApi.logout()));
+    } else {
+      p.textContent = 'ログインしていません。ログインすると、アバターとセーブを Google ドライブに保存できます。';
+      row.append(btn('☁ Google でログインして保存', ()=> cloudApi.login('select_account')));
+    }
+    acct.append(p, row);
+    if(c && c.msg){ const m = document.createElement('p'); m.className = 'snote' + (c.err ? ' err' : ''); m.textContent = c.msg; acct.append(m); }
+    for(const b of document.querySelectorAll('#setlang button')) b.classList.toggle('on', b.dataset.l === (window.I18N ? I18N.lang : 'ja'));
+    for(const b of document.querySelectorAll('#setui button')) b.classList.toggle('on', b.dataset.u === (window.touchUi ? touchUi.mode : 'pc'));
+  }
+  document.querySelectorAll('#setlang button').forEach(b=> b.addEventListener('click', ()=>{ I18N.set(b.dataset.l); render(); }));
+  document.querySelectorAll('#setui button').forEach(b=> b.addEventListener('click', ()=>{ touchUi.apply(b.dataset.u); render(); }));
+  const show = v=>{ panel.style.display = v ? 'flex' : 'none'; if(v) render(); };
+  open.addEventListener('click', ()=> show(true));
+  document.getElementById('setclose').addEventListener('click', ()=> show(false));
+  panel.addEventListener('click', e=>{ if(e.target === panel) show(false); });
+  if(window.cloudApi){ const prev = cloudApi.onChange; cloudApi.onChange = ()=>{ if(prev) prev(); if(panel.style.display === 'flex') render(); }; }
+  show(false);
+  window.settingsUi = {show};
+})();
+
+
 let outfitId = 'default', accHP = false, accGL = false;
 const DESIGN_DEFAULT = {
   blazer:{jacket:'#131317', ribbon:'#c7141f', button:'#d9b333', pattern:'check', skirtBase:'#292930', skirtLine:'#454550', skirtAccent:'#611c2b'},
