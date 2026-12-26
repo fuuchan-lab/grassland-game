@@ -7008,16 +7008,17 @@ function _meatStrip(L, W, seed){                                           // �
   const P = (u, v, side)=>{
     const end = Math.min(1, Math.min(u, 1 - u)*9 + .45), w = W*end*(1 + .28*n(u*.9, v > 0 ? 1.7 : 4.1)*Math.abs(v));
     const x = (u - .5)*L + .012*Math.sin(v*5 + seed)*(Math.abs(u - .5) > .42 ? 1 : .15), z = v*w + .018*Math.sin(u*5.5 + seed);
-    const wr = .0045*Math.sin(v*9 + 3*n(u, .3)) + .003*n(u*3, v*2), th = .011*(1 - Math.pow(Math.abs(v), 4)*.75)*(1 + .35*n(u*2, v));
+    const wr = .0045*Math.sin(v*9 + 3*n(u, .3)) + .003*n(u*3, v*2), th = .023*(1 - Math.pow(Math.abs(v), 4)*.6)*(1 + .35*n(u*2, v));
     const tw = (u - .5)*1.1 + .25*Math.sin(u*7 + seed), y = wr + side*th + .012*Math.sin(u*8 + seed*1.7) + v*w*Math.sin(tw)*.55;
     return [x, y, z];
   };
   return _foodSlab(36, 10, (u, v)=> P(u, v, 1), (u, v)=> P(u, v, -1));
 }
-function buildMeat(){                                                      // 干し肉: ねじれた薄い切れ端を2枚重ねたもの
-  if(!_meatGeo) _meatGeo = [_meatStrip(.38, .055, 1.3), _meatStrip(.31, .042, 4.6)];
+function buildMeat(){                                                      // 干し肉: ねじれた厚めの一切れ
+  if(!_meatGeo) _meatGeo = _meatStrip(.44, .1, 1.3);
   const g = new THREE.Group();
-  _meatGeo.forEach((S, i)=>{ const s = new THREE.Group(); for(const k in S) s.add(new THREE.Mesh(S[k], meatMat)); if(i){ s.position.set(.015, .032, .018); s.rotation.set(.12, .5, .05); } g.add(s); });
+  for(const k in _meatGeo) g.add(new THREE.Mesh(_meatGeo[k], meatMat));
+  g.scale.setScalar(1.35);
   const wrap = new THREE.Group(); wrap.add(g); wrap.userData.food = 'meat'; return wrap;
 }
 function buildFish(){                                                      // 魚肉: 皮つきの切り身
@@ -7600,7 +7601,8 @@ function spawnSlimeNear(){                                             // プレ
   for(let i=0;i<30;i++){
     const a = rndS(0,6.283), r = rndS(NO_SPAWN,97), x = player.pos.x + Math.cos(a)*r, z = player.pos.z + Math.sin(a)*r, y = heightAt(x,z);
     if(y < WATER+.7 || y > 20 || nearRuin(x,z,14) || Math.hypot(x-SPAWN.x, z-SPAWN.z) < 30 || inVillage(x,z,45)) continue;       // 集落とそのまわりには湧かない
-    return makeSlime(x,z);
+    if(bambooAt(x,z) > 0) continue;
+      return makeSlime(x,z);
   }
 }
 // --- 骸骨（体力7・攻撃力2）: 夜、遺跡から湧き出る。人体の骨格を参考にした作り（肋骨は12対、背骨、骨盤、四肢の骨）---
@@ -7668,7 +7670,7 @@ function spawnSkeleton(){
     const lx = rndS(-11,11), lz = Math.random() < .65 ? rndS(4.5,11) : rndS(-12,-6.5);       // 遺跡の前庭か裏手の地面から
     const x = U.x + lx*c + lz*sn, z = U.z - lx*sn + lz*c;
     const q = {x, z}; resolveRuin(q); if(Math.hypot(q.x-x, q.z-z) > .01) continue;
-    if(Math.hypot(x-player.pos.x, z-player.pos.z) < NO_SPAWN || inVillage(x,z,45)) continue;
+    if(Math.hypot(x-player.pos.x, z-player.pos.z) < NO_SPAWN || inVillage(x,z,45) || bambooAt(x,z) > 0) continue;
     const {g, P} = buildSkeleton(); scene.add(g);
     const s = {g, P, name:'骸骨', kind:'skel', hp:7, maxHp:7, weapon:'sword', atk:MOB_BASE_ATK.skel + WEAPONS.sword.atk, dead:false, deadT:0, x, z, y:heightAt(x,z), h:rndS(0,6.28), state:'rise', t:0, atkCd:1.2, atkT:-1, flash:0, kb:null, baseScale:1, wph:rndS(0,6), aggro:false, tx:x, tz:z, tt:0, ruin:U};
     g.position.set(x, s.y-1.9, z); skeletons.push(s);
@@ -7861,7 +7863,8 @@ function spawnBoarNear(){                                              // 森の
   for(let i=0;i<40;i++){
     const a = rndS(0,6.283), r = rndS(NO_SPAWN,102), x = player.pos.x + Math.cos(a)*r, z = player.pos.z + Math.sin(a)*r, y = heightAt(x,z);
     if(seaD(x,z) > -SAND_W - 8 || forestAt(x,z) < .4 || y < WATER+.7 || y > 22 || nearRuin(x,z,18) || Math.hypot(x-SPAWN.x, z-SPAWN.z) < 20 || inVillage(x,z,45)) continue;
-    return makeBoar(x,z);
+    if(bambooAt(x,z) > 0) continue;
+      return makeBoar(x,z);
   }
 }
 
@@ -8083,7 +8086,8 @@ function spawnFlowerNear(){
   for(let i=0;i<30;i++){
     const a = rndS(0,6.283), r = rndS(NO_SPAWN,95), x = player.pos.x + Math.cos(a)*r, z = player.pos.z + Math.sin(a)*r, y = heightAt(x,z);
     if(y < WATER+.7 || y > 20 || nearRuin(x,z,14) || Math.hypot(x-SPAWN.x, z-SPAWN.z) < 30 || inVillage(x,z,45) || seaD(x,z) > -SAND_W) continue;       // 集落とそのまわりには湧かない
-    return makeFlower(x,z);
+    if(bambooAt(x,z) > 0) continue;
+      return makeFlower(x,z);
   }
 }
 function updateFlower(s, dt, t){
@@ -10581,7 +10585,7 @@ function bagExtraSlot(i){
   if(i === 29 && inv.jade > 0) return `<img src="${jadeIcon()}" alt="翡翠"><span class="cnt">${inv.jade}</span>`;
   if(i >= 18) return fsBagSlot(i);
   if(i === 16 && inv.hide > 0) return `${icoImg('hide')}<span class="cnt">${inv.hide}</span>`;
-  if(i === 17 && (inv.helm || inv.coat)) return `${icoImg(inv.helm ? 'helmet' : 'coat')}${(inv.helm && inv.helmOn) || (inv.coat && inv.coatOn) ? '<span class="eq">装備中</span>' : ''}`;
+  if(i === 17 && (inv.helm || inv.coat || inv.yoroi)) return `${icoImg(inv.yoroi ? 'yoroi' : inv.helm ? 'helmet' : 'coat')}${(inv.yoroi && inv.yoroiOn) || (inv.helm && inv.helmOn) || (inv.coat && inv.coatOn) ? '<span class="eq">装備中</span>' : ''}`;
   if(i === 15 && inv.camp > 0) return `${icoImg('camp')}<span class="cnt">${inv.camp}</span>`;
   if(i === 13 && hasBook()) return `<img src="${_bookIcon()}" alt="本">`;
   if(i === 14 && inv.iron > 0) return `<img src="${_ironIcon()}" alt="鉄鉱石"><span class="cnt">${inv.iron}</span>`;
@@ -10599,7 +10603,7 @@ function bagExtraDetail(i){
   if(i === 29 && inv.jade > 0) return `<h3>翡翠 <small style="font-size:13px;opacity:.8">×${inv.jade}</small></h3>`;
   if(i >= 18) return fsBagDetail(i);
   if(i === 16 && inv.hide > 0) return `<h3>獣皮 <small style="font-size:13px;opacity:.8">×${inv.hide}</small></h3>`;
-  if(i === 17 && (inv.helm || inv.coat)) return armorDetail();
+  if(i === 17 && (inv.helm || inv.coat || inv.yoroi)) return armorDetail();
   if(i === 15 && inv.camp > 0) return `<h3>焚き火 <small style="font-size:13px;opacity:.8">×${inv.camp}</small></h3><p class="desc">組んである薪と囲いの石。スロットに入れて持ち、G キーで置く。F キーと火のマナ${FIRE_COST}で火がつく。</p>`;
   if(i === 13 && hasBook()) return _bookDetail();
   if(i === 14 && inv.iron > 0) return `<h3>鉄鉱石 <small style="font-size:13px;opacity:.8">×${inv.iron}</small></h3><p class="desc">岩を砕くと、ときどき出てくる赤茶けた筋の入った石。鍛冶屋が5個を金貨100枚で買い取ってくれる。</p>`;
@@ -10624,7 +10628,7 @@ function renderCraft(){
   document.getElementById('craftFire').onclick = ()=>{ if(inv.arrow < 1 || inv.mana < FARROW_MANA) return; inv.arrow--; inv.mana -= FARROW_MANA; inv.farrow = (inv.farrow || 0) + 1; Snd.sfx('coin'); toast('火矢を1本作った'); renderGear(); renderBag(); };
   { const t = document.getElementById('fireToggle'); if(t) t.onclick = ()=>{ inv.fireOn = inv.fireOn === false; renderGear(); renderBag(); }; }
   document.getElementById('craftBow').onclick = ()=>{ if(inv.bow || inv.stick < 10 || inv.string < 10) return; inv.stick -= 10; inv.string -= 10; inv.bow = true; Snd.sfx('coin'); toast('弓を作った！ バッグで装備できる'); renderGear(); renderBag(); };
-  hbCraftRow(); armorCraftRow(); fsCraftRow(); takoBagRow();
+  hbCraftRow(); armorCraftRow(); fsCraftRow(); takoBagRow(); cqCraftPotion(document.getElementById('upg'));
   document.getElementById('craftArrow').onclick = ()=>{ if(inv.stick < 4 || inv.stone < 4) return; inv.stick -= 4; inv.stone -= 4; inv.arrow += 5; Snd.sfx('coin'); toast('矢を5本作った'); renderGear(); renderBag(); };
 }
 
@@ -10660,6 +10664,7 @@ function itemIcon(type){
     else if(type === 'corn'){ o = _sfCornItem(); rot = [.3,.4,-.8]; }
     else if(type === 'camp'){ o = hbCampModel(); rot = [.5,.4,0]; }
     else if(type === 'hide'){ o = buildHideMesh(); rot = [.3,.2,0]; }
+    else if(type === 'yoroi'){ o = yoroiModel(); rot = [.15,-.45,0]; }
     else if(type === 'helmet'){ o = buildHelmet(.2, .21, .2); rot = [.25,-.6,0]; }
     else if(fsIsRod(type)){ o = fsRodObj(type); rot = [.2,.5,-Math.PI/4]; }
     else if(fsIsFish(type)){ o = fsFishObj(type.slice(2)); rot = [.1,-.25,.25]; }
@@ -11928,7 +11933,7 @@ function updateCrab(c, dt, t){
     else if(d > 3.1 || _walled(c, player.pos)) spd = 4.6;
     else if(c.cd <= 0){ c.wind = .35; }
     let df = th - c.yaw; df = Math.atan2(Math.sin(df), Math.cos(df)); c.yaw += df*Math.min(1, dt*9);
-    if(spd > 0){ const nx = c.x + Math.sin(c.yaw)*spd*dt, nz = c.z + Math.cos(c.yaw)*spd*dt; if(!mobStep(c, nx, nz, .9, (a, b)=> (crabOK(a, b) || (heightAt(a, b) > WATER - 1.1 && seaD(a, b) < 20)) && seaD(a, b) > -SAND_W - 16, player.pos)) spd = 0; else if(c._avA !== null) c.yaw = c._avA; }
+    if(spd > 0){ const nx = c.x + Math.sin(c.yaw)*spd*dt, nz = c.z + Math.cos(c.yaw)*spd*dt; if(!mobStep(c, nx, nz, .9, (a, b)=> c.cq ? heightAt(a, b) > WATER - 1.1 : (crabOK(a, b) || (heightAt(a, b) > WATER - 1.1 && seaD(a, b) < 20)) && seaD(a, b) > -SAND_W - 16, player.pos)) spd = 0; else if(c._avA !== null) c.yaw = c._avA; }
   } else {
     c.wind = -1;
     if(c.rest > 0){ spd = 0; }
@@ -12265,7 +12270,8 @@ function updateWitches(dt, t, active){
   if(witches.filter(o=>!o.dead).length >= 2) return;
   for(let k=0;k<40;k++){ const a = rndS(0, 6.283), r = rndS(NO_SPAWN, 92), x = player.pos.x + Math.cos(a)*r, z = player.pos.z + Math.sin(a)*r, y = heightAt(x, z);
     if(y < WATER + .8 || y > 30 || seaD(x, z) > -SAND_W || inVillage(x, z, 45) || Math.hypot(x - SPAWN.x, z - SPAWN.z) < 40) continue;
-    makeWitch(x, z); return; }
+    if(bambooAt(x,z) > 0) continue;
+      makeWitch(x, z); return; }
 }
 const targetsList = ()=> bedSheep.filter(k=>!k.dead).concat(takos.filter(k=>!k.dead)).concat(mmAll()).filter(k=>!k.dead).concat(witches.filter(k=>!k.dead)).concat(onis.filter(k=>!k.dead)).concat(nearRockTargets()).concat(webs.filter(k=>!k.broken)).concat(spiders.filter(k=>!k.dead)).concat(seaMobs.filter(k=>!k.dead)).concat(koi.filter(k=>!k.dead)).concat(rfish.filter(k=>!k.dead && !k.gone)).concat(slimes.filter(s=>!s.dead), skeletons.filter(s=>!s.dead), boars.filter(s=>!s.dead), bears.filter(s=>!s.dead), matangos.filter(s=>!s.dead), rabbits.filter(s=>!s.dead), flowers.filter(s=>!s.dead), horses.filter(s=>!s.dead && s !== ride.horse), crayfish.filter(s=>!s.dead), goblins.filter(s=>!s.dead), crabs.filter(s=>!s.dead), dolphins.filter(s=>!s.dead && s !== ride.horse));
 const centerOf = c => c.kind === 'bedsheep' ? new THREE.Vector3(c.x, c.y + .65*c.baseScale, c.z) : c.kind === 'tako' ? new THREE.Vector3(c.x, c.y, c.z) : c.kind === 'mermaid' ? new THREE.Vector3(c.x, c.y + .35, c.z) : c.kind === 'rfish' ? new THREE.Vector3(c.x, c.y, c.z) : c.kind === 'matango' ? new THREE.Vector3(c.x, c.y + .75*c.baseScale, c.z) : c.kind === 'bear' ? new THREE.Vector3(c.x, c.y + .8*c.baseScale, c.z) : c.kind === 'witch' ? new THREE.Vector3(c.x, c.y + .95, c.z) : c.kind === 'dolphin' ? new THREE.Vector3(c.x, c.y, c.z) : c.kind === 'crab' ? new THREE.Vector3(c.x, c.y + .5*c.baseScale, c.z) : c.kind === 'oni' ? new THREE.Vector3(c.x, c.y + 1.05*c.baseScale, c.z) : c.kind === 'rock' ? new THREE.Vector3(c.x, c.y + c.sc*.35, c.z) : c.kind === 'web' ? new THREE.Vector3(c.x, c.cy, c.z) : c.kind === 'spider' ? new THREE.Vector3(c.x, c.y + .32*c.baseScale, c.z) : c.kind === 'sea' ? new THREE.Vector3(c.x, c.y + c.cy, c.z) : c.kind === 'koi' ? c.mesh.position.clone() : c.kind === 'crayfish' ? new THREE.Vector3(c.x, c.y + .07*c.baseScale + .03, c.z) : c.kind === 'goblin' ? new THREE.Vector3(c.x, c.y + .62*c.baseScale, c.z) : c.kind === 'slime' ? new THREE.Vector3(c.x, c.y + .35*c.baseScale, c.z) : c.kind === 'boar' ? new THREE.Vector3(c.x, c.y + .6*c.baseScale, c.z) : c.kind === 'flower' ? new THREE.Vector3(c.x, c.y + .95*c.baseScale, c.z) : c.kind === 'horse' ? new THREE.Vector3(c.x, c.y + 1.05*c.baseScale, c.z) : c.kind === 'rabbit' ? new THREE.Vector3(c.x, c.y + .11*c.baseScale + (c.hopU >= 0 ? .1 : 0), c.z) : new THREE.Vector3(c.x, c.y + .9, c.z);
@@ -12590,6 +12596,10 @@ function _mapDraw(){
     c.font = 'bold 12px sans-serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = '#1e2a12'; c.fillStyle = '#e4ffb0';
     for(const g of seen){ const sx = X(g.x), sz = Z(g.z); if(sx < -20 || sx > W + 20 || sz < -20 || sz > W + 20) continue; c.strokeText('竹林', sx, sz + 4); c.fillText('竹林', sx, sz + 4); }
     c.textAlign = 'left';
+  }
+  if(inv.cq && inv.cq.q && inv.cq.q.type === 'goblin'){
+    const q = inv.cq.q, sx = X(q.ex), sz = Z(q.ez);
+    c.fillStyle = '#ffd24a'; c.strokeStyle = '#2a2000'; c.lineWidth = 3; c.font = 'bold 13px sans-serif'; c.textAlign = 'center'; c.strokeText('！依頼の洞窟', sx, sz); c.fillText('！依頼の洞窟', sx, sz); c.textAlign = 'left';
   }
   // 自分（向きの矢印）
   const yaw = player.yaw, fx = -Math.sin(yaw), fz = -Math.cos(yaw), cx = W/2, cz = W/2;
@@ -14061,6 +14071,7 @@ function updateOnis(dt, t, active){
     for(let k=0;k<40;k++){ const a = rndS(0,6.283), r = rndS(NO_SPAWN,120), x = player.pos.x + Math.cos(a)*r, z = player.pos.z + Math.sin(a)*r, y = heightAt(x,z);
       if(y < WATER + .8 || y > 30 || nearRuin(x,z,14) || inVillage(x,z,45) || Math.hypot(x - SPAWN.x, z - SPAWN.z) < 40) continue;
       let vv = null, bd = 1e9; for(const v of villagesNear(x,z)){ const d = Math.hypot(x - v.x, z - v.z); if(d < bd){ bd = d; vv = v; } }
+      if(bambooAt(x,z) > 0) continue;
       makeOni(x, z, vv); return; }
   }
   if(near >= 3) return;
@@ -14699,6 +14710,7 @@ function _sfShow(o, text){
   let html = `<div style="color:#ffd27a;font-weight:700;margin-bottom:2px">${smith ? '鍛冶屋' : '村長'}</div><div>${text}</div>`;
   if(smith){ const have = inv.katana, can = inv.gold >= _price(o); html += `<div style="margin-top:8px;opacity:.85">所持金貨 <b style="color:#ffd24a">${inv.gold}</b> 枚</div><button id="sfBuy" style="${btn}" ${(have || !can) ? 'disabled' : ''}>${have ? '刀（購入ずみ）' : `刀を買う（金貨${_price(o)}枚）`}</button>`; if(!have) html += _negoBtn(o, btn); }
   if(smith) html += `<button id="sfIron" style="${btn}" ${inv.iron >= 5 ? '' : 'disabled'}>鉄鉱石5個を売る → 金貨100枚（所持 ${inv.iron}個）</button>`;
+  html += cqTalkHtml(o, btn);
   html += `<button id="sfClose" style="${btn}">${smith ? 'やめる' : '閉じる'}</button>`;
   _sfEl.innerHTML = html; _sfEl.style.display = 'block';
   const b = document.getElementById('sfBuy'); if(b) b.onclick = ()=>{
@@ -14707,9 +14719,111 @@ function _sfShow(o, text){
     toast('刀を手に入れた！ B キーのバッグで装備できる'); _sfShow(o, '「いい刀だ。大事に使ってくれ。切れ味と振りの速さは、剣とは違うぞ」');
   };
   document.getElementById('sfClose').onclick = closeTalk;
-  _negoWire(o);
+  _negoWire(o); cqTalkWire(o);
   const ir = document.getElementById('sfIron'); if(ir) ir.onclick = ()=>{ if(inv.iron < 5) return; inv.iron -= 5; inv.gold += 100; renderGear(); Snd.sfx('coin'); _sfShow(o, '「いい鉄だ。約束の金貨百枚だ。また持ってきてくれ」'); };
 }
+// ===== 村長のクエスト（patch116 が index.html に差し込む）=====
+// 村長に話しかけると、その日の依頼が出る（依頼ごとに毎日50%の抽選）。引き受けたら、丸一日は抽選が起こらない。
+// 状態は持ち物（inv.cq）に入れて、セーブに残す。
+const CQ_P = .5, CQ_CRABS = 15, CQ_POTION_APPLE = 5, CQ_POTION_MANA = 10;
+const CQ_INFO = {
+  goblin:{name:'ゴブリンの洞窟攻略', ask:'「村の近くの洞窟に、ゴブリンが住みついてしもうた。奥の宝箱を開けてきてくれんか。それが攻略の証じゃ」', pts:300, apple:30, reward:'300ポイント・リンゴ30個'},
+  witch:{name:'魔女の討伐', ask:'「この辺りに魔女が現れて、村の者が怯えておる。討ち取ってくれんか」', pts:400, recipe:true, reward:'400ポイント・回復薬のレシピ'},
+  crab:{name:'カニの群れ討伐', ask:'「浜からジャイアントクラブの群れが押し寄せてくる。15匹、すべて退治してくれ」', pts:400, reward:'400ポイント'},
+  bear:{name:'人食い熊の討伐', ask:'「人を食う大熊が出た。並の熊とは比べものにならん。覚悟のある者だけ引き受けてくれ」', pts:500, armor:true, reward:'500ポイント・鎧'}};
+let _cqMobs = [], _cqPrev = null, _cqSpawnT = 0;
+function cqState(){
+  if(!inv.cq) inv.cq = {clock:0, lock:0, rolls:{}, q:null};
+  return inv.cq;
+}
+function cqCave(v){                                                       // 村の近くの、まだ宝箱が開いていない洞窟
+  let best = null, bd = 460;
+  for(const c of cavesNear(v.x, v.z)){
+    const st = ruinState.get('cc' + c.id); if(st && st.opened) continue;
+    const d = Math.hypot(c.ex - v.x, c.ez - v.z); if(d < bd){ bd = d; best = c; }
+  }
+  return best;
+}
+const cqCoastal = v => seaD(v.x, v.z) > -(SAND_W + 160);
+function cqOffers(v){                                                     // 今日の依頼（村ごと・日ごとに一度だけ抽選して覚える）
+  const S = cqState(); if(S.q || S.clock < S.lock) return [];
+  const day = Math.floor(S.clock), id = Math.round(v.x) + ',' + Math.round(v.z);
+  let R = S.rolls[id];
+  if(!R || R.day !== day){ R = S.rolls[id] = {day}; for(const k in CQ_INFO) R[k] = Math.random() < CQ_P; }
+  return Object.keys(CQ_INFO).filter(k=> R[k] && (k !== 'goblin' || cqCave(v)) && (k !== 'crab' || cqCoastal(v)));
+}
+function cqAccept(o, type){
+  const S = cqState(); if(S.q) return;
+  const v = o.v, q = {type, vx:v.x, vz:v.z, vr:v.r, left:1};
+  if(type === 'goblin'){ const c = cqCave(v); if(!c) return; q.cave = c.id; q.ex = c.ex; q.ez = c.ez; }
+  if(type === 'crab') q.left = CQ_CRABS;
+  S.q = q; S.lock = S.clock + 1; S.rolls = {};
+  _cqMobs = []; _cqSpawn(q, type === 'witch' ? null : player.pos);
+  Snd.sfx('coin'); toast('クエスト受注「' + CQ_INFO[type].name + '」');
+}
+function _cqSpot(cx, cz, r0, r1){                                          // 出現場所: 陸の上で、家の中ではないところ
+  for(let i=0;i<80;i++){
+    const a = Math.random()*6.283, r = r0 + Math.random()*(r1 - r0), x = cx + Math.cos(a)*r, z = cz + Math.sin(a)*r, y = heightAt(x, z);
+    if(y < WATER + .4 || y > 34 || houseDist(x, z) < 6 || Math.abs(y - heightAt(cx, cz)) > 9 || Math.hypot(x - player.pos.x, z - player.pos.z) < 8) continue;
+    return {x, z};
+  }
+  return null;
+}
+function _cqSpawn(q, around){                                              // 依頼の相手を、残りの数だけ呼び出す
+  const c = around || {x:q.vx, z:q.vz};
+  if(q.type === 'witch'){ const p = _cqSpot(q.vx, q.vz, q.vr + 8, q.vr + 40) || _cqSpot(q.vx, q.vz, 20, q.vr + 70); if(p){ const w = makeWitch(p.x, p.z); w.cq = true; _cqMobs.push(w); } }
+  else if(q.type === 'crab'){ for(let i=_cqMobs.length;i<q.left;i++){ const p = _cqSpot(c.x, c.z, 11, 28); if(!p) continue; const m = makeCrab(p.x, p.z); m.cq = true; _cqMobs.push(m); burst(new THREE.Vector3(p.x, heightAt(p.x, p.z) + .5, p.z), 0xe8d8a8, 14, 3); } }
+  else if(q.type === 'bear'){ const p = _cqSpot(c.x, c.z, 16, 30); if(!p) return; const b = makeBear(p.x, p.z); _cqManEater(b); b.cq = true; _cqMobs.push(b); mobVoice(p.x, p.z, 'bear', 90); }
+}
+function _cqManEater(b){                                                   // 人食い熊: 体力・攻撃力は通常の4倍、速く、ひと回り大きい
+  b.name = '人食い熊'; b.man = true; b.hp = b.maxHp = BEAR_HP*4; b.atk = BEAR_ATK*4; b.baseScale *= 1.3; b.g.scale.setScalar(b.baseScale); b.foe = 'player'; b.retal = true;
+  const tint = new Map();
+  b.g.traverse(m=>{ if(!m.isMesh || !m.material || !m.material.color) return; let n = tint.get(m.material); if(!n){ n = m.material.clone(); n.color.multiply(new THREE.Color(1.25, .62, .55)); tint.set(m.material, n); } m.material = n; });
+}
+function _cqDone(){
+  const S = cqState(), q = S.q, I = CQ_INFO[q.type]; S.q = null; _cqMobs = [];
+  addScore(I.pts); if(I.apple) inv.apple = (inv.apple || 0) + I.apple; if(I.recipe) inv.potionRecipe = 1;
+  if(I.armor){ inv.yoroi = 1; inv.yoroiOn = 1; inv.yoroiDur = YOROI_DUR; armorTick(); }
+  renderGear(); if(bagOpen) renderBag(); Snd.sfx('coin');
+  burst(new THREE.Vector3(player.pos.x, player.pos.y, player.pos.z), 0xffd24a, 30, 3.5);
+  toast('クエスト達成「' + I.name + '」　' + I.reward);
+}
+function updateChiefQuest(dt, active){
+  if(!active) return;
+  const S = cqState();
+  let d = _cqPrev === null ? 0 : ((tod - _cqPrev) % 1 + 1) % 1; if(d > .5) d = 0; _cqPrev = tod; S.clock += d;
+  const q = S.q; if(!q) return;
+  if(q.type === 'goblin'){ const st = ruinState.get('cc' + q.cave); if(st && st.opened) _cqDone(); return; }
+  for(let i=_cqMobs.length-1;i>=0;i--){ const m = _cqMobs[i];
+    if(m.dead){ _cqMobs.splice(i, 1); q.left--; if(q.type === 'crab' && q.left > 0) toast('カニの群れ　残り' + q.left + '匹'); }
+    else if(m.gone) _cqMobs.splice(i, 1);                                 // 遠く離れて消えたものは、戻ったら呼び直す
+    else if(q.type === 'crab'){ if(Math.hypot(m.x - player.pos.x, m.z - player.pos.z) < 70) m.aggro = 3; }
+    else if(q.type === 'bear' && !pstat.dead && Math.hypot(m.x - player.pos.x, m.z - player.pos.z) < 45){ m.retal = true; if(!m.foe) m.foe = 'player'; }
+  }
+  if(q.left <= 0){ _cqDone(); return; }
+  _cqSpawnT -= dt;
+  const want = q.type === 'crab' ? q.left : 1;
+  if(_cqSpawnT <= 0 && _cqMobs.length < want && Math.hypot(player.pos.x - q.vx, player.pos.z - q.vz) < q.vr + 60){ _cqSpawnT = 4; _cqSpawn(q, q.type === 'witch' ? null : player.pos); }
+}
+function cqTalkHtml(o, btn){                                               // 村長の会話欄に足す部分
+  if(o.role !== 'chief') return '';
+  const S = cqState(), q = S.q;
+  if(q){ const I = CQ_INFO[q.type]; return `<div style="margin-top:8px;border-top:1px solid #b8893a66;padding-top:8px">受けている依頼: <b style="color:#ffd27a">${I.name}</b>${q.type === 'crab' ? `（残り${q.left}匹）` : ''}　報酬 ${I.reward}</div><button id="cqDrop" style="${btn}">依頼を取り下げる</button>`; }
+  return cqOffers(o.v).map(k=>{ const I = CQ_INFO[k]; return `<div style="margin-top:8px;border-top:1px solid #b8893a66;padding-top:8px">${I.ask}<br><span style="opacity:.85">報酬: ${I.reward}</span></div><button class="cqGo" data-q="${k}" style="${btn}">${I.name}を引き受ける</button>`; }).join('');
+}
+function cqTalkWire(o){
+  if(o.role !== 'chief') return;
+  _sfEl.style.maxHeight = '84vh'; _sfEl.style.overflowY = 'auto';
+  for(const b of _sfEl.querySelectorAll('.cqGo')) b.onclick = ()=>{ closeTalk(); cqAccept(o, b.dataset.q); };
+  const d = document.getElementById('cqDrop'); if(d) d.onclick = ()=>{ for(const m of _cqMobs){ if(m.dead || m.gone) continue; if(m.kind === 'witch') _wiFree(m); else { scene.remove(m.g); m.gone = true; } } _cqMobs = []; cqState().q = null; _sfShow(o, '「そうか、無理はせんでくれ」'); };
+}
+function cqCraftPotion(up, done){                                          // バッグの作成欄: 回復薬（レシピを覚えてから）
+  if(!inv.potionRecipe) return;
+  const ok = (inv.apple || 0) >= CQ_POTION_APPLE && (inv.wmana || 0) >= CQ_POTION_MANA;
+  up.insertAdjacentHTML('beforeend', `<div class="urow"><span>${icoImg('potion',26)}回復薬を作る <small>リンゴ${CQ_POTION_APPLE}個＋水のマナ${CQ_POTION_MANA}（リンゴ${inv.apple || 0}・水のマナ${inv.wmana || 0}・所持 ${inv.potion}）</small></span><button id="craftPotion" ${ok ? '' : 'disabled'}>作る</button></div>`);
+  document.getElementById('craftPotion').onclick = ()=>{ if((inv.apple || 0) < CQ_POTION_APPLE || (inv.wmana || 0) < CQ_POTION_MANA) return; inv.apple -= CQ_POTION_APPLE; inv.wmana -= CQ_POTION_MANA; inv.potion++; Snd.sfx('coin'); toast('回復薬を作った'); renderGear(); renderBag(); };
+}
+
 function _sfChief(){ let k; do{ k = Math.floor(Math.random()*_SF_CHIEF.length); }while(k === _sfLast); _sfLast = k; return _SF_CHIEF[k]; }
 function tryTalk(){
   const o = _sfNearTalk(); if(!o) return false;
@@ -14726,7 +14840,7 @@ function toggleMelee(kind){
 
 // ---- 侍: 瓦屋根の屋敷に住む。刀を持ち、集落に入ってきた鬼やモンスターを見つけて斬る（体力30・素手3＋刀5・必殺技あり）----
 const _SAM_ATK = 8, _SAM_SP = 16;                                          // 刀の1撃 / 必殺技（居合斬り）のダメージ
-function _samHostiles(){ return [].concat(crabs, onis, slimes, skeletons, goblins, spiders, flowers, matangos); }
+function _samHostiles(){ return [].concat(crabs.filter(c=>!c.cq), onis, slimes, skeletons, goblins, spiders, flowers, matangos); }
 function _samHit(T, dmg, by){ if(by && T.kind !== 'bear'){ if(!T.rv) T.rvProv = !!T.provoked; T.rv = by; T.rvT = 20; } _npcKill++; try{ damageCreature(T, dmg); } finally { _npcKill--; } if(T.kind === 'bear' && by){ T.foe = by; T.retal = true; } if(by){ const hx = T.x - by.x, hz = T.z - by.z, hd = Math.hypot(hx, hz) || 1; T._hit = {x:hx/hd, z:hz/hd}; } if(T.kind === 'oni') T.provoked = false; }      // 鬼は侍に殴られても、プレイヤーを狙いはじめない
 function _revengeWrap(f){
   return function(m, dt, ...rest){
@@ -14935,7 +15049,7 @@ function mobStep(o, nx, nz, rad, ok, goal){                                     
 function wadeOK(x, z, nx, nz, chasing){ const h = heightAt(nx, nz); return h > (chasing ? WATER - 1.1 : WATER + .25) || (h >= heightAt(x, z) && h > WATER - 2.5); }      // 水に残ったときは岸へ戻れる
 function hurtPlayer(dmg, from, raw){
   if(pstat.dead || pstat.inv > 0) return;
-  if(!raw){ dmg = armorCut(dmg); armorWear(); } pstat.hp = Math.max(0, +(pstat.hp - dmg).toFixed(1)); pstat.inv = .9; renderHp(); hurtFace = 1.1;
+  if(!raw){ const part = _noWear ? 'legs' : hitPart(from); dmg = armorCut(dmg, part); armorWear(part); } pstat.hp = Math.max(0, +(pstat.hp - dmg).toFixed(1)); pstat.inv = .9; renderHp(); hurtFace = 1.1;
   flashEl.style.opacity = '1'; setTimeout(()=> flashEl.style.opacity = '0', 120);
   Snd.sfx('hurt');
   if(from){ const dx = player.pos.x-from.x, dz = player.pos.z-from.z, d = Math.hypot(dx,dz)||1; kbX = dx/d*9; kbZ = dz/d*9; kbT = .3; if(!ride.horse && player.onGround){ player.vy = 3.6; player.onGround = false; } }   // のけぞり
@@ -15163,7 +15277,7 @@ function updateCombat(dt, t){
   for(let i=horses.length-1;i>=0;i--) if(horses[i].gone) horses.splice(i,1);
   for(let i=rabbits.length-1;i>=0;i--) if(rabbits[i].gone) rabbits.splice(i,1);
   updateSeaAll(dt, t, playing && !bagOpen); updateEnvLife(dt, t); updateSpiders(dt, t, playing && !bagOpen); updateOnis(dt, t, playing && !bagOpen); updateWitches(dt, t, playing && !bagOpen); shoreTick(dt, t); updateBow(dt, t);
-  updateMermaids(dt, t); updateDrops(dt, t); fsUpdate(dt, t); takoRot(dt, playing && !bagOpen); updateFrogs(dt, t, playing && !bagOpen); updateQuest(dt, playing && !bagOpen); updateTakos(dt, t, playing && !bagOpen); updateManaBits(dt, t); takoWear(t); updateBedSheepAll(dt, t, playing && !bagOpen);
+  updateMermaids(dt, t); updateDrops(dt, t); fsUpdate(dt, t); takoRot(dt, playing && !bagOpen); updateFrogs(dt, t, playing && !bagOpen); updateQuest(dt, playing && !bagOpen); updateChiefQuest(dt, playing && !bagOpen); updateTakos(dt, t, playing && !bagOpen); updateManaBits(dt, t); takoWear(t); updateBedSheepAll(dt, t, playing && !bagOpen);
   for(let i=boars.length-1;i>=0;i--) if(boars[i].gone) boars.splice(i,1);
   for(let i=slimes.length-1;i>=0;i--) if(slimes[i].gone) slimes.splice(i,1);
   for(let i=skeletons.length-1;i>=0;i--) if(skeletons[i].gone) skeletons.splice(i,1);
@@ -16798,7 +16912,7 @@ function updateBear(b, dt, t){
       if(b.t > .55 || d < 3){ b.state = 'chase'; b.t = 0; }
       break;
     case 'chase':
-      face = Math.atan2(p.x-b.x, p.z-b.z); speed = d > 2.0*b.baseScale || _walled(b, p) ? 5.8 : 0; headX = .2;
+      face = Math.atan2(p.x-b.x, p.z-b.z); speed = d > 2.0*b.baseScale || _walled(b, p) ? (b.man ? 7.8 : 5.8) : 0; headX = .2;
       if(d <= 2.0*b.baseScale + .2 && b.atkCd <= 0 && !_walled(b, p)){ b.state = 'attack'; b.t = 0; b.atkHit = false; b.arm = Math.random() < .5 ? 0 : 1; mobVoice(b.x, b.z, 'bear', 60); }
       else if(b.t > 16 && !b.retal){ b.foe = null; b.calm = 6; b.state = 'wander'; b.tt = 0; }      // 追いつけなければあきらめる
       break;
@@ -16840,7 +16954,8 @@ function spawnBearNear(){                                                  // �
     const a = rndS(0,6.283), r = rndS(NO_SPAWN,105), x = player.pos.x + Math.cos(a)*r, z = player.pos.z + Math.sin(a)*r, y = heightAt(x,z);
     if(forestAt(x,z) < .5 || y < WATER+.7 || y > 40 || seaD(x,z) > -SAND_W || nearRuin(x,z,20) || Math.hypot(x-SPAWN.x, z-SPAWN.z) < 60 || inVillage(x,z,45)) continue;
     if(villagesNear(x,z).some(v=> Math.hypot(x-v.x, z-v.z) < v.r + 15)) continue;
-    return makeBear(x,z);
+    if(bambooAt(x,z) > 0) continue;
+      return makeBear(x,z);
   }
 }
 function bearTick(dt, t){
@@ -16854,16 +16969,28 @@ function bearTick(dt, t){
 // ===== 獣皮と防具（patch75）: 獣皮5枚でヘルメット、10枚で服。どちらも受けるダメージを20%減らす（両方で40%）=====
 // ※ 関数宣言と var だけで書く
 var _armM, _armRig, _armKey;
-function armorCut(dmg){
-  const k = 1 - (inv.helm && inv.helmOn ? ARMOR_CUT : 0) - (inv.coat && inv.coatOn ? ARMOR_CUT : 0);
+function hitPart(from){                                                    // 当たった部位: 頭・胴・腕・脚。小さな相手の攻撃は足もとに来やすい
+  const small = from && (from.kind === 'slime' || from.kind === 'rabbit' || from.kind === 'crayfish' || from.kind === 'spider');
+  const r = Math.random();
+  if(small) return r < .6 ? 'legs' : r < .85 ? 'body' : 'arms';
+  return r < .2 ? 'head' : r < .65 ? 'body' : r < .85 ? 'arms' : 'legs';
+}
+function armorPiece(part){                                                  // その部位を覆っている防具（鎧は頭・胴・腕、ヘルメットは頭、服は胴）
+  if(inv.yoroi && inv.yoroiOn) return part === 'legs' ? null : 'yoroi';
+  if(part === 'head' && inv.helm && inv.helmOn) return 'helm';
+  if(part === 'body' && inv.coat && inv.coatOn) return 'coat';
+  return null;
+}
+function armorCut(dmg, part){
+  const p = armorPiece(part), k = p === 'yoroi' ? 1 - YOROI_CUT : p ? 1 - ARMOR_CUT : 1;
   return Math.round(dmg*k*10)/10;
 }
 var _noWear;                                                               // 落下などの、攻撃ではないダメージでは減らない
-function armorWear(){                                                       // 身につけた防具は、攻撃を1回受けるごとに耐久が1減り、200回で壊れる
+function armorWear(part){                                                   // 当たった部位の防具だけ、耐久が1減る
   if(_noWear) return;
-  for(const k of ['helm','coat']){ if(!inv[k] || !inv[k + 'On']) continue;
-    const d = (inv[k + 'Dur'] === undefined ? ARMOR_DUR : Math.ceil(inv[k + 'Dur'])) - 1; inv[k + 'Dur'] = d;
-    if(d <= 0){ inv[k] = 0; inv[k + 'On'] = 0; delete inv[k + 'Dur']; Snd.sfx('rockBreak', .5); armorTick(); renderGear(); if(bagOpen) renderBag(); } }
+  const k = armorPiece(part); if(!k) return;
+  const max = k === 'yoroi' ? YOROI_DUR : ARMOR_DUR, d = (inv[k + 'Dur'] === undefined ? max : Math.ceil(inv[k + 'Dur'])) - 1; inv[k + 'Dur'] = d;
+  if(d <= 0){ inv[k] = 0; inv[k + 'On'] = 0; delete inv[k + 'Dur']; Snd.sfx('rockBreak', .5); armorTick(); renderGear(); if(bagOpen) renderBag(); }
 }
 function armorMats(){
   if(_armM) return _armM;
@@ -16922,23 +17049,67 @@ function wearVest(rig){                                                    // �
   const col = new THREE.Mesh(new THREE.TorusGeometry(.055, .019, 10, 30), M.trim); col.rotation.x = Math.PI/2 + .28; col.position.set(0, ny - .012 - V.boneY('torso'), .008); if(rig.by.torso){ rig.by.torso.add(col); out.push(col); }      // えりの毛皮
   return out;
 }
+// ===== 鎧（patch116 が差し込む）: 屋敷に飾ってある鎧兜を、身につけられる防具にしたもの。人食い熊討伐の報酬 =====
+// ※ 前のほうのコードから呼ばれるので、関数宣言と var だけで書く
+var YOROI_CUT, YOROI_DUR;
+YOROI_CUT = .55; YOROI_DUR = 400;
+function yoroiModel(){                                                     // 飾りと同じ形（台は除く）
+  const A = new THREE.Group(), part = (geo, mat, x, y, z)=>{ const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); A.add(m); return m; };
+  part(new THREE.BoxGeometry(.5, .5, .3), LUX.lac, 0, 1.0, 0); for(let r=0;r<4;r++) part(new THREE.BoxGeometry(.52, .035, .32), LUX.goldM, 0, .82 + r*.13, 0);
+  for(let r=0;r<3;r++) part(new THREE.BoxGeometry(.56 + r*.04, .1, .34 + r*.03), r%2 ? LUX.goldM : LUX.lac, 0, .66 - r*.1, 0);
+  for(const sg of [-1,1]){ part(new THREE.BoxGeometry(.26, .3, .1), LUX.lac, sg*.4, 1.05, 0).rotation.z = sg*.25; part(new THREE.BoxGeometry(.2, .1, .12), LUX.goldM, sg*.4, 1.2, 0).rotation.z = sg*.25; }
+  part(new THREE.SphereGeometry(.17, 14, 10, 0, 6.3, 0, 1.6), LUX.black, 0, 1.42, 0); part(new THREE.CylinderGeometry(.17, .22, .08, 14), LUX.lac, 0, 1.38, 0);
+  part(new THREE.TorusGeometry(.12, .015, 6, 14, 3.14), LUX.goldM, 0, 1.52, .17);
+  return A;
+}
+function wearYoroi(rig){                                                   // 体に合わせて、胴・草摺・袖・兜をつける
+  const V = vestGeo(rig), out = []; if(!V) return null;
+  const P = V.geo.attributes.position, idx = V.geo.index.array;
+  const size = y=>{ let x = 0, z0 = 9, z1 = -9; for(const i of idx){ if(Math.abs(P.getY(i) - y) > .03 || Math.abs(P.getX(i)) > .17) continue; x = Math.max(x, Math.abs(P.getX(i))); z0 = Math.min(z0, P.getZ(i)); z1 = Math.max(z1, P.getZ(i)); } return x < .04 ? {x:.13, z0:-.09, z1:.09} : {x, z0, z1}; };
+  const put = (bone, geo, mat, x, y, z)=>{ const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; bone.add(m); out.push(m); return m; };
+  const torso = rig.by.torso;
+  if(torso){
+    let ny = 0; for(const i of idx) if(Math.abs(P.getX(i)) < .075 && P.getZ(i) < 0) ny = Math.max(ny, P.getY(i));
+    const by = V.boneY('torso'), y0 = V.boneY('hips') + .06, y1 = ny - .07, H = y1 - y0, c = size(y0 + H*.6), w = c.x*2 + .04, d = c.z1 - c.z0 + .05, zc = (c.z0 + c.z1)/2;
+    put(torso, new THREE.BoxGeometry(w, H, d), LUX.lac, 0, y0 + H/2 - by, zc);
+    for(let r=0;r<4;r++) put(torso, new THREE.BoxGeometry(w + .012, .018, d + .012), LUX.goldM, 0, y0 + H*(.14 + r*.25) - by, zc);
+    for(let r=0;r<3;r++) put(torso, new THREE.BoxGeometry(w + .02 + r*.035, .062, d + .02 + r*.03), r%2 ? LUX.goldM : LUX.lac, 0, y0 - .035 - r*.062 - by, zc);
+  }
+  for(const s of ['L','R']){                                               // 大袖
+    const up = rig.by['upperArm' + s], fore = rig.by['foreArm' + s]; if(!up || !fore) continue;
+    const dir = fore.position.clone().normalize(), side = Math.sign(up.position.x) || (s === 'L' ? 1 : -1), g = new THREE.Group();
+    g.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir); g.position.copy(dir).multiplyScalar(.075); g.position.x += side*.055; up.add(g); out.push(g);
+    const a = new THREE.Mesh(new THREE.BoxGeometry(.045, .17, .14), LUX.lac), b = new THREE.Mesh(new THREE.BoxGeometry(.055, .045, .15), LUX.goldM), e = new THREE.Mesh(new THREE.BoxGeometry(.052, .018, .148), LUX.goldM);
+    b.position.y = .085; e.position.y = -.055; g.add(a, b, e);
+  }
+  const head = rig.by.head, hm = head && headMeasure(rig);
+  if(hm){                                                                  // 兜
+    const R = hm.hx*1.12, base = hm.T - hm.hx + .03, k = new THREE.Group(); k.position.set(-hm.H[0], base - hm.H[1], hm.zc - hm.H[2]); head.add(k); out.push(k);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 14, 0, 6.3, 0, 1.6), LUX.black); dome.scale.set(R, (hm.T - base)*1.2 + .02, hm.hd*1.12); k.add(dome);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(R*1.02, R*1.34, .07, 24, 1, true, Math.PI*.4, Math.PI*1.2), LUX.lac.clone()); neck.material.side = THREE.DoubleSide; neck.position.y = -.025; k.add(neck);
+    const brim = new THREE.Mesh(new THREE.TorusGeometry(1, .07, 8, 30), LUX.goldM); brim.rotation.x = Math.PI/2; brim.scale.set(R, hm.hd*1.12, R); k.add(brim);
+    const crest = new THREE.Mesh(new THREE.TorusGeometry(R*.72, .012, 6, 20, Math.PI), LUX.goldM); crest.rotation.z = Math.PI; crest.position.set(0, (hm.T - base)*.75 + R*.62, hm.hd*1.05); k.add(crest);
+  }
+  return out;
+}
 function armorTick(){                                                      // 装備の見た目をキャラクターに合わせる
   const rig = playerRig; if(!rig || !rig.by || !rig.by.head) return;
-  const helm = !!(inv.helm && inv.helmOn), coat = !!(inv.coat && inv.coatOn), key = (helm ? 'h' : '') + (coat ? 'c' : '');
+  const yo = !!(inv.yoroi && inv.yoroiOn), helm = !yo && !!(inv.helm && inv.helmOn), coat = !yo && !!(inv.coat && inv.coatOn), key = (helm ? 'h' : '') + (coat ? 'c' : '') + (yo ? 'y' : '');
   if(rig !== _armRig || key !== _armKey){
     if(rig._armH){ rig._armH.parent.remove(rig._armH); rig._armH = null; }
     if(rig._armC){ for(const o of rig._armC) o.parent.remove(o); rig._armC = null; }
     _armRig = rig; _armKey = key;
     if(helm){ const hm = headMeasure(rig); if(hm){ const R = hm.hx*1.09, base = hm.T - hm.hx + .025, h = buildHelmet(R, hm.hd*1.09, (hm.T - base)*1.16 + .012); h.position.set(-hm.H[0], base - hm.H[1], hm.zc - hm.H[2]); h.traverse(o=>{ if(o.isMesh) o.castShadow = true; }); rig.by.head.add(h); rig._armH = h; } }
     if(coat) rig._armC = wearVest(rig);
+    if(yo) rig._armC = wearYoroi(rig);
   }
-  if(rig.hatObj) rig.hatObj.visible = !helm;
+  if(rig.hatObj) rig.hatObj.visible = !helm && !yo;
 }
 function armorCraftRow(){
   const up = document.getElementById('upg'); if(!up) return;
-  const row = (id, icon, name, need, has)=> `<div class="urow"><span>${icoImg(icon,26)}${name}を作る <small>獣皮${need}枚（所持 ${inv.hide}）受けるダメージ20%減${has ? '　作成済み' : ''}</small></span><button id="${id}" ${!has && inv.hide >= need ? '' : 'disabled'}>作る</button></div>`;
+  const row = (id, icon, name, need, has)=> `<div class="urow"><span>${icoImg(icon,26)}${name}を作る <small>獣皮${need}枚（所持 ${inv.hide}）${id === 'craftHelm' ? '頭' : '胴'}へのダメージ20%減${has ? '　作成済み' : ''}</small></span><button id="${id}" ${!has && inv.hide >= need ? '' : 'disabled'}>作る</button></div>`;
   up.insertAdjacentHTML('beforeend', row('craftHelm', 'helmet', 'ヘルメット', HELM_NEED, inv.helm) + row('craftCoat', 'coat', '毛皮の服', COAT_NEED, inv.coat));
-  const make = (id, key, need, name)=>{ document.getElementById(id).onclick = ()=>{ if(inv[key] || inv.hide < need) return; inv.hide -= need; inv[key] = 1; inv[key + 'On'] = 1; inv[key + 'Dur'] = ARMOR_DUR; Snd.sfx('coin'); toast(`${name}を作って身につけた（ダメージ20%減）`); renderGear(); renderBag(); }; };
+  const make = (id, key, need, name)=>{ document.getElementById(id).onclick = ()=>{ if(inv[key] || inv.hide < need) return; inv.hide -= need; inv[key] = 1; inv[key + 'On'] = 1; inv[key + 'Dur'] = ARMOR_DUR; Snd.sfx('coin'); toast(`${name}を作って身につけた`); renderGear(); renderBag(); }; };
   make('craftHelm', 'helm', HELM_NEED, 'ヘルメット'); make('craftCoat', 'coat', COAT_NEED, '毛皮の服');
 }
 function armorBagExtra(){                                                  // バッグの防具の枠: 着る・脱ぐ
@@ -16946,9 +17117,10 @@ function armorBagExtra(){                                                  // �
   detailEl.querySelectorAll('[data-arm]').forEach(b=> b.onclick = ()=>{ const k = b.dataset.arm + 'On'; inv[k] = inv[k] ? 0 : 1; armorTick(); renderGear(); renderBag(); });
 }
 function armorDetail(){
-  const line = (k, name)=> inv[k] ? `<div style="margin:6px 0">${name}（20%減）耐久 ${Math.ceil(inv[k + 'Dur'] === undefined ? ARMOR_DUR : inv[k + 'Dur'])}/${ARMOR_DUR} ${inv[k + 'On'] ? '<b>装備中</b>' : '外している'} <button data-arm="${k}">${inv[k + 'On'] ? '外す' : '装備する'}</button></div>` : '';
-  const cut = Math.round((1 - armorCut(10)/10)*100);
-  return `<h3>防具</h3><p class="desc">獣皮で作った防具。いま受けるダメージは ${cut}% 軽くなる（溺れたときは別）。</p>${line('helm', 'ヘルメット')}${line('coat', '毛皮の服')}`;
+  const line = (k, name)=> inv[k] ? `<div style="margin:6px 0">${name}（${k === 'helm' ? '頭' : '胴'}を20%減）耐久 ${Math.ceil(inv[k + 'Dur'] === undefined ? ARMOR_DUR : inv[k + 'Dur'])}/${ARMOR_DUR} ${inv[k + 'On'] ? '<b>装備中</b>' : '外している'} <button data-arm="${k}">${inv[k + 'On'] ? '外す' : '装備する'}</button></div>` : '';
+  
+  const yl = inv.yoroi ? `<div style="margin:6px 0">鎧（頭・胴・腕を55%減）耐久 ${Math.ceil(inv.yoroiDur === undefined ? YOROI_DUR : inv.yoroiDur)}/${YOROI_DUR} ${inv.yoroiOn ? '<b>装備中</b>' : '外している'} <button data-arm="yoroi">${inv.yoroiOn ? '外す' : '装備する'}</button></div>` : '';
+  return `<h3>防具</h3><p class="desc">当たった部位を覆っている防具だけが効く。</p>${yl}${line('helm', 'ヘルメット')}${line('coat', '毛皮の服')}`;
 }
 
 // ===== マタンゴ（patch75）: 森にすむキノコの魔物（このゲームのオリジナルの姿）。胞子を飛ばし、胞子はしばらくその場に残る =====
@@ -17069,7 +17241,8 @@ function spawnMatangoNear(){                                               // �
     const a = rndS(0,6.283), r = rndS(NO_SPAWN,100), x = player.pos.x + Math.cos(a)*r, z = player.pos.z + Math.sin(a)*r, y = heightAt(x,z);
     if(forestAt(x,z) < .5 || y < WATER+.7 || y > 40 || seaD(x,z) > -SAND_W || nearRuin(x,z,14) || Math.hypot(x-SPAWN.x, z-SPAWN.z) < 40 || inVillage(x,z,45)) continue;
     if(villagesNear(x,z).some(v=> Math.hypot(x-v.x, z-v.z) < v.r + 8)) continue;
-    return makeMatango(x,z);
+    if(bambooAt(x,z) > 0) continue;
+      return makeMatango(x,z);
   }
 }
 function matangoTick(dt, t){
