@@ -10,7 +10,7 @@
   const FOLDER = '異世界冒険譚', FILE = 'isekai-save.json';
   const SAVE_KEYS = ['grass_avatar', 'grass_avatar_slots', 'grass_designs', 'grass_skin', 'grass_eye', 'grass_bust', 'grass_best', 'grass_save'];   // ← ゲームの保存キー（変更しない）。grass_save は F5 のセーブ（つづきから）
   const SESS = 'grass_cloud_sess', TS = 'grass_cloud_ts', DIRTY = 'grass_cloud_dirty', ACCT = 'grass_cloud_acct';
-  const S = {token:null, exp:0, email:null, name:null, folder:null, fileId:null, busy:false, msg:'', err:false, last:0, stale:false};
+  const S = {token:null, exp:0, email:null, name:null, picture:null, folder:null, fileId:null, busy:false, msg:'', err:false, last:0, stale:false};
   let applying = false, pushTimer = 0, again = false;
 
   const _get = Storage.prototype.getItem, _set = Storage.prototype.setItem, _rm = Storage.prototype.removeItem;
@@ -121,6 +121,7 @@
 
   // ---- ログイン ----
   function expire(){ S.token = null; S.stale = true; try{ const s = JSON.parse(lget(SESS) || 'null'); if(s){ s.token = null; lset(SESS)(JSON.stringify(s)); } }catch(e){} }
+  const saveSess = ()=> lset(SESS)(JSON.stringify({token:S.token, exp:S.exp, email:S.email, name:S.name, picture:S.picture}));
   function login(prompt){                                              // クリックの直後に呼ぶ（ポップアップが止められないように）
     if(!window.google || !google.accounts || !google.accounts.oauth2){ say('Google のログイン部品を読み込めませんでした。ネットに繋がっているか確認してください', true); loadGis(); return; }
     const client = google.accounts.oauth2.initTokenClient({
@@ -129,10 +130,10 @@
         if(!resp || resp.error || !resp.access_token){ say(resp && resp.error === 'access_denied' ? 'ログインがキャンセルされました' : 'ログインできませんでした（' + ((resp && resp.error) || '不明') + '）', true); return; }
         if(google.accounts.oauth2.hasGrantedAllScopes && !google.accounts.oauth2.hasGrantedAllScopes(resp, DRIVE_SCOPE)){ say('Google ドライブへのアクセスが許可されていません。ログインし直して、チェックを入れてください', true); return; }
         S.token = resp.access_token; S.exp = Date.now() + (+resp.expires_in || 3600)*1000; S.stale = false;
-        try{ const u = await (await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {headers:{Authorization:'Bearer ' + S.token}})).json(); S.email = u.email || S.email; S.name = u.name || u.email || S.name; }catch(e){}
+        try{ const u = await (await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {headers:{Authorization:'Bearer ' + S.token}})).json(); S.email = u.email || S.email; S.name = u.name || u.email || S.name; S.picture = u.picture || null; }catch(e){}
         const prev = lget(ACCT); if(S.email && prev && prev !== S.email){ ldel(TS); lset(DIRTY)('1'); }   // 別のアカウントに切り替えたら、前のアカウントとの同期の記録は使わない（この端末のデータは「未保存」として扱う）
         if(S.email) lset(ACCT)(S.email);
-        lset(SESS)(JSON.stringify({token:S.token, exp:S.exp, email:S.email, name:S.name}));
+        saveSess();
         S.folder = S.fileId = null; sync();
       },
       error_callback: err=> say(err && err.type === 'popup_closed' ? 'ログインがキャンセルされました' : 'ログインの画面を開けませんでした（ポップアップを許可してください）', true),
@@ -141,11 +142,42 @@
   }
   function logout(){
     const t = S.token; try{ if(t && window.google && google.accounts.oauth2.revoke) google.accounts.oauth2.revoke(t, ()=>{}); }catch(e){}
-    S.token = null; S.email = S.name = S.folder = S.fileId = null; S.stale = false; ldel(SESS); clearTimeout(pushTimer);
+    S.token = null; S.email = S.name = S.picture = S.folder = S.fileId = null; S.stale = false; ldel(SESS); clearTimeout(pushTimer);
     say('ログアウトしました（この端末のデータはそのまま残ります）');
   }
   let gisAsked = false;
   function loadGis(){ if(gisAsked && window.google) return; gisAsked = true; const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true; document.head.appendChild(s); }
+
+  // ---- ログイン中のボタン（LeadLog と同じ見た目: アカウントの画像＋「Google 接続中」。つながっている間は緑の縁がふわっと光る）----
+  const GLOGO = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+  function mark(){                                                     // アカウントの画像。ない・読めないときは Google のロゴ
+    const m = document.createElement('span'); m.className = 'gmark'; m.innerHTML = GLOGO;
+    if(S.picture && /^https:\/\//.test(S.picture)){ const im = new Image(); im.alt = ''; im.referrerPolicy = 'no-referrer'; im.onload = ()=>{ m.textContent = ''; m.appendChild(im); }; im.src = S.picture; }
+    return m;
+  }
+  function acctButton(){
+    const b = document.createElement('button'), x = document.createElement('span'); b.type = 'button'; b.dataset.a = 'acct';
+    b.className = 'gbtn' + (navigator.onLine === false ? '' : ' live'); b.title = 'ログアウト';
+    x.className = 'gtext'; x.append('Google', document.createElement('br'), '接続中'); b.append(mark(), x); return b;
+  }
+  let dlg = null;
+  function closeDlg(){ if(!dlg) return; const d = dlg; dlg = null; d.remove(); if(d._back && d._back.isConnected) d._back.focus(); }
+  function askLogout(){                                                // ボタンを押したら、ログアウトするか聞く
+    if(dlg || !S.token) return;
+    const d = dlg = document.createElement('div'); d.id = 'gdlg'; d._back = document.activeElement;
+    d.innerHTML = '<div class="gcard" role="dialog" aria-modal="true" aria-labelledby="gdlgt"><h2 id="gdlgt">ログアウトしますか？</h2><p class="gmail"></p><p>この端末のデータはそのまま残ります。</p><div class="grow"><button type="button" data-g="no">キャンセル</button><button type="button" data-g="yes">ログアウト</button></div></div>';
+    d.querySelector('.gmail').textContent = S.email || '';
+    for(const ev of ['pointerdown', 'mousedown', 'keyup']) d.addEventListener(ev, e=> e.stopPropagation());
+    d.addEventListener('keydown', e=>{ e.stopPropagation(); const B = d.querySelectorAll('button'); if(e.key === 'Escape') closeDlg(); else if(e.key === 'Tab'){ e.preventDefault(); B[document.activeElement === B[0] ? 1 : 0].focus(); } });
+    d.addEventListener('click', e=>{
+      e.stopPropagation(); const b = e.target.closest('button');
+      if(e.target === d || (b && b.dataset.g === 'no')){ closeDlg(); return; }
+      if(!b || b.disabled) return;
+      b.disabled = true; const go = ()=>{ if(S.busy){ setTimeout(go, 150); return; } logout(); closeDlg(); }; go();     // 保存の途中なら、終わってからログアウトする
+    });
+    document.body.appendChild(d); d.querySelector('[data-g=no]').focus();
+  }
+  addEventListener('online', ()=> render()); addEventListener('offline', ()=> render());
 
   // ---- 画面（タイトル画面と、キャラクター作成の画面）----
   function render(){
@@ -156,8 +188,8 @@
       const btn = (a, label)=>{ const b = document.createElement('button'); b.dataset.a = a; b.textContent = label; if(S.busy) b.disabled = true; el.appendChild(b); };
       const st = document.createElement('span'); st.className = 'cloudst' + (S.err ? ' err' : '');
       if(S.token){
-        btn('sync', '☁ 今すぐ保存'); btn('out', 'ログアウト');
-        st.textContent = (S.name || 'Google アカウント') + ' ／ ' + (S.msg || (S.last ? '最終保存 ' + hhmm(S.last) : ''));
+        el.appendChild(acctButton()); btn('sync', '☁ 今すぐ保存');
+        st.textContent = S.msg || (S.last ? '最終保存 ' + hhmm(S.last) : '');
       } else {
         btn('in', '☁ Google でログインして保存');
         st.textContent = S.msg || (S.stale ? (S.email || '') + ' ログインの期限が切れました。ボタンでログインし直せます' : 'ログインすると、アバターを Google ドライブに保存して、どの端末でも使えます');
@@ -172,7 +204,7 @@
       el.addEventListener('click', e=>{
         e.stopPropagation(); const b = e.target.closest('button'); if(!b || b.disabled) return;
         if(b.dataset.a === 'in') login(S.stale ? '' : 'select_account');
-        else if(b.dataset.a === 'out') logout();
+        else if(b.dataset.a === 'acct') askLogout();
         else if(b.dataset.a === 'sync'){ if(S.busy) return; clearTimeout(pushTimer); S.busy = true; say('保存中…'); push().then(()=> say('ドライブに保存しました')).catch(fail).finally(()=>{ S.busy = false; render(); }); }
       });
     }
@@ -180,13 +212,16 @@
   function restore(){                                                  // 前回ログインしていたら、期限内ならそのまま使う
     try{
       const s = JSON.parse(lget(SESS) || 'null'); if(!s) return;
-      S.email = s.email || null; S.name = s.name || null;
-      if(s.token && s.exp > Date.now() + 60000){ S.token = s.token; S.exp = s.exp; sync(); } else S.stale = true;
+      S.email = s.email || null; S.name = s.name || null; S.picture = s.picture || null;
+      if(s.token && s.exp > Date.now() + 60000){
+        S.token = s.token; S.exp = s.exp; sync();
+        if(s.picture === undefined) fetch('https://www.googleapis.com/oauth2/v3/userinfo', {headers:{Authorization:'Bearer ' + S.token}}).then(r=> r.json()).then(u=>{ if(!S.token) return; S.picture = u.picture || null; saveSess(); render(); }).catch(()=>{});   // v7.3 までにログインした端末には、画像の記録がない
+      } else S.stale = true;
     }catch(e){}
   }
   window.cloudApi = {                                                  // 設定画面から使う（アクセストークンは渡さない）
     info: ()=>({loggedIn:!!S.token, stale:S.stale, email:S.email, name:S.name, busy:S.busy, msg:S.msg, err:S.err}),
-    login: prompt=> login(prompt || ''), logout, onChange:null,
+    login: prompt=> login(prompt || ''), logout, askLogout, acctButton, onChange:null,
   };
   wire(); restore(); render(); loadGis();
 })();

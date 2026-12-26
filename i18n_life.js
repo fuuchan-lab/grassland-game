@@ -37,7 +37,7 @@
     'ヘルメットを作る':'Craft a helmet', '毛皮の服を作る':'Craft fur clothes', '素朴な釣り竿を作る':'Craft a simple fishing rod', '普通の釣り竿を作る':'Craft a fishing rod', 'スロットに入れる':'Put in slot', 'v7.2　VOICEVOX:後鬼':'v7.2  VOICEVOX: Goki', '　VOICEVOX:後鬼':'  VOICEVOX: Goki',
     '男性・Standard':'Male · Standard', '女性・Standard':'Female · Standard',
     '⚙ 設定':'⚙ Settings', '設定':'Settings', 'アカウント':'Account', '言語':'Language', '画面':'Screen', '閉じる':'Close', '日本語':'日本語',
-    'ログアウト':'Log out', '☁ 今すぐ保存':'☁ Save now', '☁ Google でログインして保存':'☁ Log in with Google to save',
+    'ログアウト':'Log out', '接続中':'connected', 'ログアウトしますか？':'Log out?', 'この端末のデータはそのまま残ります。':'Data on this device is kept.', 'キャンセル':'Cancel', '☁ 今すぐ保存':'☁ Save now', '☁ Google でログインして保存':'☁ Log in with Google to save',
   };
   // 文のなかの一部（長いものから順に置き換える。動的な文は、数字などの前後で区切ってある）
   const SUB = [

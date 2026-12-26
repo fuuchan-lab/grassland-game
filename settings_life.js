@@ -28,7 +28,8 @@
     if(!c){ p.textContent = 'ログインしてください'; }
     else if(c.loggedIn){
       p.textContent = (c.name || 'Google アカウント') + (c.email && c.email !== c.name ? ' <' + c.email + '>' : '') + ' でログイン中';
-      row.append(btn('アカウントを切り替える', ()=> cloudApi.login('select_account')), btn('ログアウト', ()=> cloudApi.logout()));
+      const a = cloudApi.acctButton(); a.addEventListener('click', e=>{ e.stopPropagation(); cloudApi.askLogout(); });
+      row.append(a, btn('アカウントを切り替える', ()=> cloudApi.login('select_account')));
     } else {
       p.textContent = 'ログインしていません。ログインすると、アバターとセーブを Google ドライブに保存できます。';
       row.append(btn('☁ Google でログインして保存', ()=> cloudApi.login('select_account')));
