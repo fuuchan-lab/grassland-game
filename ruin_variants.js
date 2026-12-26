@@ -73,7 +73,7 @@ function _ruinArt(){
   _rv = {vine, roots, ivy, crown, leafGeo,
     vineMat:new THREE.MeshLambertMaterial({color:0x4a3a22}), rootMat:new THREE.MeshLambertMaterial({color:0xb7ab93}),
     leafMat:new THREE.MeshLambertMaterial({color:0xffffff, side:THREE.DoubleSide}),
-    fire:new THREE.MeshBasicMaterial({color:0xff8a2a}), fireIn:new THREE.MeshBasicMaterial({color:0xffe27a}),
+    glowGeo:new THREE.PlaneGeometry(5,5).rotateX(-Math.PI/2),
     stone:new THREE.MeshLambertMaterial({map:grime('#8f917f')}), stoneL:new THREE.MeshLambertMaterial({map:grime('#a5a48d')}),
     block:new THREE.MeshLambertMaterial({map:grime('#e4e8d4'), color:0xaab39a}), dark:new THREE.MeshLambertMaterial({color:0x2e3128}),
     box:new THREE.BoxGeometry(1,1,1), oct:new THREE.CylinderGeometry(.5,.5,1,8), bud:new THREE.ConeGeometry(.5,1,8), ball:new THREE.SphereGeometry(.5,12,8)};
@@ -127,7 +127,8 @@ function _ruinTemple(g){
   for(const sg of [-1,1]){
     for(const z of [-2.2,-5.9]){ put(A.oct, A.stoneL, sg*4.4, 2.25, z, .7, 4.5, .7); put(A.oct, A.stone, sg*4.4, .2, z, 1, .4, 1); put(A.oct, A.stone, sg*4.4, 4.3, z, 1, .4, 1); }   // 堂内の柱
     put(A.oct, A.stone, sg*2.3, .55, -6.6, .35, 1.1, .35); put(A.oct, A.stoneL, sg*2.3, 1.2, -6.6, .8, .22, .8);        // 灯明台と火
-    put(A.bud, A.fire, sg*2.3, 1.62, -6.6, .42, .65, .42); put(A.bud, A.fireIn, sg*2.3, 1.55, -6.6, .24, .45, .5);
+    { const F = makeFire(.75, 1.15, true); F.position.set(sg*2.3, 1.26, -6.6); g.add(F);                              // 灯明の炎と、床を照らす明かり
+      const gl = put(A.glowGeo, A.glowMat || (A.glowMat = new THREE.MeshBasicMaterial({map:glowTex, transparent:true, opacity:.55, blending:THREE.AdditiveBlending, depthWrite:false})), sg*2.3, .09, -6.3, 1, 1, 1); gl.castShadow = false; }
   }
   put(A.ball, A.stone, 0, 2.5, -7.9, 2.2, 2.2, .35); put(A.ball, A.stoneL, 0, 2.5, -7.8, 1.3, 1.3, .35); box(0, .9, -7.7, 2.6, 1.2, .6, A.stoneL);   // 奥の祭壇の円盤
   for(const t of A.roots){ const m = new THREE.Mesh(t, A.rootMat); m.castShadow = m.receiveShadow = true; g.add(m); }
