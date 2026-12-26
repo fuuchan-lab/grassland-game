@@ -13344,6 +13344,15 @@ function updateFrogs(dt, t, active){
   }
 }
 
+// 手持ち（カメラの子）は、背景をすべて描いた後に、手前だけの深度の幅を使って描く。アイテム自体の前後関係は正しく保たれる
+const _vmNear = r=>{ r.getContext().depthRange(0, .02); }, _vmBack = r=>{ r.getContext().depthRange(0, 1); };
+function vmFront(){
+  camera.traverse(o=>{
+    if(o === camera || !o.material || o.userData.vm) return;
+    o.userData.vm = 1; o.renderOrder = 999; const pre = o.onBeforeRender; o.onBeforeRender = function(r){ pre.apply(this, arguments); _vmNear(r); }; o.onAfterRender = _vmBack;
+    for(const m of Array.isArray(o.material) ? o.material : [o.material]){ m.depthTest = true; m.transparent = true; m.needsUpdate = true; }
+  });
+}
 function trySleep(){
   const f = nearFuton(); if(!f) return false;
   if(typeof nearestChest === 'function' && nearestChest()) return false;
@@ -17194,7 +17203,7 @@ function perfRender(){
   for(const c of scene.children) if(c.isGroup && c.visible && (c.position.x || c.position.z) && Math.hypot(c.position.x - px, c.position.z - pz) > 260) hide(c);
   templeCam();
   takoHold();
-  renderer.render(scene, camera);
+  vmFront(); renderer.render(scene, camera);
   for(const o of hid) o.visible = true; hid.length = 0;
 }
 
