@@ -1,8 +1,8 @@
 // ===== クエスト「ウミガメの産卵」（patch110 が index.html に差し込む）=====
-// 17:20～20:20 に、ウミガメが1匹ずつ一晩に一度だけ抽選（20%）。引き受けると浜に卵を産み、夜明けまで守る。
+// 18:30～23:30 に、ウミガメが1匹ずつ一晩に一度だけ抽選（20%）。引き受けると浜に卵を産み、夜明けまで守る。
 var QUESTS = [];
 var _q = {night:0, inW:false, prevTod:null, mark:null, el:null, jade:null};
-const Q_FROM = (17 + 20/60)/24, Q_TO = (20 + 20/60)/24, Q_CHANCE = .2, Q_EGG_HP = 10, Q_SCORE = 300, Q_BABY = .18;
+const Q_FROM = (18 + 30/60)/24, Q_TO = (23 + 30/60)/24, Q_CHANCE = .2, Q_EGG_HP = 10, Q_SCORE = 300, Q_BABY = .18;
 const questGuarding = ()=> QUESTS.some(q=> q.state === 'go' || q.state === 'guard');
 
 function _qSprite(w, h, draw){
