@@ -12689,22 +12689,22 @@ function makeVillager(v, i, spec){
   const o = Object.assign(m, {v, x:p.x, z:p.z, tx:p.x, tz:p.z, yaw:Math.random()*6.283, wait:Math.random()*4, ph:Math.random()*6, spd:role === 'chief' ? .55 : elder ? .65 : .9 + Math.random()*.2, wave:0, sc, moving:false, gone:false, idx:i, role, forge:(v._fg && v._fg[i]) || null, work:false, hp:spec && spec.samurai ? 30 : role === 'chief' ? 20 : 10, maxHp:spec && spec.samurai ? 30 : role === 'chief' ? 20 : 10, spec:spec || null, samurai:!!(spec && spec.samurai), dead:false, deadT:0, scared:0, eatP:0, eater:null, mode:'day', stage:0, nt1:.66 + Math.random()*.05, nt2:.26 + Math.random()*.03, ght:0, house:h, cy:0, sub:null, q:null, after:null, leaving:false, sleeper:false, stayOut:false, rolled:false, door:{x:h.x + (HOUSE_DIM[h.type].hz - .2)*h.s*Math.sin(h.yaw), z:h.z + (HOUSE_DIM[h.type].hz - .2)*h.s*Math.cos(h.yaw)}, home:{x:h.x + d*Math.sin(h.yaw), z:h.z + d*Math.cos(h.yaw)}});
   if(o.samurai){ o.rolled = true; o.stayOut = true; o.nt1 = -1; o.nt2 = -2; o.kat = buildKatana(); o.kat.visible = false; o.g.add(o.kat); o.sheath = _samSheath(); o.g.add(o.sheath.g); }      // 侍は夜も外で見張る（刀を持つ）
   else if(tod > o.nt1 || tod < o.nt2){ o.rolled = true; o.stayOut = _vlR(o) < .14; if(!o.stayOut) _vilEnter(o, true); }      // 夜に近づいたときは、すでに家の中にいる
-  o.g.scale.setScalar(sc); o.g.rotation.order = 'YXZ'; o.g.position.set(o.x, heightAt(o.x, o.z), o.z); scene.add(o.g); villagers.push(o); return o;
+  o.female = female; o.g.scale.setScalar(sc); o.g.rotation.order = 'YXZ'; o.g.position.set(o.x, heightAt(o.x, o.z), o.z); scene.add(o.g); villagers.push(o); return o;
 }
 const _VL_TALK = [
-  ['今年のニンジンは甘いねえ', 'うちの畑のもね、よく太ったよ', 'じゃあ今夜は煮物だ'],
-  ['ゆうべの足音、聞いたかい', '鬼だろう。戸をしっかり閉めておいたよ', '朝が来てほっとしたねえ'],
-  ['川に小魚がたくさんいたよ', 'ほう、網を持っていこうか', '子どもたちも喜ぶだろうね'],
-  ['鍛冶屋の音が朝から響いてるな', 'いい刀を打ってるらしい', '金貨がいくつあっても足りないね'],
-  ['井戸の水が冷たくてうまいよ', '汗をかいた後は格別だ'],
-  ['旅の人を見かけたかい', '剣を持った若い人だろう', 'モンスターを追い払ってくれるといいね'],
-  ['森の方で光るものを見たんだ', '魔女かもしれないよ', 'おお怖い。近づかないでおこう', '笑い声がしたら逃げるんだよ'],
-  ['腰が痛くてねえ', '焚き火で温めるといいよ'],
-  ['草原にヒツジが寝ていたよ', '帽子をかぶったやつかい', 'トウモロコシをやると付いてくるんだとさ'],
-  ['明日は晴れそうだね', '洗濯日和だ'],
-  ['海の深い所には近づくなよ', 'タコの足を持つ魚が出るんだろう', 'あれは足が長いからねえ'],
-  ['隣の家、屋根をふき替えたね', '立派な茅葺きになったよ'],
-  ['おなかがすいたなあ', 'さっき食べたばかりじゃないか', 'トウモロコシは別腹だよ']];
+  [['今年のニンジン、甘えよなあ', '今年のニンジン、甘いわよねえ'], ['うちのもよ、まるまる太りやがって', 'うちのもね、まるまる太っちゃって'], ['んじゃ、今夜は煮物だな', 'じゃあ、今夜は煮物にしようかしら']],
+  [['なあ、ゆうべの足音、聞いたか？', 'ねえ、ゆうべの足音、聞いた？'], ['鬼だろ。うちは戸をがっちり閉めといたぜ', '鬼でしょう。うちは戸をしっかり閉めといたわ'], 'いやあ、朝になってほっとしたよ'],
+  ['川にね、ちっこい魚がうじゃうじゃいたよ', ['へえ、網でも持ってくか', 'あら、網持っていこうかしら'], '子どもら、きっと大喜びだよ'],
+  [['鍛冶屋、朝っからカンカンやってんなあ', '鍛冶屋さん、朝から精が出るわねえ'], ['いい刀打ってるらしいぜ', 'いい刀を打ってるらしいわよ'], '金貨がいくらあっても足りないねえ'],
+  [['井戸の水、ひゃっこくてうめえぞ', '井戸の水、冷たくておいしいわよ'], '汗かいた後のは、たまんないね'],
+  [['おい、旅のやつ、見かけたか？', 'ねえ、旅の人、見かけた？'], ['ああ、剣持った若えのだろ', 'ああ、剣を持った若い子でしょ'], 'モンスター、追っ払ってくれるといいんだけどねえ'],
+  [['森のほうでよ、なんか光ってんの見ちまったんだ', '森のほうでね、何か光ってるの見ちゃったのよ'], ['そりゃ魔女じゃねえのか', 'それ、魔女じゃないの？'], ['うわ、おっかねえ。近寄らんとこ', 'やだ、こわい。近寄らないでおきましょ'], ['笑い声がしたら、すぐ逃げろよ', '笑い声がしたら、すぐ逃げるのよ']],
+  [['あいたた、腰が痛くてかなわん', 'あいたた、腰が痛くって'], ['焚き火であっためるといいぞ', '焚き火で温めるといいわよ']],
+  ['草っぱらでヒツジが寝てたよ', ['あの帽子かぶったやつか？', 'あの帽子かぶった子？'], ['トウモロコシやると、ついてくんだとよ', 'トウモロコシあげると、ついてくるんですって']],
+  ['明日は晴れそうだねえ', ['おっ、洗濯日和だな', 'あら、洗濯日和ね']],
+  [['海の深いとこには行くんじゃねえぞ', '海の深いところには行っちゃだめよ'], ['タコの足した魚が出るんだろ？', 'タコの足の魚が出るんでしょう？'], 'そうそう、あいつは足が長いからねえ'],
+  [['隣んち、屋根ふき替えたんだな', 'お隣さん、屋根をふき替えたのね'], ['立派な茅葺きになったもんだ', '立派な茅葺きになったわねえ']],
+  [['あー、腹へった', 'はー、おなかすいた'], ['さっき食ったばっかだろ', 'さっき食べたばかりじゃないの'], ['トウモロコシは別腹なんだよ', 'トウモロコシは別腹なの']]];
 let _vlBub = [], _vlBv = null;
 function _vlBubbles(dt){
   const groups = [], seen = new Set(), show = playing && !bagOpen && !talkOpen && !pstat.dead;
@@ -12713,7 +12713,7 @@ function _vlBubbles(dt){
     if(!G.lines){ G.lines = _VL_TALK[Math.floor(Math.random()*_VL_TALK.length)]; G.li = -1; G.lt = 0; G.t = Math.max(G.t, G.lines.length*3 + 1); }
     G.lt -= dt; if(G.lt <= 0){ G.li++; G.lt = 3; if(G.li > G.lines.length){ G.lines = _VL_TALK[Math.floor(Math.random()*_VL_TALK.length)]; G.li = 0; } }   // 話し終えたら、ひと呼吸おいて次の話題
     G.spk = G.li < G.lines.length ? talkers[G.li % talkers.length] : null;
-    if(G.spk && G.spk.talking){ const d = Math.hypot(G.spk.x - player.pos.x, G.spk.z - player.pos.z); if(d < 18) groups.push({o:G.spk, text:G.lines[G.li], d}); } }
+    if(G.spk && G.spk.talking){ const d = Math.hypot(G.spk.x - player.pos.x, G.spk.z - player.pos.z); if(d < 18) groups.push({o:G.spk, text:Array.isArray(G.lines[G.li]) ? G.lines[G.li][G.spk.female ? 1 : 0] : G.lines[G.li], d}); } }
   groups.sort((a, b)=> a.d - b.d);
   if(!_vlBv) _vlBv = new THREE.Vector3();
   for(let i=0;i<3;i++){ const q = show ? groups[i] : null; let el = _vlBub[i];
@@ -15533,7 +15533,7 @@ let skinId = 'male'; try{ skinId = localStorage.getItem('grass_skin') === 'femal
 const skinRigs = {};
 let eyeHex = 'default', bustS = 1, eyeShape = 'std', hairColor = 'default', sailorRibbon = '#c7141f';
 try{ eyeHex = localStorage.getItem('grass_eye') || 'default'; bustS = Math.max(0, Math.min(2.6, +localStorage.getItem('grass_bust'))); if(!(bustS >= 0) || localStorage.getItem('grass_bust') === null) bustS = 1; }catch(e){}
-const GAME_VERSION = '6.9';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
+const GAME_VERSION = '6.9.1';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
 let outfitId = 'default', accHP = false, accGL = false;
 const DESIGN_DEFAULT = {
   blazer:{jacket:'#131317', ribbon:'#c7141f', button:'#d9b333', pattern:'check', skirtBase:'#292930', skirtLine:'#454550', skirtAccent:'#611c2b'},
