@@ -4569,7 +4569,7 @@ function ruinsNear(x, z){
   return out;
 }
 // 集落: 茅葺き屋根の家が3〜10軒かたまった場所。世界のあちこちに、時折ある。家のまわりは平らで、モンスターは湧かない
-const HOUSE_DIM = {kawara:{hx:6.8, hz:4.5, wallH:3.7, roofY:3.9}, minka:{hx:5.2, hz:3.4, wallH:2.5, roofY:2.7}, gassho:{hx:5.0, hz:3.4, wallH:2.2, roofY:1.6}};
+const HOUSE_DIM = {kawara:{hx:6.8, hz:4.5, wallH:5.9, roofY:6.1}, minka:{hx:5.2, hz:3.4, wallH:2.5, roofY:2.7}, gassho:{hx:5.0, hz:3.4, wallH:2.2, roofY:1.6}};
 const HOUSE_T = .3, HOUSE_DW = .95, HOUSE_DH = 2.0;                    // 壁の厚み、入口の幅の半分、入口の高さ
 const _vilCache = new Map();
 function cellVillage(cx, cz){
@@ -4586,7 +4586,7 @@ function cellVillage(cx, cz){
           if(relief(x,z,true) > 1.6 || riverLat(x,z) < RIVER_W+14 || Math.hypot(x-SPAWN.x, z-SPAWN.z) < 30 || Math.hypot(x-RUIN.x, z-RUIN.z) < 35) return null;
           for(const p of pondsNear(x,z)) if(pondD(p, x, z) < p.r+12) return null;
           let lo = 1e9, hi = -1e9, sum = 0; for(const [ox,oz] of [[-5,-4],[5,-4],[-5,4],[5,4],[0,0]]){ const y = heightBase(x+ox, z+oz); lo = Math.min(lo,y); hi = Math.max(hi,y); sum += y; }
-          return lo < WATER+.5 || hi-lo > 1.4 ? null : {x, z, y:sum/5};
+          return lo < WATER+.5 || hi-lo > 1.4 || !dryAround(x, z, d0 > 0 && houses.length < mansions ? 15 : 10.5) ? null : {x, z, y:sum/5};
         };
         const add = (p, type, sc)=>{ houses.push({x:p.x, z:p.z, y:p.y, yaw:Math.atan2(px-p.x, pz-p.z) + (Math.random()-.5)*.9, type, s:sc, hay:Math.random() < .5, chest:Math.random() < .5, potion:Math.random() < .3, id:'h'+key+'_'+houses.length}); };   // 玄関は集落の中心のほうを向く
         for(const gap of [58, 48, 40, 32]){                                                     // 屋敷どうしはできるだけ広く離す
@@ -4600,7 +4600,7 @@ function cellVillage(cx, cz){
         houses.slice(0, nk).forEach((hh, q)=>{ hh.hay = false; hh.chest = true; hh.potion = true; hh.rich = true; hh.chief = q === 0; });
       });
       if(houses.length >= 3){ let mx = 0, mz = 0; for(const h of houses){ mx += h.x; mz += h.z; } mx /= houses.length; mz /= houses.length; let r = 0; for(const h of houses) r = Math.max(r, Math.hypot(h.x-mx, h.z-mz)); 
-        const paths = houses.map(h=>{ const dz = (HOUSE_DIM[h.type].hz + 2.4)*h.s; return {ax:mx, az:mz, bx:h.x + dz*Math.sin(h.yaw), bz:h.z + dz*Math.cos(h.yaw)}; });      // 中心から各家の入口まで道
+        const paths = _vilRoads(mx, mz, houses);      // 中心から各家の入口まで道
         vil = {id:'v'+key, x:mx, z:mz, r:r+14, houses, paths}; }
     }
   }
@@ -4618,7 +4618,7 @@ function pathDist(x, z){                                               // 集落
   let m = 1e9;
   for(const v of villagesNear(x,z)){
     if(Math.hypot(x-v.x, z-v.z) > v.r + 10) continue;
-    for(const s of v.paths){ const ex = s.bx-s.ax, ez = s.bz-s.az, t = Math.min(1, Math.max(0, ((x-s.ax)*ex + (z-s.az)*ez)/(ex*ex+ez*ez))); const d = Math.hypot(x-s.ax-ex*t, z-s.az-ez*t); if(d < m) m = d; }
+    for(const s of v.paths){ if(Math.abs(x-s.ax) > 26 || Math.abs(z-s.az) > 26) continue; const ex = s.bx-s.ax, ez = s.bz-s.az, t = Math.min(1, Math.max(0, ((x-s.ax)*ex + (z-s.az)*ez)/(ex*ex+ez*ez || 1))); const d = Math.hypot(x-s.ax-ex*t, z-s.az-ez*t) - ((s.w || 1.4) - 1.4); if(d < m) m = d; }
   }
   return m;
 }
@@ -6039,11 +6039,593 @@ function luxuryInterior(g, hx, hz, T, ix0, iz0, wh, ix, iz, box){
 }
 function ix1x(hx, T){ return hx - T; }
 
+// ===== 村の作り直し（patch118 が差し込む）: 道・二階建ての屋敷・案山子・かがり火の置き場所 =====
+// ※ 前のほうのコードから呼ばれるので、関数宣言と var だけで書く
+var MF2, STX0, STX1, STZ0;
+MF2 = 3.2;                                   // 屋敷の二階の床の高さ（家のローカル座標）
+STX0 = 1.0; STX1 = 4.9; STZ0 = 2.7;          // 階段: 玄関を入って右手、表の壁ぎわ。x が STX0→STX1 で一階→二階
+
+function bedList(h){                          // その家の布団（一人に一組）。屋敷は二階に7組
+  var D = HOUSE_DIM[h.type], ix0 = -D.hx + HOUSE_T, iz0 = -D.hz + HOUSE_T, out = [{lx:ix0 + 1.1, lz:iz0 + 2.35, ly:.14}];
+  if(h.type === 'kawara'){
+    for(var k=0;k<5;k++) out.push({lx:ix0 + 1.1 + k*1.9, lz:iz0 + 1.35, ly:MF2});
+    for(var j=0;j<2;j++) out.push({lx:ix0 + 1.1 + j*1.9, lz:iz0 + 3.9, ly:MF2});
+  }
+  return out;
+}
+function bedTaken(h, k, me){
+  return villagers.some(function(q){ return q !== me && q.house === h && q.bed === k && q.mode === 'inside' && q.sleeper && !q.dead && !q.gone; });
+}
+function houseFloorAt(x, z, feet){            // 屋敷の階段と二階の床（足より少し上までのものだけ）
+  var vs = villagesNear(x, z), best = null;
+  for(var i=0;i<vs.length;i++) for(var j=0;j<vs[i].houses.length;j++){
+    var h = vs[i].houses[j]; if(h.type !== 'kawara' || Math.abs(x - h.x) > 13 || Math.abs(z - h.z) > 13) continue;
+    var D = HOUSE_DIM.kawara, c = Math.cos(h.yaw), s = Math.sin(h.yaw), dx = x - h.x, dz = z - h.z, lx = (dx*c - dz*s)/h.s, lz = (dx*s + dz*c)/h.s;
+    if(Math.abs(lx) > D.hx - HOUSE_T || Math.abs(lz) > D.hz - HOUSE_T) continue;
+    var y = lz > STZ0 && lx > STX0 - .3 && lx < STX1 ? .14 + (MF2 - .14)*Math.max(0, lx - STX0)/(STX1 - STX0) : MF2;
+    var wy = h.y + y*h.s; if(wy <= feet + .9 && (best === null || wy > best)) best = wy;
+  }
+  return best;
+}
+function houseExtraRects(h, p, lx, lz){       // 二階の手すりと、階段の側面（プレイヤーだけ）
+  if(h.type !== 'kawara') return [[-HOUSE_DIM[h.type].hx - 1.65, -HOUSE_DIM[h.type].hx - .65, .25, 1.75]];
+  if(p !== player.pos) return [];
+  var D = HOUSE_DIM.kawara, f = (p.y - EYE - h.y)/h.s;
+  if(f > 2.0) return [[-HOUSE_DW, HOUSE_DW, D.hz - HOUSE_T, D.hz], [STX0, STX1, STZ0 - .05, STZ0 + .05], [STX0 - .05, STX0 + .05, STZ0, D.hz]];
+  var out = [[STX0 + 1.0, STX1, STZ0 - .05, STZ0 + .05]];
+  if(f < 1.2) out.push([STX1 - .05, STX1 + .05, STZ0, D.hz]);
+  return out;
+}
+function mansionUpper(g, hx, hz, T, box){     // 二階の床・畳・階段・手すり・布団・窓・ひさし
+  var ix0 = -hx + T, ix1 = hx - T, iz0 = -hz + T, iz1 = hz - T, n = 12, run = STX1 - STX0;
+  var floor = function(x0, x1, z0, z1){ box(x1 - x0, .16, z1 - z0, HK.floor, (x0 + x1)/2, MF2 - .08, (z0 + z1)/2, g, false); };
+  floor(ix0, ix1, iz0, STZ0); floor(ix0, STX0, STZ0, iz1); floor(STX1, ix1, STZ0, iz1);
+  for(var r=0;r<4;r++) for(var c=0;c<5;c++) box(1.8, .03, .9, HK.tatami, ix0 + 1.0 + c*1.9, MF2 + .015, iz0 + .6 + r*1.4, g, false);
+  for(var i=0;i<n;i++){ var top = .14 + (MF2 - .14)*(i + 1)/n; box(run/n + .03, .12, iz1 - STZ0 - .05, HK.woodL, STX0 + run*(i + .5)/n, top - .06, (STZ0 + iz1)/2, g, false); }
+  var len = Math.hypot(run, MF2 - .14), ang = Math.atan2(MF2 - .14, run);
+  [STZ0 + .04, iz1 - .06].forEach(function(z){ box(len, .26, .09, HK.wood, (STX0 + STX1)/2, (MF2 + .14)/2 - .2, z, g, false).rotation.z = ang; });
+  for(var x=STX0; x<=STX1 + .01; x+=run/4) box(.09, .9, .09, HK.wood, x, MF2 + .45, STZ0, g, false);
+  box(run + .1, .09, .11, HK.wood, (STX0 + STX1)/2, MF2 + .9, STZ0, g, false);
+  [STZ0 + .7, iz1 - .1].forEach(function(z){ box(.09, .9, .09, HK.wood, STX0, MF2 + .45, z, g, false); });
+  box(.11, .09, iz1 - STZ0, HK.wood, STX0, MF2 + .9, (STZ0 + iz1)/2, g, false);
+  bedList({type:'kawara'}).slice(1).forEach(function(b){ var fu = makeFuton(); fu.position.set(b.lx, b.ly + .03, b.lz); g.add(fu); });
+  var win = function(x, z, ry){ var w = new THREE.Group(); w.position.set(x, MF2 + 1.35, z); w.rotation.y = ry; g.add(w);
+    box(1.3, .95, .05, HK.dark, 0, 0, 0, w, false);
+    for(var k=-2;k<=2;k++) box(.05, .95, .07, HK.woodL, k*.26, 0, .01, w, false);
+    [-.5, .5].forEach(function(y){ box(1.45, .09, .09, HK.wood, 0, y, .01, w, false); }); };
+  [-4.6, -2.3, 0, 2.3, 4.6].forEach(function(x){ win(x, hz + .03, 0); });
+  [-2.0, 1.8].forEach(function(z){ win(hx + .03, z, Math.PI/2); win(-hx - .03, z, -Math.PI/2); });
+  box(hx*2 + .9, .12, 1.75, TILEMAT.roof, 0, MF2 + .12, hz + .8, g, true).rotation.x = .2;      // 一階と二階の間のひさし
+}
+
+function _vilRoads(cx, cz, houses){           // 村の道: 家をよけながら、中心からつながる道の網を作る
+  var C = 2, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  houses.forEach(function(h){ x0 = Math.min(x0, h.x); x1 = Math.max(x1, h.x); z0 = Math.min(z0, h.z); z1 = Math.max(z1, h.z); });
+  x0 -= 18; z0 -= 18; x1 += 18; z1 += 18;
+  var nx = Math.ceil((x1 - x0)/C) + 1, nz = Math.ceil((z1 - z0)/C) + 1, N = nx*nz, block = new Uint8Array(N), net = new Int32Array(N).fill(-2), use = new Uint16Array(N);
+  var cell = function(x, z){ return Math.max(0, Math.min(nx - 1, Math.round((x - x0)/C))) + nx*Math.max(0, Math.min(nz - 1, Math.round((z - z0)/C))); };
+  var px = function(i){ return x0 + (i % nx)*C; }, pz = function(i){ return z0 + Math.floor(i/nx)*C; };
+  houses.forEach(function(h){
+    var D = HOUSE_DIM[h.type], c = Math.cos(h.yaw), s = Math.sin(h.yaw), R = (Math.max(D.hx, D.hz) + 3)*h.s;
+    for(var x=h.x - R; x<=h.x + R; x+=C) for(var z=h.z - R; z<=h.z + R; z+=C){
+      var i = cell(x, z), dx = px(i) - h.x, dz = pz(i) - h.z, lx = (dx*c - dz*s)/h.s, lz = (dx*s + dz*c)/h.s;
+      if(lx < D.hx + .8 && lx > -D.hx - (h.type === 'kawara' ? .8 : 2.4) && lz > -D.hz - .8 && lz < D.hz + 1.9) block[i] = 1;
+    }
+  });
+  for(var w0=0;w0<N;w0++) if(!block[w0] && wetAt(px(w0), pz(w0))) block[w0] = 1;
+  var root = cell(cx, cz);
+  for(var k=0;k<N && block[root];k++){ var t = root + (k % 2 ? 1 : -1)*k; if(t >= 0 && t < N) root = t; }
+  net[root] = -1; block[root] = 0;
+  var doors = houses.map(function(h){ var d = (HOUSE_DIM[h.type].hz + 2.4)*h.s; return {x:h.x + d*Math.sin(h.yaw), z:h.z + d*Math.cos(h.yaw)}; });
+  doors.sort(function(a, b){ return Math.hypot(a.x - cx, a.z - cz) - Math.hypot(b.x - cx, b.z - cz); });
+  var ends = [], direct = [], dist = new Float64Array(N), from = new Int32Array(N);
+  var DIRS = [[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.414],[1,-1,1.414],[-1,1,1.414],[-1,-1,1.414]];
+  doors.forEach(function(dr){
+    var start = cell(dr.x, dr.z), heap = [], goal = -1;
+    var push = function(d, i){ heap.push([d, i]); var a = heap.length - 1; while(a > 0){ var p = (a - 1) >> 1; if(heap[p][0] <= heap[a][0]) break; var tmp = heap[p]; heap[p] = heap[a]; heap[a] = tmp; a = p; } };
+    var pop = function(){ var top = heap[0], last = heap.pop(); if(heap.length){ heap[0] = last; var a = 0; for(;;){ var l = a*2 + 1, r = l + 1, m = a; if(l < heap.length && heap[l][0] < heap[m][0]) m = l; if(r < heap.length && heap[r][0] < heap[m][0]) m = r; if(m === a) break; var tmp = heap[m]; heap[m] = heap[a]; heap[a] = tmp; a = m; } } return top; };
+    dist.fill(Infinity); dist[start] = 0; from[start] = -1; push(0, start);
+    while(heap.length){
+      var cur = pop(), d = cur[0], i = cur[1]; if(d > dist[i]) continue;
+      if(net[i] !== -2){ goal = i; break; }
+      var ix = i % nx, iz = Math.floor(i/nx);
+      for(var q=0;q<8;q++){ var jx = ix + DIRS[q][0], jz = iz + DIRS[q][1]; if(jx < 0 || jz < 0 || jx >= nx || jz >= nz) continue; var j = jx + nx*jz; if(block[j] && net[j] === -2) continue;
+        var nd = d + DIRS[q][2]; if(nd < dist[j]){ dist[j] = nd; from[j] = i; push(nd, j); } }
+    }
+    if(goal < 0){ direct.push({ax:cx, az:cz, bx:dr.x, bz:dr.z, w:1.35}); return; }
+    var chain = []; for(var c2=goal; c2 >= 0; c2 = from[c2]) chain.push(c2);      // goal → 戸口
+    for(var a=1;a<chain.length;a++) net[chain[a]] = chain[a - 1];                  // 親は中心のほう
+    ends.push({cell:start, door:dr});
+  });
+  ends.forEach(function(e){ for(var i=e.cell, g=0; i >= 0 && g < N; i = net[i], g++) use[i]++; });
+  // 枝分かれや幅の変わり目で区切り、折れ線を間引いて線分にする
+  var kids = new Uint8Array(N), isDoor = new Map();
+  for(var i2=0;i2<N;i2++) if(net[i2] >= 0) kids[net[i2]]++;
+  ends.forEach(function(e){ isDoor.set(e.cell, e.door); });
+  var wide = function(i){ return use[i] >= 4 ? 2.3 : 1.35; };
+  var segs = direct, done = new Uint8Array(N);
+  var simplify = function(P, w){
+    var far = 0, fi = -1, A = P[0], B = P[P.length - 1], ex = B.x - A.x, ez = B.z - A.z, L = Math.hypot(ex, ez) || 1;
+    for(var i=1;i<P.length - 1;i++){ var d = Math.abs((P[i].x - A.x)*ez - (P[i].z - A.z)*ex)/L; if(d > far){ far = d; fi = i; } }
+    if(far > 1.1 || (L > 18 && P.length > 2)){ var m = far > 1.1 ? fi : P.length >> 1; simplify(P.slice(0, m + 1), w); simplify(P.slice(m), w); }
+    else segs.push({ax:A.x, az:A.z, bx:B.x, bz:B.z, w:w});
+  };
+  var point = function(i){ return isDoor.get(i) || {x:px(i), z:pz(i)}; };
+  var heads = ends.map(function(e){ return e.cell; });
+  for(var h2=0;h2<heads.length;h2++){
+    var i3 = heads[h2]; if(net[i3] < 0 || done[i3]) continue;
+    var w = wide(i3), P = [point(i3)];
+    while(net[i3] >= 0 && !done[i3]){ done[i3] = 1; i3 = net[i3]; P.push(i3 === root ? {x:cx, z:cz} : point(i3)); if(net[i3] >= 0 && (kids[i3] > 1 || wide(i3) !== w || isDoor.has(i3))){ heads.push(i3); break; } }
+    if(P.length > 1) simplify(P, w);
+  }
+  return segs;
+}
+
+function _houseClear(x, z){                   // 建物（縁側も含む）までの距離
+  var m = 1e9, vs = villagesNear(x, z);
+  for(var i=0;i<vs.length;i++) for(var j=0;j<vs[i].houses.length;j++){
+    var h = vs[i].houses[j]; if(Math.abs(x - h.x) > 40 || Math.abs(z - h.z) > 40) continue;
+    var D = HOUSE_DIM[h.type], c = Math.cos(h.yaw), s = Math.sin(h.yaw), dx = x - h.x, dz = z - h.z, lx = (dx*c - dz*s)/h.s, lz = (dx*s + dz*c)/h.s;
+    var ox = Math.max(0, Math.abs(lx) - D.hx), oz = lz > 0 ? Math.max(0, lz - (D.hz + 1.6)) : Math.max(0, -lz - D.hz);
+    m = Math.min(m, Math.hypot(ox, oz)*h.s);
+  }
+  return m;
+}
+function _fireSpot(x, z){                     // 建物から5.5m以上はなれた、いちばん近い場所
+  for(var r=0;r<=30;r+=2.5) for(var k=0;k<(r ? 12 : 1);k++){ var a = k/12*6.283, px = x + Math.cos(a)*r, pz = z + Math.sin(a)*r; if(_houseClear(px, pz) >= 5.5 && dryAround(px, pz, 1.5)) return {x:px, z:pz}; }
+  return null;
+}
+
+function _scarecrow(x, z, yaw){               // 案山子: 一本足、横木、古着、手ぬぐいの顔、すげ笠
+  var g = new THREE.Group(), y = heightAt(x, z); g.position.set(x, y, z); g.rotation.y = yaw;
+  var m = function(geo, col, px, py, pz){ var o = new THREE.Mesh(geo, _sfLam(col)); o.position.set(px, py, pz); o.castShadow = true; g.add(o); return o; };
+  m(new THREE.CylinderGeometry(.05, .06, 2.1, 8), 0x7b5a3a, 0, .9, 0);
+  m(new THREE.CylinderGeometry(.035, .035, 1.5, 8).rotateZ(Math.PI/2), 0x7b5a3a, 0, 1.55, 0);
+  m(new THREE.CylinderGeometry(.19, .3, .72, 10), 0x35506e, 0, 1.32, 0);                 // 胴の着物
+  [-1, 1].forEach(function(s){ m(new THREE.BoxGeometry(.5, .22, .16), 0x35506e, s*.4, 1.5, 0);
+    for(var k=0;k<5;k++) m(new THREE.CylinderGeometry(.008, .012, .24, 4), 0xd8b45a, s*(.76 + .01*k), 1.55 - .02*k, (k - 2)*.025).rotation.z = s*(1.2 + k*.18); });
+  m(new THREE.CylinderGeometry(.26, .29, .08, 10), 0x8a2a24, 0, 1.12, 0);                // 帯
+  m(new THREE.SphereGeometry(.19, 14, 10), 0xe9ddc2, 0, 1.87, 0);
+  [-1, 1].forEach(function(s){ [-.78, .78].forEach(function(a){ m(new THREE.BoxGeometry(.075, .014, .012), 0x1c1814, s*.07, 1.9, .182).rotation.z = a; }); });
+  m(new THREE.BoxGeometry(.11, .016, .012), 0x1c1814, 0, 1.8, .183);
+  m(new THREE.ConeGeometry(.42, .24, 16), 0xc9a75c, 0, 2.11, 0);                          // すげ笠
+  return g;
+}
+
+// ===== 建造物の質感（木目・切石・漆喰のざらつき・本瓦） =====
+function _ruinStone(t){ return new THREE.MeshPhongMaterial({map:t, bumpMap:t, bumpScale:.09, shininess:3, specular:0x0e0e0e}); }
+function _bTex(w, h, fn){ var cv = document.createElement('canvas'); cv.width = w; cv.height = h; var c = cv.getContext('2d'); fn(c, w, h); var t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; }
+function _gray(v, a){ v = v|0; return 'rgba(' + v + ',' + v + ',' + v + ',' + (a === undefined ? 1 : a) + ')'; }
+(function(){
+  var R = Math.random;
+  var wood = _bTex(256, 64, function(c, w, h){
+    c.fillStyle = _gray(212); c.fillRect(0, 0, w, h);
+    for(var i=0;i<90;i++){ var y = R()*h; c.strokeStyle = R() < .6 ? 'rgba(60,40,24,' + (.12 + R()*.3) + ')' : 'rgba(255,240,215,' + (.1 + R()*.25) + ')'; c.lineWidth = .6 + R()*1.6; c.beginPath(); c.moveTo(0, y); c.bezierCurveTo(w*.3, y + R()*5 - 2.5, w*.7, y + R()*5 - 2.5, w, y); c.stroke(); }
+    for(var k=0;k<3;k++){ var x = R()*w, yy = R()*h; for(var r=7;r>1;r-=1.6){ c.strokeStyle = 'rgba(55,35,20,.35)'; c.lineWidth = .9; c.beginPath(); c.ellipse(x, yy, r*1.9, r*.6, 0, 0, 6.3); c.stroke(); } }
+  });
+  var stone = _bTex(256, 256, function(c, w, h){
+    c.fillStyle = _gray(96); c.fillRect(0, 0, w, h);
+    for(var row=0;row<4;row++){ var y = row*64, x = (row % 2)*-40;
+      while(x < w){ var bw = 60 + (R()*44|0), v = 190 + R()*55; [0, w].forEach(function(o){ c.fillStyle = _gray(v); c.fillRect(x + 3 + o, y + 3, bw - 5, 59); c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(x + 3 + o, y + 3, bw - 5, 3); c.fillStyle = 'rgba(0,0,0,.28)'; c.fillRect(x + 3 + o, y + 57, bw - 5, 5); }); x += bw; } }
+    for(var i=0;i<1400;i++){ c.fillStyle = R() < .5 ? 'rgba(0,0,0,' + R()*.22 + ')' : 'rgba(255,255,255,' + R()*.25 + ')'; c.fillRect(R()*w, R()*h, 1 + R()*3, 1 + R()*3); }
+  });
+  var grain = _bTex(128, 128, function(c, w, h){ c.fillStyle = _gray(128); c.fillRect(0, 0, w, h); for(var i=0;i<2600;i++){ c.fillStyle = _gray(70 + R()*130, .55); c.beginPath(); c.arc(R()*w, R()*h, .6 + R()*1.8, 0, 6.3); c.fill(); } });
+  var set = function(m, map, col, tile, bump){ m.map = map; m.color.setHex(col); m.userData.tile = tile; m.needsUpdate = true; };
+  set(HK.wood, wood, 0x5e412b, 1.4); set(HK.woodL, wood, 0x876440, 1.4); set(HK.stone, stone, 0xaaa496, 1.6);
+  HK.floor.userData.tile = 1.6;
+  grain.repeat.set(6, 3);
+  ['wall', 'front'].forEach(function(k){ HK[k] = new THREE.MeshPhongMaterial({map:HK[k].map, bumpMap:grain, bumpScale:.035, shininess:2, specular:0x0a0a0a}); });
+  TILEMAT.plaster.map = _bTex(128, 128, function(c, w, h){ c.fillStyle = _gray(250); c.fillRect(0, 0, w, h); for(var i=0;i<900;i++){ c.fillStyle = 'rgba(120,110,90,' + R()*.12 + ')'; c.fillRect(R()*w, R()*h, 1 + R()*4, 1 + R()*2); } });
+  TILEMAT.plaster.userData.tile = 2; TILEMAT.plaster.needsUpdate = true;
+  // 本瓦: 丸瓦の列と平瓦を交互に。重なりの段に影
+  var tile = _bTex(256, 256, function(c, w, h){
+    c.fillStyle = '#4a4f59'; c.fillRect(0, 0, w, h);
+    for(var x=0;x<w;x+=32){
+      for(var y=0;y<h;y+=32){ var v = R()*14 - 7;
+        var f = c.createLinearGradient(x, y, x, y + 32); f.addColorStop(0, 'rgb(' + (52+v|0) + ',' + (56+v|0) + ',' + (65+v|0) + ')'); f.addColorStop(1, 'rgb(' + (86+v|0) + ',' + (92+v|0) + ',' + (103+v|0) + ')'); c.fillStyle = f; c.fillRect(x, y, 18, 32);
+        c.fillStyle = 'rgba(8,9,12,.6)'; c.beginPath(); c.moveTo(x, y + 30); c.quadraticCurveTo(x + 9, y + 36, x + 18, y + 30); c.lineTo(x + 18, y + 32); c.lineTo(x, y + 32); c.fill(); }
+      var g = c.createLinearGradient(x + 18, 0, x + 32, 0); g.addColorStop(0, '#2b2e36'); g.addColorStop(.45, '#9aa2b0'); g.addColorStop(1, '#2b2e36'); c.fillStyle = g; c.fillRect(x + 18, 0, 14, h);
+      for(var j=0;j<h;j+=32){ c.fillStyle = 'rgba(0,0,0,.45)'; c.fillRect(x + 18, j + 28, 14, 3); c.fillStyle = 'rgba(230,235,245,.3)'; c.fillRect(x + 20, j + 1, 10, 2); }
+    }
+  });
+  TILEMAT.roof.map = tile; TILEMAT.roof.bumpMap = tile; TILEMAT.roof.bumpScale = .12; TILEMAT.roof.needsUpdate = true;
+})();
+function _uvBox(w, h, d, mat){                // 大きさに合わせて模様をくり返し、木目は長い方向へ
+  var g = new THREE.BoxGeometry(w, h, d), T = mat && mat.userData && mat.userData.tile; if(!T) return g;
+  var uv = g.attributes.uv, dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+  for(var i=0;i<uv.count;i++){ var f = dims[i >> 2], u = uv.getX(i), v = uv.getY(i), du = f[0], dv = f[1];
+    if(dv > du*1.5) uv.setXY(i, v*dv/T, u*du/T); else uv.setXY(i, u*du/T, v*dv/T); }
+  return g;
+}
+
+// ===== 茅葺きの家の内装違い: 0=いつもの / 1=機織り / 2=農家 / 3=漁と狩り / 4=行灯とちゃぶ台 =====
+function houseStyle(h){ var n = 0, s = String(h.id); for(var i=0;i<s.length;i++) n = (Math.imul(n, 31) + s.charCodeAt(i)) >>> 0; return (Math.imul(n, 0x9E3779B1) >>> 17) % 5; }
+function thatchDecor(g, h, ix1, iz0, wh, put, box){
+  var kind = houseStyle(h); if(!kind) return;
+  var cyl = function(r0, r1, len, mat, x, y, z, n){ return put(new THREE.CylinderGeometry(r0, r1, len, n || 12), mat, x, y, z, g, false); };
+  var L = function(c){ return _sfLam(c); }, beam = .1 + wh - .32;
+  var mat2 = function(x, z, w, d){ box(w, .02, d, HK.hay, x, .15, z, g, false); };
+  if(kind === 1){                                                     // 機織り機と反物
+    var x = ix1 - 1.0, z = -.6; mat2(x, z, 1.5, 2.1);
+    [-.5, .5].forEach(function(dx){ [-.8, .8].forEach(function(dz){ box(.09, dz < 0 ? 1.3 : .75, .09, HK.wood, x + dx, .14 + (dz < 0 ? .65 : .375), z + dz, g, false); }); box(.08, .08, 1.7, HK.wood, x + dx, .72, z, g, false); });
+    cyl(.07, .07, 1.1, HK.woodL, x, 1.42, z - .8).rotation.z = Math.PI/2; cyl(.09, .09, 1.1, HK.woodL, x, .76, z + .75).rotation.z = Math.PI/2;
+    box(.8, .012, 1.65, L(0xd9d2c0), x, 1.08, z - .05, g, false).rotation.x = .41;
+    box(.95, .06, .06, HK.woodL, x, 1.12, z - .1, g, false); box(.7, .08, .25, HK.wood, x, .55, z + 1.1, g, false);
+    [0x2f4f7a, 0x8a3b32, 0x567046, 0xc9b27a].forEach(function(col, i){ cyl(.11, .11, .65, L(col), ix1 - .45, .27 + (i > 2 ? .2 : 0), 1.0 + (i % 3)*.25 + (i > 2 ? .25 : 0)).rotation.z = Math.PI/2; });
+  } else if(kind === 2){                                              // 米俵・農具・干し大根
+    var bale = function(x, y, z){ cyl(.27, .27, .78, HK.hay, x, y, z, 14).rotation.x = Math.PI/2; [-.22, .22].forEach(function(k){ put(new THREE.TorusGeometry(.275, .018, 5, 18), L(0x7a5c30), x, y, z + k, g, false); }); };
+    bale(ix1 - .45, .41, .9); bale(ix1 - 1.02, .41, .9); bale(ix1 - .73, .9, .9); bale(ix1 - .45, .41, 1.75);
+    [0, 1, 2].forEach(function(i){ var x = ix1 - .14, z = -1.3 + i*.45; cyl(.025, .025, 1.6, HK.woodL, x, .95, z, 6).rotation.z = -.1;
+      if(i === 0) box(.06, .32, .24, HK.iron, x - .06, .28, z, g, false); else if(i === 1) box(.05, .06, .42, HK.wood, x + .06, 1.7, z, g, false); else cyl(.02, .2, .45, HK.hay, x + .08, 1.78, z, 9); });
+    for(var i=0;i<6;i++){ var dx = 2.3 + i*.28; cyl(.006, .006, .3, HK.hay, dx, beam - .15, 2.4, 4); cyl(.065, .012, .42, L(0xece6d4), dx, beam - .5, 2.4, 8); cyl(.02, .09, .16, L(0x6e8540), dx, beam - .26, 2.4, 6); }
+  } else if(kind === 3){                                              // 干し魚・網・籠・桶
+    for(var i=0;i<6;i++){ var fx = .55 + i*.3; cyl(.004, .004, .34, HK.iron, fx, beam - .17, -.9 + .45, 4);
+      var f = put(new THREE.SphereGeometry(.1, 10, 8), L(0xa98a5c), fx, beam - .48, -.45, g, false); f.scale.set(.55, 1.5, .28); var tl = put(new THREE.ConeGeometry(.07, .12, 4), L(0x8a6c42), fx, beam - .31, -.45, g, false); tl.scale.z = .3; tl.rotation.z = Math.PI; }
+    for(var k=0;k<=8;k++){ var z = -1.2 + k*.24; [-1, 1].forEach(function(s){ box(.012, 1.5, .012, L(0x6d6450), ix1 - .06, 1.45, z, g, false).rotation.x = s*.62; }); }
+    for(var m=0;m<4;m++) put(new THREE.SphereGeometry(.055, 8, 6), HK.woodL, ix1 - .08, 2.0, -1.0 + m*.55, g, false);
+    [[ix1 - .55, 1.3], [ix1 - .6, 2.0]].forEach(function(p){ cyl(.33, .24, .45, HK.hay, p[0], .37, p[1]); put(new THREE.TorusGeometry(.33, .03, 6, 18), L(0x8a6a38), p[0], .6, p[1], g, false).rotation.x = Math.PI/2; });
+    cyl(.3, .26, .4, HK.woodL, ix1 - 1.3, .34, 2.4); cyl(.27, .27, .02, L(0x2f4f6a), ix1 - 1.3, .52, 2.4);
+  } else {                                                            // 行灯・ちゃぶ台・むしろ・壷
+    var tx = ix1 - 1.35, tz = 1.6; mat2(tx, tz, 2.0, 1.8);
+    cyl(.55, .55, .07, HK.woodL, tx, .5, tz, 24); [-.3, .3].forEach(function(dx){ [-.3, .3].forEach(function(dz){ box(.07, .34, .07, HK.wood, tx + dx, .31, tz + dz, g, false); }); });
+    [[-.22, -.1], [.2, .16], [.1, -.24]].forEach(function(p){ cyl(.11, .06, .09, L(0xdfe3e8), tx + p[0], .58, tz + p[1]); cyl(.085, .085, .02, L(0xf3efe2), tx + p[0], .62, tz + p[1]); });
+    var ax = ix1 - .5, az = -.9; box(.4, .06, .4, HK.wood, ax, .17, az, g, false); box(.32, .55, .32, new THREE.MeshBasicMaterial({color:0xffd9a0}), ax, .55, az, g, false);
+    [-.17, .17].forEach(function(dx){ [-.17, .17].forEach(function(dz){ box(.035, .78, .035, HK.wood, ax + dx, .53, az + dz, g, false); }); }); box(.4, .035, .4, HK.wood, ax, .93, az, g, false);
+    [[ix1 - .45, 2.45, .3], [ix1 - 1.0, 2.6, .2]].forEach(function(p){ var pot = put(new THREE.SphereGeometry(p[2], 14, 10), L(0x6a4430), p[0], .14 + p[2], p[1], g, false); cyl(p[2]*.45, p[2]*.55, p[2]*.35, L(0x55362a), p[0], .14 + p[2]*2, p[1]); });
+  }
+}
+
+// ===== 鶏小屋・鶏・卵 =====
+var chickens, coops, eggShots, _ckMorn, _ckPrevTod, _ckMats;
+chickens = []; coops = []; eggShots = []; _ckMorn = 0; _ckPrevTod = null; _ckMats = {};
+function _ck(c){ return _ckMats[c] || (_ckMats[c] = new THREE.MeshLambertMaterial({color:c})); }
+function buildEgg(){
+  var geo = new THREE.SphereGeometry(.07, 14, 12), P = geo.attributes.position;
+  for(var i=0;i<P.count;i++){ var y = P.getY(i), k = y > 0 ? 1 - y*2.6 : 1; P.setX(i, P.getX(i)*k); P.setZ(i, P.getZ(i)*k); P.setY(i, y*1.32); }
+  geo.computeVertexNormals();
+  return new THREE.Mesh(geo, new THREE.MeshPhongMaterial({color:0xf3e6cc, shininess:30, specular:0x222222}));
+}
+var _ckK;
+function _ckKit(){
+  if(_ckK) return _ckK;
+  var cv = function(w, h, fn){ var c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h); var t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t; };
+  var R = Math.random;
+  var vane = cv(64, 128, function(c){               // 羽1枚: 羽軸と、斜めに並ぶ羽枝。先が丸く、ふちが少し割れる
+    c.beginPath(); c.moveTo(32, 126); c.bezierCurveTo(2, 104, 3, 30, 32, 2); c.bezierCurveTo(61, 30, 62, 104, 32, 126); c.closePath(); c.save(); c.clip();
+    var g = c.createLinearGradient(0, 0, 0, 128); g.addColorStop(0, '#fff'); g.addColorStop(.75, '#d8d8d8'); g.addColorStop(1, '#bbb'); c.fillStyle = g; c.fillRect(0, 0, 64, 128);
+    c.lineWidth = 1; for(var y=8;y<150;y+=4){ c.strokeStyle = 'rgba(70,70,70,' + (.2 + R()*.3) + ')'; c.beginPath(); c.moveTo(32, y - 20); c.quadraticCurveTo(18, y - 8, 0, y + 2); c.moveTo(32, y - 20); c.quadraticCurveTo(46, y - 8, 64, y + 2); c.stroke(); }
+    c.strokeStyle = 'rgba(60,60,60,.75)'; c.lineWidth = 3; c.beginPath(); c.moveTo(32, 126); c.quadraticCurveTo(31, 60, 32, 6); c.stroke(); c.restore();
+  });
+  var scale = cv(128, 128, function(c){             // 胴の下地: うろこ状に重なる小羽
+    c.fillStyle = '#e6e6e6'; c.fillRect(0, 0, 128, 128);
+    for(var r=0;r<11;r++) for(var k=-1;k<9;k++){ var x = k*16 + (r % 2)*8, y = r*12; c.strokeStyle = 'rgba(60,60,60,.4)'; c.lineWidth = 1.5; c.beginPath(); c.arc(x + 8, y, 9, .15, Math.PI - .15); c.stroke(); c.strokeStyle = 'rgba(255,255,255,.7)'; c.beginPath(); c.moveTo(x + 8, y - 4); c.lineTo(x + 8, y + 8); c.stroke(); }
+  });
+  scale.wrapS = scale.wrapT = THREE.RepeatWrapping;
+  return _ckK = {
+    feather:new THREE.MeshPhongMaterial({vertexColors:true, map:vane, alphaTest:.45, side:THREE.DoubleSide, shininess:22, specular:0x28261f}),
+    base:new THREE.MeshPhongMaterial({vertexColors:true, map:scale, bumpMap:scale, bumpScale:.006, shininess:8, specular:0x111111}),
+    geo:{}
+  };
+}
+function _featherSet(){
+  var pos = [], col = [], uv = [], idx = [];
+  return {
+    // pts: 根元から先への曲線、n: 表の向き、w: 幅、c0→c1: 根元と先の色
+    add:function(pts, n, w, c0, c1){
+      var cur = new THREE.CatmullRomCurve3(pts), S = pts.length > 3 ? 9 : 4, base = pos.length/3, side = new THREE.Vector3(), j = .9 + Math.random()*.2;
+      for(var i=0;i<=S;i++){ var t = i/S, p = cur.getPoint(t); side.crossVectors(cur.getTangent(t), n).normalize().multiplyScalar(w/2);
+        for(var k=-1;k<=1;k++){ pos.push(p.x + side.x*k + n.x*(k ? 0 : w*.07), p.y + side.y*k + n.y*(k ? 0 : w*.07), p.z + side.z*k + n.z*(k ? 0 : w*.07)); for(var q=0;q<3;q++) col.push((c0[q] + (c1[q] - c0[q])*t)*j); uv.push((k + 1)/2, t); } }
+      for(var i2=0;i2<S;i2++) for(var k2=0;k2<2;k2++){ var a = base + i2*3 + k2; idx.push(a, a + 3, a + 1, a + 1, a + 3, a + 4); }
+    },
+    geo:function(){ var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g; }
+  };
+}
+function _chickenGeo(kind){                    // kind: 'brown' | 'white' | 'cock'。形は一度だけ作って共有する
+  var K = _ckKit(); if(K.geo[kind]) return K.geo[kind];
+  var V = function(x, y, z){ return new THREE.Vector3(x, y, z); }, R = Math.random, cock = kind === 'cock';
+  var pal = {
+    brown:{body:[.55,.29,.11], tip:[.74,.45,.19], neck:[.62,.34,.11], neckTip:[.86,.6,.24], wing:[.45,.22,.09], wingTip:[.66,.38,.16], tail:[.2,.11,.06], tailTip:[.09,.06,.05], breast:[.62,.36,.15]},
+    white:{body:[.86,.83,.76], tip:[1,.98,.93], neck:[.9,.87,.8], neckTip:[1,.98,.93], wing:[.84,.81,.74], wingTip:[.98,.96,.9], tail:[.85,.82,.76], tailTip:[1,.98,.94], breast:[.9,.87,.8]},
+    cock:{body:[.34,.07,.025], tip:[.66,.17,.035], neck:[.78,.32,.03], neckTip:[1,.66,.14], wing:[.3,.05,.025], wingTip:[.62,.13,.04], tail:[.02,.07,.055], tailTip:[.04,.22,.17], breast:[.035,.045,.05]}
+  }[kind];
+  var ST = [[0,.37,-.2,.02,.028],[0,.35,-.15,.078,.085],[0,.31,-.065,.122,.132],[0,.297,.04,.128,.15],[0,.312,.125,.105,.128],[0,.34,.19,.035,.05]];
+  var at = function(z, a){ var i = 0; while(i < ST.length - 2 && z > ST[i + 1][2]) i++; var p = ST[i], q = ST[i + 1], u = Math.max(0, Math.min(1, (z - p[2])/(q[2] - p[2]))), L = function(k){ return p[k] + (q[k] - p[k])*u; };
+    var rx = L(3), ry = L(4), n = V(Math.cos(a)/rx, Math.sin(a)/ry, 0).normalize(); return {p:V(Math.cos(a)*rx, L(1) + Math.sin(a)*ry, z), n:n}; };
+  var under = function(y){ return cock ? (y < .31 ? pal.breast : pal.body) : (y < .27 ? pal.breast : pal.body); };
+  var base = _hLoft(ST, function(p){ var c = under(p.y); return [c[0], c[1], c[2]]; }, 24, 22);
+  var F = _featherSet();
+  for(var r=0;r<12;r++){ var z = .165 - r*.028, m = 20; for(var k=0;k<m;k++){ var a = (k + (r % 2)*.5)/m*6.283, s = at(z, a); if(s.p.y < .2 && r > 8) continue;
+    var len = .055 + (r > 7 ? .025 : 0) + R()*.012, d = V(0, -.18*(1 - Math.sin(a)), -1).normalize(), p0 = s.p.clone().addScaledVector(s.n, .002), p1 = p0.clone().addScaledVector(d, len*.55).addScaledVector(s.n, .012), p2 = p0.clone().addScaledVector(d, len).addScaledVector(s.n, .008);
+    var c0 = under(s.p.y), c1 = cock ? (s.p.y < .31 ? [.05,.09,.1] : pal.tip) : pal.tip; F.add([p0, p1, p2], s.n, .042, c0, c1); } }
+  [-1, 1].forEach(function(sg){                                               // 翼: 雨おおい・次列・初列の3段
+    var n = V(sg, .12, 0).normalize();
+    [[9,.075,.038,0],[8,.125,.034,1],[7,.165,.028,2]].forEach(function(row){ for(var i=0;i<row[0];i++){ var u = i/(row[0] - 1), lv = row[3];
+      var p0 = V(sg*(.128 + (2 - lv)*.008), .368 - lv*.03 - u*.075 + (lv ? 0 : .006), .085 - u*.085 - lv*.012), len = row[1]*(.8 + u*.3);
+      var p2 = V(sg*(.122 + (2 - lv)*.008), p0.y - .035 + u*.04, p0.z - len), p1 = p0.clone().lerp(p2, .5); p1.x += sg*.02;
+      F.add([p0, p1, p2], n, row[2], lv === 2 && cock ? [.02,.05,.06] : pal.wing, lv === 2 && cock ? [.05,.14,.14] : pal.wingTip); } });
+    for(var i=0;i<14;i++){ var u2 = i/13, p = V(sg*(.135 - u2*.01), .385 - u2*.04, .09 - u2*.1); F.add([p, V(p.x + sg*.012, p.y - .025, p.z - .03), V(p.x, p.y - .045, p.z - .055)], n, .032, pal.wing, pal.wingTip); }
+  });
+  var up = V(1, 0, 0);
+  [-1, 1].forEach(function(sg){ for(var i=0;i<8;i++){ var u = i/7, L = (cock ? .2 : .17)*(1 - u*.35), lift = (cock ? 1.05 : .85) - u*.5;       // 尾羽（左右に合わせて山形）
+    var p0 = V(sg*.012, .365 - u*.015, -.165), d = V(sg*(.12 + u*.22), Math.sin(lift), -Math.cos(lift)).normalize(), p2 = p0.clone().addScaledVector(d, L), p1 = p0.clone().addScaledVector(d, L*.55); p1.y += .02;
+    F.add([p0, p1, p2], V(sg, 0, 0), .05, pal.tail, pal.tailTip); } });
+  if(cock){
+    for(var i=0;i<14;i++){ var sg = i % 2 ? 1 : -1, u = i/13, hi = .2 - u*.09, bk = .2 + u*.12;                                                      // 鎌のように垂れる長い尾羽
+      var x = sg*(.012 + R()*.03); F.add([V(x*.4, .375, -.165), V(x, .39 + hi, -.21), V(x*1.6, .37 + hi*.9, -.19 - bk*.55), V(x*2.2, .27 + hi*.5, -.2 - bk*.9), V(x*2.5, .15 + u*.04 + R()*.04, -.19 - bk)], up, .036 - u*.012, pal.tail, pal.tailTip); }
+    for(var j=0;j<46;j++){ var sg2 = j % 2 ? 1 : -1, u3 = R(), z3 = -.02 - u3*.14, s3 = at(z3, sg2 > 0 ? .9 - R()*.5 : Math.PI - .9 + R()*.5), q0 = s3.p.clone().addScaledVector(s3.n, .012);           // 腰みの羽
+      F.add([q0, V(q0.x + sg2*.035, q0.y - .025, q0.z - .045), V(q0.x + sg2*(.045 + R()*.01), q0.y - .09 - R()*.04, q0.z - .075)], s3.n, .018, pal.neck, pal.neckTip); }
+  }
+  // 首（頭の位置 (0,.43,.17) を原点にする）
+  var NS = [[0,-.115,-.065,.07,.075],[0,-.055,-.02,.05,.056],[0,.02,.012,.036,.04],[0,.085,.035,.033,.035]];
+  var neckBase = _hLoft(NS, function(){ return [pal.neck[0], pal.neck[1], pal.neck[2]]; }, 16, 18), H = _featherSet();
+  for(var row=0;row<7;row++){ var y = .09 - row*.027, i3 = 0; while(i3 < NS.length - 2 && y > NS[i3 + 1][1]) i3++;
+    var pa = NS[i3], pb = NS[i3 + 1], uu = Math.max(0, Math.min(1, (y - pa[1])/(pb[1] - pa[1]))), cz = pa[2] + (pb[2] - pa[2])*uu, rr = pa[3] + (pb[3] - pa[3])*uu;
+    for(var h=0;h<16;h++){ var a2 = (h + (row % 2)*.5)/16*6.283, n2 = V(Math.cos(a2), .25, Math.sin(a2)).normalize(), h0 = V(Math.cos(a2)*rr, y, cz + Math.sin(a2)*rr), L2 = (cock ? .075 + row*.012 : .045 + row*.006)*(.85 + R()*.3);
+      var front = Math.sin(a2) > .5 ? .6 : 1; var h2 = V(h0.x*(1.25 + row*.05), y - L2*front, cz + Math.sin(a2)*(rr + .012) - L2*.35), h1 = h0.clone().lerp(h2, .45).addScaledVector(n2, .012);
+      H.add([h0, h1, h2], n2, cock ? .019 : .026, pal.neck, pal.neckTip); } }
+  return K.geo[kind] = {base:base, body:F.geo(), neck:neckBase, hackle:H.geo(), pal:pal};
+}
+function _combShape(big){
+  var s = new THREE.Shape(), k = big ? 1 : .42;
+  s.moveTo(.052, 0); var pts = [[.055,.028],[.038,.014],[.032,.052],[.016,.022],[.006,.062],[-.01,.026],[-.022,.056],[-.033,.022],[-.05,.04],[-.058,.008]];
+  pts.forEach(function(p){ s.lineTo(p[0], p[1]*k); }); s.lineTo(-.05, -.012); s.lineTo(.04, -.012); s.lineTo(.052, 0);
+  return new THREE.ExtrudeGeometry(s, {depth:.006, bevelEnabled:true, bevelThickness:.004, bevelSize:.003, bevelSegments:2});
+}
+function buildChicken(female){
+  var kind = female ? (Math.random() < .7 ? 'brown' : 'white') : 'cock', G = _chickenGeo(kind), K = _ckKit(), g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  var mesh = function(par, geo, mat, cast){ var m = new THREE.Mesh(geo, mat); m.castShadow = cast !== false; par.add(m); return m; };
+  var add = function(par, geo, c, x, y, z){ var m = mesh(par, geo, _ck(c)); m.position.set(x, y, z); return m; };
+  mesh(body, G.base, K.base); mesh(body, G.body, K.feather, false);
+  var head = new THREE.Group(); head.position.set(0, .43, .17); body.add(head);
+  mesh(head, G.neck, K.base); mesh(head, G.hackle, K.feather, false);
+  var skull = female ? (kind === 'white' ? 0xeee8da : 0xa9642a) : 0xd9781c;
+  add(head, new THREE.SphereGeometry(.035, 16, 12), skull, 0, .105, .043).scale.set(.88, .95, 1.22);
+  add(head, new THREE.SphereGeometry(.03, 12, 10), skull, 0, .092, .032).scale.set(.95, 1.25, 1);
+  [-1, 1].forEach(function(s){
+    add(head, new THREE.SphereGeometry(.021, 12, 10), 0xc62d22, s*.028, .1, .062).scale.set(.55, 1, 1.15);       // 顔の赤い皮ふ
+    add(head, new THREE.SphereGeometry(.0095, 10, 8), 0xe38a18, s*.0385, .108, .067).scale.x = .6;              // 目（橙の虹彩と黒い瞳）
+    add(head, new THREE.SphereGeometry(.0048, 8, 6), 0x0c0805, s*.0438, .108, .068).scale.x = .5;
+    add(head, new THREE.SphereGeometry(.011, 8, 6), female ? 0xd9b9a0 : 0xe8ddcb, s*.033, .081, .045).scale.set(.4, 1.3, 1);   // 耳たぶ
+    add(head, new THREE.SphereGeometry(female ? .012 : .019, 10, 8), 0xc4231a, s*.009, female ? .065 : .05, .083).scale.set(.45, 1.55, .8);   // 肉垂
+  });
+  add(head, new THREE.ConeGeometry(.017, .048, 10), 0xd7a53c, 0, .098, .103).rotation.x = Math.PI/2 + .12;        // くちばし（上・下）
+  add(head, new THREE.ConeGeometry(.011, .03, 8), 0xb8852c, 0, .086, .095).rotation.x = Math.PI/2 + .3;
+  var comb = add(head, _combShape(!female), 0xc9251c, female ? -.003 : -.004, .142, female ? .052 : .044); comb.rotation.y = -Math.PI/2; comb.position.x = .003;
+  var legs = [-1, 1].map(function(s){ var l = new THREE.Group(); l.position.set(s*.062, .18, .005); g.add(l);
+    add(l, new THREE.SphereGeometry(.04, 12, 10), kind === 'brown' ? 0x9a5a26 : kind === 'white' ? 0xe6e0d2 : 0x14181a, 0, .012, 0).scale.set(.8, 1.3, .95);   // ふとももの羽毛
+    add(l, new THREE.CylinderGeometry(.0115, .0095, .15, 8), 0xd9a22c, 0, -.093, 0);
+    for(var k=0;k<5;k++) add(l, new THREE.TorusGeometry(.0112 - k*.0003, .0018, 4, 10), 0xb98520, 0, -.05 - k*.022, 0).rotation.x = Math.PI/2;   // すねのうろこ
+    [[-.55, .062], [0, .074], [.55, .062], [Math.PI, .032]].forEach(function(t){ var a = t[0], L = t[1];
+      add(l, new THREE.CylinderGeometry(.0042, .007, L, 6).rotateX(Math.PI/2), 0xd9a22c, Math.sin(a)*L/2, -.171, Math.cos(a)*L/2).rotation.y = a;
+      add(l, new THREE.ConeGeometry(.0038, .016, 5).rotateX(Math.PI/2), 0x5a4426, Math.sin(a)*(L + .006), -.172, Math.cos(a)*(L + .006)).rotation.y = a; });
+    if(!female) add(l, new THREE.ConeGeometry(.005, .03, 6).rotateX(-Math.PI/2 - .35), 0x8a6a34, 0, -.12, -.02);   // けづめ
+    return l; });
+  return {g:g, body:body, head:head, legs:legs};
+}
+function makeChicken(coop, female){
+  var a = Math.random()*6.283, d = .6 + Math.random()*2, x = coop.x + Math.cos(a)*d, z = coop.z + Math.sin(a)*d, o = buildChicken(female), sc = female ? 1.15 : 1.35;
+  o.g.scale.setScalar(sc); scene.add(o.g);
+  var c = {kind:'chicken', name:female ? 'めんどり' : 'おんどり', female:female, coop:coop, hp:4, maxHp:4, dead:false, deadT:0, x:x, z:z, y:heightAt(x, z), h:Math.random()*6.283, baseScale:sc, g:o.g, mesh:o.g, o:o, flash:0, kb:null, barT:0, fleeT:0, state:'walk', t:Math.random()*3, ph:Math.random()*6, step:0, mv:0};
+  o.g.position.set(x, c.y, z); chickens.push(c); return c;
+}
+function _buildCoop(x, z, yaw){
+  var g = new THREE.Group(), y = heightAt(x, z); g.position.set(x, y, z); g.rotation.y = yaw;
+  var box = function(w, h, d, mat, px, py, pz, par){ var m = new THREE.Mesh(_uvBox(w, h, d, mat), mat); m.position.set(px, py, pz); m.castShadow = true; m.receiveShadow = true; (par || g).add(m); return m; };
+  [[-.7, -1.9], [.7, -1.9], [-.7, -.9], [.7, -.9]].forEach(function(p){ box(.1, 1.1, .1, HK.wood, p[0], 0, p[1]); });   // 高床の脚
+  box(1.7, 1.0, 1.3, HK.woodL, 0, 1.05, -1.4);
+  box(.46, .5, .04, _ck(0x1c120a), -.35, .86, -.74);                                               // 出入り口
+  box(.4, .2, .04, _ck(0x1c120a), .4, 1.3, -.74);
+  [-1, 1].forEach(function(s){ box(1.08, .09, 1.7, HK.hay, s*.46, 1.75, -1.4).rotation.z = -s*.5; });
+  box(.14, .14, 1.75, HK.wood, 0, 2.03, -1.4);
+  box(.5, .05, 1.0, HK.woodL, -.35, .34, -.3).rotation.x = .62;                                    // 渡り板
+  for(var i=0;i<4;i++) box(.5, .03, .04, HK.wood, -.35, .16 + i*.13, -.02 - i*.18);
+  box(.8, .12, .55, HK.wood, 1.35, .06, -.6); box(.7, .08, .46, HK.hay, 1.35, .15, -.6);                // 産卵箱
+  var R = 3.2;                                                                                     // 低い柵（正面は開けておく）
+  for(var k=0;k<20;k++){ var a = k/20*6.283; if(k >= 4 && k <= 6) continue; var px = Math.cos(a)*R, pz = Math.sin(a)*R; box(.09, .65, .09, HK.wood, px, .25, pz);
+    var b = a + 6.283/20; if(k !== 3){ var qx = Math.cos(b)*R, qz = Math.sin(b)*R; [.24, .47].forEach(function(h){ box(Math.hypot(qx - px, qz - pz), .05, .04, HK.woodL, (px + qx)/2, h, (pz + qz)/2).rotation.y = -Math.atan2(qz - pz, qx - px); }); } }
+  scene.add(g); return g;
+}
+function _placeCoops(v){
+  if(v._coops) return; v._coops = true;
+  var s = String(v.id), n = 7; for(var i=0;i<s.length;i++) n = (Math.imul(n, 31) + s.charCodeAt(i)) >>> 0;
+  var R = _sfRand(n ^ 0x2c1b3c6d), want = 1 + (R() < .5 ? 0 : 1), others = _fields.filter(function(f){ return f.v === v; }).map(function(f){ return {x:f.x, z:f.z, W:7.2}; }), made = 0;
+  for(var tr=0; tr<1200 && made<want; tr++){
+    var a = R()*6.283, d = R()*(v.r - 8), x = v.x + Math.cos(a)*d, z = v.z + Math.sin(a)*d, yaw = R()*6.283;
+    if(!_sfFieldOk(v, x, z, yaw, 6.4, 6.4, others)) continue;
+    others.push({x:x, z:z, W:6.4}); made++;
+    var coop = {x:x, z:z, yaw:yaw, v:v, eggs:[], morn:_ckMorn, g:_buildCoop(x, z, yaw)}; coops.push(coop); _wells.push({x:x, z:z});
+    var num = 2 + Math.floor(R()*5); for(var k=0;k<num;k++) makeChicken(coop, R() < .8);
+  }
+}
+function _layEggs(coop){
+  chickens.forEach(function(c){
+    if(c.coop !== coop || c.dead || !c.female || coop.eggs.length >= 12 || Math.random() >= .5) return;
+    var co = Math.cos(coop.yaw), si = Math.sin(coop.yaw), lx = 1.35 + (Math.random() - .5)*.5, lz = -.6 + (Math.random() - .5)*.3;
+    var x = coop.x + lx*co + lz*si, z = coop.z - lx*si + lz*co, m = buildEgg(); m.scale.setScalar(1.4); m.position.set(x, heightAt(coop.x, coop.z) + .3, z); m.rotation.set((Math.random() - .5)*.6, 0, (Math.random() - .5)*1.4); scene.add(m);
+    coop.eggs.push({m:m, x:x, z:z});
+  });
+}
+function updateChickens(dt, t, active){
+  if(_ckPrevTod !== null && (_ckPrevTod < .26 ? tod >= .26 && tod < .75 : tod < _ckPrevTod && tod >= .26)) _ckMorn++;       // 朝になった
+  _ckPrevTod = tod;
+  coops.forEach(function(coop){
+    if(coop.morn < _ckMorn){ coop.morn = _ckMorn; _layEggs(coop); }
+    var near = Math.hypot(coop.x - player.pos.x, coop.z - player.pos.z) < 90; coop.g.visible = near;
+    for(var i=coop.eggs.length-1;i>=0;i--){ var e = coop.eggs[i]; e.m.visible = near;
+      if(active && !pstat.dead && Math.hypot(player.pos.x - e.x, player.pos.z - e.z) < 1.6 && Math.abs(player.pos.y - EYE - e.m.position.y) < 2){
+        inv.egg = (inv.egg || 0) + 1; renderGear(); if(bagOpen) renderBag(); popText(e.m.position.clone().add(new THREE.Vector3(0, .4, 0)), '卵 +1', '#fff3d0'); Snd.sfx('pick'); scene.remove(e.m); coop.eggs.splice(i, 1); } }
+  });
+  for(var i=chickens.length-1;i>=0;i--){ var c = chickens[i]; if(c.gone){ chickens.splice(i, 1); continue; } if(active || c.dead) _updateChicken(c, dt, t); }
+  _updateEggShots(dt);
+}
+function _updateChicken(c, dt, t){
+  var o = c.o;
+  if(c.dead){ c.deadT += dt; var u = Math.min(1, c.deadT/.4); c.g.rotation.z = u*1.5; c.g.position.set(c.x, c.y + u*.12, c.z); if(c.deadT > 3){ scene.remove(c.g); c.gone = true; } return; }
+  var pd = Math.hypot(c.x - player.pos.x, c.z - player.pos.z); c.g.visible = pd < 60; if(!c.g.visible) return;
+  c.t -= dt; c.fleeT = Math.max(0, c.fleeT - dt); c.flash = Math.max(0, c.flash - dt);
+  var spd = 0, dxc = c.coop.x - c.x, dzc = c.coop.z - c.z, dc = Math.hypot(dxc, dzc);
+  if(c.fleeT > 0){ spd = 2.6; if(c.t <= 0){ c.t = .35; c.h = Math.atan2(c.x - player.pos.x, c.z - player.pos.z) + (Math.random() - .5)*1.6; } }
+  else { if(c.t <= 0){ var r = Math.random(); c.state = r < .45 ? 'walk' : r < .85 ? 'peck' : 'idle'; c.t = 1 + Math.random()*3; c.h = Math.random()*6.283; } if(c.state === 'walk') spd = .55; }
+  if(dc > 2.7){ c.h = Math.atan2(dxc, dzc); spd = Math.max(spd, .7); }
+  if(spd > 0){ var nx = c.x + Math.sin(c.h)*spd*dt, nz = c.z + Math.cos(c.h)*spd*dt; if(Math.hypot(nx - c.coop.x, nz - c.coop.z) < 3 || dc > 3){ c.x = nx; c.z = nz; } else c.t = 0; }
+  if(c.kb){ c.kb.t -= dt; c.x += c.kb.x*dt*.3; c.z += c.kb.z*dt*.3; if(c.kb.t <= 0) c.kb = null; }
+  c.y = heightAt(c.x, c.z);
+  c.mv += ((spd > 0 ? 1 : 0) - c.mv)*Math.min(1, dt*10); c.step += dt*(5 + spd*7);
+  var dh = c.h - c.g.rotation.y; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); c.g.rotation.y += dh*Math.min(1, dt*8);
+  o.legs.forEach(function(l, i){ l.rotation.x = Math.sin(c.step + i*Math.PI)*.6*c.mv; });
+  var peck = c.state === 'peck' && spd === 0 ? Math.max(0, Math.sin(t*7 + c.ph)) : 0;
+  o.body.rotation.x = peck*.55; o.head.rotation.x = peck*.9; o.head.position.z = .17 + Math.sin(c.step*2)*.025*c.mv;
+  c.g.position.set(c.x, c.y, c.z); c.g.scale.setScalar(c.baseScale*(c.flash > 0 ? 1.08 : 1));
+}
+function eggThrow(){                          // 卵を持って左クリックで投げる
+  if(heldItem() !== 'egg') return false;
+  if(!playing || bagOpen || pstat.dead || pstat.atkCd > 0) return true;
+  pstat.atkCd = .4; inv.egg--; renderGear();
+  var cp = Math.cos(player.pitch), fw = new THREE.Vector3(-Math.sin(player.yaw)*cp, Math.sin(player.pitch), -Math.cos(player.yaw)*cp);
+  var m = buildEgg(); m.position.copy(player.pos).addScaledVector(fw, .6); m.position.y -= .15; scene.add(m);
+  eggShots.push({m:m, v:fw.multiplyScalar(19).add(new THREE.Vector3(0, 2.2, 0)), t:0}); Snd.sfx('swing');
+  return true;
+}
+function _updateEggShots(dt){
+  for(var i=eggShots.length-1;i>=0;i--){
+    var e = eggShots[i], p0 = e.m.position.clone(); e.v.y -= 12*dt; var p1 = p0.clone().addScaledVector(e.v, dt); e.t += dt; e.m.rotation.x += dt*11;
+    var seg = p1.clone().sub(p0), L2 = seg.lengthSq() || 1e-6, hit = null, hd = 1e9;
+    targetsList().forEach(function(c){ if(c.kind === 'web' || c.kind === 'rock') return; var q = centerOf(c), r = radiusOf(c) + .12, u = Math.max(0, Math.min(1, q.clone().sub(p0).dot(seg)/L2)); if(p0.clone().addScaledVector(seg, u).distanceTo(q) < r && u < hd){ hd = u; hit = c; } });
+    var ground = p1.y < heightAt(p1.x, p1.z) + .03;
+    if(hit || ground || e.t > 4){
+      var at = hit ? p0.clone().addScaledVector(seg, hd) : p1; burst(at, 0xf6ecd4, 8, 2); burst(at, 0xffc423, 12, 2.2);
+      if(hit) damageCreature(hit, 2, true);
+      scene.remove(e.m); eggShots.splice(i, 1);
+    } else e.m.position.copy(p1);
+  }
+}
+
+// ===== 茅葺きの家のかまど（屋外・家の左わき） =====
+function outdoorKamado(g, hx, put, box){
+  var x = -hx - 1.15, z = 1.0, clay = _sfLam(0x9a7b5c), soot = _sfLam(0x1a1410);
+  box(1.0, 1.5, 1.6, HK.stone, x, -.55, z);                                                        // 土台（斜面でも浮かない）
+  box(.9, .62, 1.45, clay, x, .5, z); box(.96, .09, 1.51, HK.stone, x, .85, z);
+  [-.34, .34].forEach(function(dz){
+    box(.04, .3, .36, soot, x - .46, .38, z + dz);
+    var fire = put(new THREE.ConeGeometry(.09, .2, 7), new THREE.MeshBasicMaterial({color:0xff7a22}), x - .47, .34, z + dz, g, false); fire.scale.x = .25;
+    put(new THREE.CylinderGeometry(.27, .2, .24, 14), HK.iron, x, 1.0, z + dz, g, false);
+    put(new THREE.CylinderGeometry(.29, .29, .07, 14), HK.woodL, x, 1.16, z + dz, g, false); box(.34, .05, .07, HK.wood, x, 1.22, z + dz, g, false);
+  });
+  for(var r=0;r<3;r++) for(var k=0;k<4-r;k++) put(new THREE.CylinderGeometry(.075, .08, .62, 8).rotateZ(Math.PI/2), HK.woodL, x - .05, .09 + r*.13, z + 1.0 + k*.16 + r*.08, g, false);   // 薪
+  [[-.55, -1.0], [.5, -1.0], [-.55, 1.7], [.5, 1.7]].forEach(function(p){ box(.09, 2.5, .09, HK.wood, x + p[0], .75, z + p[1]); });
+  box(1.45, .1, 3.0, HK.hay, x - .02, 2.02, z + .35).rotation.z = .16;                              // 雨よけの屋根
+}
+
+// ===== 七輪（約25%の家の前）: 魚肉を1つずつ、約7秒で焼く =====
+var grills, GRILL_SEC, _grillSmoke;
+grills = new Map(); GRILL_SEC = 7; _grillSmoke = 0;
+function hasShichirin(h){ var n = 3, s = String(h.id) + 'sk'; for(var i=0;i<s.length;i++) n = (Math.imul(n, 31) + s.charCodeAt(i)) >>> 0; return (Math.imul(n, 0x9E3779B1) >>> 0)/4294967296 < .25; }
+function skPos(h){
+  var D = HOUSE_DIM[h.type], lx = -D.hx*.55, lz = D.hz + 2.3, c = Math.cos(h.yaw), s = Math.sin(h.yaw), x = h.x + (lx*c + lz*s)*h.s, z = h.z + (-lx*s + lz*c)*h.s;
+  return {lx:lx, lz:lz, x:x, z:z, y:heightAt(x, z)};
+}
+function buildShichirin(g, h, put, box){
+  var p = skPos(h), y = (p.y - h.y)/h.s, clay = _sfLam(0xb98f6a), dark = _sfLam(0x26201c);
+  put(new THREE.CylinderGeometry(.24, .2, .34, 18), clay, p.lx, y + .2, p.lz, g);
+  put(new THREE.TorusGeometry(.232, .022, 8, 24).rotateX(Math.PI/2), dark, p.lx, y + .37, p.lz, g, false);
+  put(new THREE.CircleGeometry(.2, 18).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({color:0xff6a1c}), p.lx, y + .372, p.lz, g, false);
+  box(.12, .1, .04, dark, p.lx, y + .13, p.lz + .22, g, false);                        // 風口
+  for(var i=-3;i<=3;i++){ box(.012, .012, .44, HK.iron, p.lx + i*.062, y + .405, p.lz, g, false); }
+  for(var j=-1;j<=1;j++){ box(.46, .012, .012, HK.iron, p.lx, y + .398, p.lz + j*.16, g, false); }
+  box(.34, .06, .14, HK.woodL, p.lx + .55, y + .06, p.lz + .1, g, false);                // うちわ置きの板
+  put(new THREE.CircleGeometry(.13, 16).rotateX(-Math.PI/2), _sfLam(0xd8cba0), p.lx + .55, y + .1, p.lz + .1, g, false);
+}
+function _cooked(o){ o.traverse(function(m){ if(m.material){ m.material = m.material.clone(); if(m.material.color) m.material.color.setHex(0xa8622a); if(m.material.emissive) m.material.emissive.setHex(0x1a0a02); } }); return o; }
+function buildGrilledFish(){ return _cooked(buildFish()); }
+function _nearGrill(){
+  if(!playing || bagOpen || pstat.dead) return null;
+  var vs = villagesNear(player.pos.x, player.pos.z);
+  for(var i=0;i<vs.length;i++) for(var j=0;j<vs[i].houses.length;j++){
+    var h = vs[i].houses[j]; if(Math.abs(player.pos.x - h.x) > 16 || Math.abs(player.pos.z - h.z) > 16 || !hasShichirin(h)) continue;
+    var p = skPos(h); if(Math.hypot(player.pos.x - p.x, player.pos.z - p.z) < 1.9 && Math.abs(player.pos.y - EYE - p.y) < 1.5) return {h:h, p:p};
+  }
+  return null;
+}
+function grillHint(){
+  var n = _nearGrill(); if(!n) return '';
+  var q = grills.get(n.h.id); if(q) return q.t >= GRILL_SEC ? 'F キーで焼き魚を取る' : '焼いている… あと' + Math.ceil(GRILL_SEC - q.t) + '秒';
+  return inv.fish > 0 ? 'F キーで魚を焼く' : '';
+}
+function _takeGrill(id, q){
+  inv.yaki = (inv.yaki || 0) + 1; renderGear(); if(bagOpen) renderBag(); Snd.sfx('pick'); popText(q.m.position.clone().add(new THREE.Vector3(0, .4, 0)), '焼き魚 +1', '#ffd09a');
+  scene.remove(q.m); grills.delete(id);
+}
+function tryGrill(){
+  var n = _nearGrill(); if(!n) return false;
+  var q = grills.get(n.h.id);
+  if(q){ if(q.t >= GRILL_SEC) _takeGrill(n.h.id, q); return true; }
+  if(!(inv.fish > 0)) return false;
+  inv.fish--; renderGear(); if(bagOpen) renderBag();
+  var m = buildFish(); m.scale.setScalar(.95); m.position.set(n.p.x, n.p.y + .44, n.p.z); m.rotation.y = n.h.yaw; scene.add(m);
+  grills.set(n.h.id, {t:0, m:m, x:n.p.x, z:n.p.z}); Snd.sfx('rustle'); return true;
+}
+function updateGrills(dt){
+  _grillSmoke -= dt; var puff = _grillSmoke <= 0; if(puff) _grillSmoke = .5;
+  grills.forEach(function(q, id){
+    var near = Math.hypot(player.pos.x - q.x, player.pos.z - q.z);
+    if(q.t < GRILL_SEC){ q.t += dt; if(puff && near < 40) burst(q.m.position.clone().add(new THREE.Vector3(0, .15, 0)), 0xbab6b0, 3, .7);
+      if(q.t >= GRILL_SEC){ _cooked(q.m); Snd.sfx('pick'); } }
+    else if(near < 3 && !pstat.dead) _takeGrill(id, q);
+  });
+}
+
+// ===== 村人と侍は道に沿って歩く =====
+function _roadGraph(v){
+  if(v._road) return v._road;
+  var nodes = [], map = new Map(), segs = [];
+  var id = function(x, z){ var k = Math.round(x*2) + ',' + Math.round(z*2), i = map.get(k); if(i === undefined){ i = nodes.length; nodes.push({x:x, z:z, e:[]}); map.set(k, i); } return i; };
+  v.paths.forEach(function(s){ var a = id(s.ax, s.az), b = id(s.bx, s.bz); if(a === b) return; var d = Math.hypot(s.bx - s.ax, s.bz - s.az); nodes[a].e.push([b, d]); nodes[b].e.push([a, d]); segs.push({a:a, b:b, s:s}); });
+  return v._road = {nodes:nodes, segs:segs};
+}
+function _onRoad(G, x, z){
+  var best = null, bd = 1e9;
+  for(var i=0;i<G.segs.length;i++){ var s = G.segs[i].s, ex = s.bx - s.ax, ez = s.bz - s.az, t = Math.max(0, Math.min(1, ((x - s.ax)*ex + (z - s.az)*ez)/(ex*ex + ez*ez || 1))), px = s.ax + ex*t, pz = s.az + ez*t, d = Math.hypot(x - px, z - pz);
+    if(d < bd){ bd = d; best = {x:px, z:pz, i:i}; } }
+  return best;
+}
+function roadRoute(v, fx, fz, tx, tz){         // 道を通る経由点（最後が目的地）
+  var end = [{x:tx, z:tz}]; if(!v || !v.paths || Math.hypot(tx - fx, tz - fz) < 3) return end;
+  var G = _roadGraph(v), A = _onRoad(G, fx, fz), B = _onRoad(G, tx, tz); if(!A || !B) return end;
+  if(A.i === B.i) return [{x:A.x, z:A.z}, {x:B.x, z:B.z}].concat(end);
+  var N = G.nodes, sa = G.segs[A.i], sb = G.segs[B.i], dist = N.map(function(){ return Infinity; }), from = N.map(function(){ return -1; }), done = N.map(function(){ return false; });
+  [sa.a, sa.b].forEach(function(k){ dist[k] = Math.hypot(N[k].x - A.x, N[k].z - A.z); });
+  for(;;){ var c = -1; for(var i=0;i<N.length;i++) if(!done[i] && dist[i] < Infinity && (c < 0 || dist[i] < dist[c])) c = i; if(c < 0) break; done[c] = true;
+    N[c].e.forEach(function(e){ var nd = dist[c] + e[1]; if(nd < dist[e[0]]){ dist[e[0]] = nd; from[e[0]] = c; } }); }
+  var da = dist[sb.a] + Math.hypot(N[sb.a].x - B.x, N[sb.a].z - B.z), db = dist[sb.b] + Math.hypot(N[sb.b].x - B.x, N[sb.b].z - B.z), g = da <= db ? sb.a : sb.b;
+  if(!(dist[g] < Infinity)) return end;
+  var chain = []; for(var q=g; q >= 0; q = from[q]) chain.unshift({x:N[q].x, z:N[q].z});
+  return [{x:A.x, z:A.z}].concat(chain, [{x:B.x, z:B.z}], end);
+}
+function vilGo(o, p){                          // 村人の行き先を、道を通る道順にする
+  var r = roadRoute(o.v, o.x, o.z, p.x, p.z), w = r.shift();
+  o.tx = w.x; o.tz = w.z; o.moving = true; o.nav = {r:r, x:w.x, z:w.z};
+}
+function vilNext(o){                           // 経由点に着いたら次へ（ほかの理由で行き先が変わっていたら、道順は捨てる）
+  var n = o.nav; if(!n || !n.r.length || o.scared > 0 || o.tx !== n.x || o.tz !== n.z){ o.nav = null; return false; }
+  var w = n.r.shift(); o.tx = n.x = w.x; o.tz = n.z = w.z; return true;
+}
+
+// ===== 水に沈まないための確認 =====
+function wetAt(x, z){                          // 村の配置の計算中にも使えるよう、地形の元の高さと川・池で判定する
+  if(heightBase(x, z) < WATER + .5 || riverLat(x, z) < RIVER_W + 3) return true;
+  var ps = pondsNear(x, z); for(var i=0;i<ps.length;i++) if(pondD(ps[i], x, z) < ps[i].r + 1.5) return true;
+  return false;
+}
+function dryAround(x, z, R){                  // まわりR mに水（海・川・池）がかからないか
+  for(var k=0;k<3;k++){ var r = R*(1 - k*.33); for(var i=0;i<14;i++){ var a = i/14*6.283; if(wetAt(x + Math.cos(a)*r, z + Math.sin(a)*r)) return false; } }
+  return !wetAt(x, z);
+}
+
 function buildHouse(h){
-  const D = HOUSE_DIM[h.type], hx = D.hx, hz = D.hz, wh = D.wallH, T = HOUSE_T, DW = HOUSE_DW, DH = HOUSE_DH;
+  const D = HOUSE_DIM[h.type], hx = D.hx, hz = D.hz, wh = D.wallH, T = HOUSE_T, DW = HOUSE_DW, DH = HOUSE_DH, ch = h.type === 'kawara' ? 3.06 : wh;
   const g = new THREE.Group(); g.position.set(h.x, h.y, h.z); g.rotation.y = h.yaw; g.scale.setScalar(h.s);
   const put = (geo, mat, x, y, z, parent, shadow)=>{ const m = new THREE.Mesh(geo, mat); m.position.set(x,y,z); m.castShadow = shadow !== false; m.receiveShadow = true; (parent||g).add(m); return m; };
-  const box = (w,hh,d, mat, x,y,z, parent, shadow)=> put(new THREE.BoxGeometry(w,hh,d), mat, x,y,z, parent, shadow);
+  const box = (w,hh,d, mat, x,y,z, parent, shadow)=> put(_uvBox(w,hh,d,mat), mat, x,y,z, parent, shadow);
   const wy = .1 + wh/2;
   box(hx*2+.5, .22, hz*2+.5, HK.stone, 0, 0, 0);                                                              // 石の土台（基礎）
   // 壁（中は空っぽ）: 奥・左右・正面は入口をあけた2枚と、入口の上の鴨居
@@ -6057,7 +6639,7 @@ function buildHouse(h){
   for(const sx of [-1,1]){ box(.22, DH, .24, HK.wood, sx*(DW+.1), .1+DH/2, hz-T/2+.02); }                    // 入口の柱
   // 縁側（正面の板張り）と柱
   box(hx*2+.2, .1, 1.5, HK.woodL, 0, .1, hz+.85);
-  for(const sx of [-1,-.33,.33,1]) box(.2, wh-.1, .2, HK.wood, sx*(hx-.2), .1+(wh-.1)/2, hz+1.45);
+  for(const sx of [-1,-.33,.33,1]) box(.2, ch-.1, .2, HK.wood, sx*(hx-.2), .1+(ch-.1)/2, hz+1.45);
   // 扉（板戸）: 蝶番の側を軸に、手前（外）へ開く。近づくと自動で開く
   const pivot = new THREE.Group(); pivot.position.set(-DW, .1, hz-T/2+.1); g.add(pivot);
   const leaf = new THREE.Mesh(new THREE.BoxGeometry(2*DW-.04, DH-.04, .08).translate(DW, (DH-.04)/2, 0), HK.door); leaf.castShadow = true; pivot.add(leaf);
@@ -6070,24 +6652,25 @@ function buildHouse(h){
   for(let r=0;r<3;r++) for(let c=0;c<2;c++) box(1.8, .05, .9, HK.tatami, ix0+1.1+c*1.8, .155, iz0+1.45+r*.9, g, false);   // 畳の座敷
   // 柱と梁（むき出し）
   for(const x of [ix0+.12, ix1-.12]) for(const z of [iz0+.12, -.9, .9, hz-T-.12]) box(.24, wh-.1, .24, HK.wood, x, .1+(wh-.1)/2, z, g, false);
-  for(const z of [iz0+.15, -.9, .9, 2.4]) box(iw, .28, .26, HK.wood, 0, .1+wh-.2, z, g, false);
-  for(const x of [-hx/2, 0, hx/2]) box(.22, .26, 2*hz-2*T, HK.wood, x, .1+wh-.2, 0, g, false);                // 梁（奥行き方向）
+  for(const z of [iz0+.15, -.9, .9, 2.4]) box(iw, .28, .26, HK.wood, 0, .1+ch-.2, z, g, false);
+  for(const x of [-hx/2, 0, hx/2]) box(.22, .26, 2*hz-2*T, HK.wood, x, .1+ch-.2, 0, g, false);                // 梁（奥行き方向）
   // 囲炉裏と自在鉤
   const ix = 1.3, iz = -.9;
   box(1.5, .1, 1.5, HK.wood, ix, .18, iz, g, false); box(1.1, .11, 1.1, HK.ash, ix, .185, iz, g, false);
   for(let i=0;i<4;i++){ const st = new THREE.Mesh(new THREE.DodecahedronGeometry(.1, 0), HK.stone); st.position.set(ix + (i%2?.28:-.28), .26, iz + (i<2?.28:-.28)); g.add(st); }
   const em = new THREE.Mesh(new THREE.BoxGeometry(.5,.06,.4), HK.ember); em.position.set(ix, .255, iz); em.rotation.y = .5; g.add(em);
   const eg = new THREE.Mesh(new THREE.SphereGeometry(.45, 10, 8), HK.emberGlow); eg.position.set(ix, .45, iz); g.add(eg);
-  const hang = new THREE.Mesh(new THREE.CylinderGeometry(.018,.018, wh-1.05, 6), HK.iron); hang.position.set(ix, .1+wh-.34-(wh-1.05)/2, iz); g.add(hang);          // 自在鉤
+  const hang = new THREE.Mesh(new THREE.CylinderGeometry(.018,.018, ch-1.05, 6), HK.iron); hang.position.set(ix, .1+ch-.34-(ch-1.05)/2, iz); g.add(hang);          // 自在鉤
   const kettle = new THREE.Mesh(new THREE.SphereGeometry(.22, 12, 9), HK.iron); kettle.scale.set(1, .8, 1); kettle.position.set(ix, .95, iz); kettle.castShadow = true; g.add(kettle);      // 鉄瓶
-  // かまど（土間）と、奥の箪笥
-  box(1.3, .8, .9, HK.stone, ix0+.85, .5, hz-T-.7, g, true);
-  for(const dx of [-.28,.28]){ const pot = new THREE.Mesh(new THREE.CylinderGeometry(.24,.2,.22,12), HK.iron); pot.position.set(ix0+.85+dx, .98, hz-T-.7); g.add(pot); }
+  // かまど（屋敷は土間、茅葺きの家は外）と、奥の箪笥
+  if(h.type !== 'kawara') outdoorKamado(g, hx, put, box); else box(1.3, .8, .9, HK.stone, ix0+.85, .5, hz-T-.7, g, true);
+  if(h.type === 'kawara') for(const dx of [-.28,.28]){ const pot = new THREE.Mesh(new THREE.CylinderGeometry(.24,.2,.22,12), HK.iron); pot.position.set(ix0+.85+dx, .98, hz-T-.7); g.add(pot); }
   box(1.4, 1.1, .5, HK.dark, ix0+3.2, .1+.55, iz0+.3, g, true);
   for(let r=0;r<3;r++) for(let c=0;c<2;c++) box(.6, .3, .02, HK.woodL, ix0+3.2+(c?.33:-.33), .35+r*.34, iz0+.56, g, false);       // 引き出しの前板
   // 屋根
-  if(h.type === 'kawara') luxuryInterior(g, hx, hz, T, ix0, iz0, wh, 1.3, -.9, box);
+  if(h.type === 'kawara') { luxuryInterior(g, hx, hz, T, ix0, iz0, ch, 1.3, -.9, box); mansionUpper(g, hx, hz, T, box); }
   { const fu = makeFuton(); fu.position.set(ix0 + 1.1, .18, iz0 + 2.35); g.add(fu); }      // 畳の座敷に布団
+  if(h.type !== 'kawara') thatchDecor(g, h, ix1, iz0, wh, put, box);
   const roof = new THREE.Group(); roof.position.y = D.roofY + .1; g.add(roof);
   if(h.type === 'kawara'){
     put(HG.minkaRoof, TILEMAT.roof, 0, 0, 0, roof); roof.scale.set(D.hx/5.2, 1, D.hz/3.4);      // 屋根を広い敷地にあわせて広げる
@@ -6104,11 +6687,12 @@ function buildHouse(h){
     const rd = new THREE.Mesh(HG.ridge, HK.ridge); rd.scale.set(11.0, 1, 1); rd.position.set(0, 8.2+.9, 0); rd.castShadow = true; roof.add(rd);
     for(const sg of [-1,1]){ const gb = put(HG.gable, HK.front, sg*(5.4+.05), 0, 0, roof); gb.rotation.y = sg*Math.PI/2; gb.scale.set(1.5,1.46,1); }
   }
+  if(hasShichirin(h)) buildShichirin(g, h, put, box);
   if(h.hay){ const hs = put(HG.hay, HK.hay, hx+2.2, 0, -hz-1.2); hs.scale.setScalar(.9 + ((h.x*13.7 % 1) + 1)%1*.4); }
   // 宝箱（半分の家）: 奥の右すみ。入口のほうを向く
   let chest = null, cwx = 0, cwz = 0;
   if(h.chest){
-    chest = buildChest({house:true, potion:h.potion, rich:h.rich}); chest.rich = !!h.rich; const lx = hx-T-1.0, lz = iz0+.65; chest.g.position.set(lx, .14, lz); g.add(chest.g);
+    chest = buildChest({house:true, potion:h.potion, rich:h.rich}); chest.rich = !!h.rich; const lx = hx-T-1.0, lz = iz0+.65; chest.g.position.set(lx, h.type === 'kawara' ? MF2 + .03 : .14, lz); g.add(chest.g);
     const st = ruinState.get(h.id);
     if(st && st.opened){ chest.opened = true; chest.collected = true; chest.openT = 9; chest.lid.rotation.x = -1.9; chest.g.remove(chest.items); chest.glowMesh.material.opacity = .04; }
     const c = Math.cos(h.yaw), s = Math.sin(h.yaw); cwx = h.x + (lx*c + lz*s)*h.s; cwz = h.z + (-lx*s + lz*c)*h.s;
@@ -6126,7 +6710,7 @@ function resolveHouses(p){
       const D = HOUSE_DIM[h.type], hx = D.hx, hz = D.hz, T = HOUSE_T, DW = HOUSE_DW, c = Math.cos(h.yaw), s = Math.sin(h.yaw), R = .45/h.s;
       let lx = (dx*c - dz*s)/h.s, lz = (dx*s + dz*c)/h.s, hit = false;
       if(Math.abs(lx) > hx+R+.5 || Math.abs(lz) > hz+R+.5) continue;
-      const rects = [[-hx,hx,-hz,-hz+T],[-hx,-hx+T,-hz,hz],[hx-T,hx,-hz,hz],[-hx,-DW,hz-T,hz],[DW,hx,hz-T,hz]];
+      const rects = [[-hx,hx,-hz,-hz+T],[-hx,-hx+T,-hz,hz],[hx-T,hx,-hz,hz],[-hx,-DW,hz-T,hz],[DW,hx,hz-T,hz]].concat(houseExtraRects(h, p, lx, lz));
       for(let it=0; it<2; it++) for(const [x0,x1,z0,z1] of rects){
         const cx = Math.min(Math.max(lx,x0),x1), cz = Math.min(Math.max(lz,z0),z1), ox = lx-cx, oz = lz-cz, d2 = ox*ox+oz*oz;
         if(d2 >= R*R) continue; hit = true;
@@ -6153,27 +6737,28 @@ function updateHouses(dt, t){
 // 集落の道: 中心から各家の入口まで、土の道（地面にそって貼る細い帯）
 const PATH_TEX = (()=>{
   const cv = document.createElement('canvas'); cv.width = 64; cv.height = 128; const c = cv.getContext('2d');
-  c.fillStyle = '#7a6347'; c.fillRect(0,0,64,128);
+  c.fillStyle = '#b09a76'; c.fillRect(0,0,64,128);
+  for(const u of [20, 44]){ c.fillStyle = 'rgba(90,70,48,.35)'; c.fillRect(u - 3, 0, 6, 128); }
   for(let i=0;i<900;i++){ c.fillStyle = `rgba(${Math.random()<.5?'50,38,26':'170,145,110'},${rndS(.05,.22)})`; c.beginPath(); c.arc(rndS(0,64), rndS(0,128), rndS(.6,2.6), 0, 6.3); c.fill(); }
   const id = c.getImageData(0,0,64,128), d = id.data;                  // 横の端はなめらかに消える
   for(let y=0;y<128;y++) for(let x=0;x<64;x++){ const u = Math.abs(x/63-.5)*2; d[(y*64+x)*4+3] = 255*Math.min(1, Math.max(0, (1-u)/.35)) * (.85 + Math.random()*.15); }
   c.putImageData(id,0,0);
   const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
 })();
-const PATH_MAT = new THREE.MeshLambertMaterial({map:PATH_TEX, transparent:true, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2});
+const PATH_MAT = new THREE.MeshLambertMaterial({map:PATH_TEX, side:THREE.DoubleSide, transparent:true, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2});
 function buildVillagePaths(v){
-  const grp = new THREE.Group();
+  const grp = new THREE.Group(), pos = [], uv = [], idx = [];
   for(const sg of v.paths){
-    const len = Math.hypot(sg.bx-sg.ax, sg.bz-sg.az), N = Math.max(2, Math.ceil(len/1.6)), dx = (sg.bx-sg.ax)/len, dz = (sg.bz-sg.az)/len, nx = -dz, nz = dx, W = 1.5;
-    const pos = [], uv = [], idx = [];
+    const len = Math.hypot(sg.bx-sg.ax, sg.bz-sg.az); if(len < .1) continue;
+    const dx = (sg.bx-sg.ax)/len, dz = (sg.bz-sg.az)/len, W = sg.w || 1.4, ext = W*.45, L = len + ext*2, N = Math.max(2, Math.ceil(L/1.2)), base = pos.length/3;
     for(let i=0;i<=N;i++){
-      const t = i/N, x = sg.ax + (sg.bx-sg.ax)*t, z = sg.az + (sg.bz-sg.az)*t, wob = Math.sin(t*9 + sg.ax)*.35*Math.sin(t*Math.PI);
-      for(const side of [-1,1]){ const px = x + nx*(side*W + wob), pz = z + nz*(side*W + wob); pos.push(px, heightAt(px,pz)+.06, pz); uv.push(side<0?0:1, t*len/3); }
-      if(i>0){ const a = (i-1)*2; idx.push(a, a+2, a+1, a+1, a+2, a+3); }
+      const d = -ext + L*i/N, x = sg.ax + dx*d, z = sg.az + dz*d;
+      for(const k of [-1, 0, 1]){ const px = x - dz*k*W, pz = z + dx*k*W; pos.push(px, heightAt(px,pz)+.1, pz); uv.push((k+1)/2, d/3); }
+      if(i>0) for(let k=0;k<2;k++){ const a = base + (i-1)*3 + k; idx.push(a, a+3, a+1, a+1, a+3, a+4); }
     }
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos,3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv,2)); geo.setIndex(idx); geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, PATH_MAT); m.receiveShadow = true; m.renderOrder = 1; grp.add(m);
   }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos,3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv,2)); geo.setIndex(idx); geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, PATH_MAT); m.receiveShadow = true; m.renderOrder = 1; grp.add(m);
   scene.add(grp); return grp;
 }
 
@@ -7045,9 +7630,13 @@ const RK = (()=>{                                                      // 全遺
   const tex = (base, spots)=>{                                         // しっくい/砂岩の質感
     const cv = document.createElement('canvas'); cv.width = cv.height = 256; const c = cv.getContext('2d');
     c.fillStyle = base; c.fillRect(0,0,256,256);
-    for(let i=0;i<spots;i++){ c.fillStyle = `rgba(${Math.random()<.5?'60,40,25':'255,235,205'},${rndS(.04,.12)})`; c.beginPath(); c.arc(rndS(0,256), rndS(0,256), rndS(4,22), 0, 6.3); c.fill(); }
-    c.strokeStyle = 'rgba(60,40,25,.25)'; c.lineWidth = 2;
-    for(let y=0;y<256;y+=64){ c.beginPath(); c.moveTo(0,y); c.lineTo(256,y); c.stroke(); for(let x=(y/64%2)*64; x<256; x+=128){ c.beginPath(); c.moveTo(x,y); c.lineTo(x,y+64); c.stroke(); } }
+    for(let y=0;y<256;y+=64){ const off = (y/64%2)*64; for(let x=off-128; x<256; x+=128){
+      c.fillStyle = Math.random() < .5 ? 'rgba(70,50,30,' + rndS(.02,.16) + ')' : 'rgba(255,245,220,' + rndS(.02,.14) + ')'; c.fillRect(x+2,y+2,124,60);
+      c.fillStyle = 'rgba(255,250,235,.35)'; c.fillRect(x+2,y+2,124,3); c.fillStyle = 'rgba(40,26,14,.3)'; c.fillRect(x+2,y+57,124,5);
+      c.fillStyle = 'rgba(45,32,20,.7)'; c.fillRect(x,y,128,2); c.fillRect(x,y,2,64); } }
+    for(let i=0;i<spots*22;i++){ c.fillStyle = 'rgba(' + (Math.random()<.5?'60,40,25':'255,235,205') + ',' + rndS(.05,.3) + ')'; c.fillRect(rndS(0,256), rndS(0,256), rndS(1,3), rndS(1,3)); }
+    c.strokeStyle = 'rgba(50,34,20,.55)'; c.lineWidth = 1; for(let i=0;i<9;i++){ let x = rndS(0,256), y = rndS(0,256); c.beginPath(); c.moveTo(x,y); for(let k=0;k<5;k++){ x += rndS(-9,9); y += rndS(2,11); c.lineTo(x,y); } c.stroke(); }
+    for(let i=0;i<14;i++){ const x = rndS(0,256), y = Math.floor(rndS(0,4))*64 + rndS(48,64); for(let k=0;k<14;k++){ c.fillStyle = 'rgba(80,110,50,' + rndS(.08,.28) + ')'; c.beginPath(); c.arc(x + rndS(-14,14), y + rndS(-5,3), rndS(1,4), 0, 6.3); c.fill(); } }
     const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(.25,.25); t.anisotropy = 4; return t;
   };
   const sh = new THREE.Shape();                                        // 正面の壁: 中央が高く両脇へ階段状に崩れる。中央にアーチ門、両脇に壁龕（へこみ）
@@ -7057,8 +7646,8 @@ const RK = (()=>{                                                      // 全遺
   for(const sg of [-1,1]){ const h = new THREE.Path(), cx = sg*5.2; h.moveTo(cx-1,.7); h.lineTo(cx+1,.7); h.lineTo(cx+1,2.5); h.absarc(cx,2.5,1,0,Math.PI,false); h.lineTo(cx-1,.7); sh.holes.push(h); }
   const tri = new THREE.Shape(); tri.moveTo(-5,0); tri.lineTo(5,0); tri.lineTo(0,1.9); tri.lineTo(-5,0);
   return {
-    wallMat:new THREE.MeshLambertMaterial({map:tex('#b98a6c', 70)}), stoneMat:new THREE.MeshLambertMaterial({map:tex('#cdb48c', 50)}),
-    darkMat:new THREE.MeshLambertMaterial({color:0x7d573f}), floorMat:new THREE.MeshLambertMaterial({map:tex('#a39d90', 60)}), blockMat:new THREE.MeshLambertMaterial({map:tex('#ffffff', 40)}),
+    wallMat:_ruinStone(tex('#b98a6c', 70)), stoneMat:_ruinStone(tex('#cdb48c', 50)),
+    darkMat:new THREE.MeshLambertMaterial({color:0x7d573f}), floorMat:_ruinStone(tex('#a39d90', 60)), blockMat:new THREE.MeshLambertMaterial({map:tex('#ffffff', 40)}),
     wallGeo:new THREE.ExtrudeGeometry(sh, {depth:1.0, bevelEnabled:false}).translate(0,0,-.4), triGeo:new THREE.ExtrudeGeometry(tri, {depth:2.2, bevelEnabled:false}).translate(0,0,-.25),
     floorGeo:new THREE.BoxGeometry(31,1.2,19), nicheGeo:new THREE.BoxGeometry(2.4,3.8,.2), podGeo:new THREE.BoxGeometry(10.4,.25,3.8), stepGeo:new THREE.BoxGeometry(7.6,.18,.9),
     baseGeo:new THREE.BoxGeometry(1.3,.35,1.3), shaftGeo:new THREE.CylinderGeometry(.5,.58,5.5,14), capGeo:new THREE.BoxGeometry(1.5,.4,1.5), beamGeo:new THREE.BoxGeometry(9.8,.8,2.4), blockGeo:new THREE.BoxGeometry(1,1,1)
@@ -7439,7 +8028,7 @@ const chestWorldOf = inst => { const u = inst.u, c = Math.cos(u.yaw), s = Math.s
 function allChests(){                                                  // 遺跡の宝箱と、民家の宝箱
   const out = [];
   for(const inst of ruinInsts()){ const w = chestWorldOf(inst); out.push({chest:inst.chest, id:inst.u.id, temple:!!inst.u.temple, x:w.x, z:w.z, y:inst.u.y, house:false}); }
-  for(const c of chunks.values()) for(const hd of (c.houses || [])) if(hd.chest) out.push({chest:hd.chest, id:hd.h.id, x:hd.cwx, z:hd.cwz, y:hd.h.y + .2, house:true});
+  for(const c of chunks.values()) for(const hd of (c.houses || [])) if(hd.chest) out.push({chest:hd.chest, id:hd.h.id, x:hd.cwx, z:hd.cwz, y:hd.h.y + .2 + (hd.h.type === 'kawara' ? MF2*hd.h.s : 0), house:true});
   for(const o of caveObjs.values()) if(o.chestEntry) out.push(o.chestEntry);
   return out;
 }
@@ -7454,7 +8043,7 @@ function tryOpenChest(){
   n.e.chest.opened = true; ruinState.set(n.e.id, {opened:true}); Snd.sfx('open');
 }
 function updateRuin(dt, t){
-  const ch = (playing && !bagOpen) ? nearestChest() : null, rh = (playing && !bagOpen && !ch) ? (campHint() || rideHint() || questHint() || sleepHint() || vilHint()) : null;
+  const ch = (playing && !bagOpen) ? nearestChest() : null, rh = (playing && !bagOpen && !ch) ? (campHint() || rideHint() || questHint() || grillHint() || sleepHint() || vilHint()) : null;
   promptEl.textContent = ch ? 'F キーで宝箱を開ける' : (rh || ''); promptEl.style.display = (ch || rh) ? 'block' : 'none';
   for(const e of allChests()){
     const chest = e.chest;
@@ -8187,42 +8776,101 @@ const HORSE_TORSO = (()=>{
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos,3)); g.setAttribute('uv', new THREE.BufferAttribute(uv,2)); g.setAttribute('color', new THREE.BufferAttribute(col,3));
   g.setIndex(new THREE.BufferAttribute(fi,1)); g.computeVertexNormals(); return g;
 })();
+// ===== 馬（リメイク）: 断面をつないだ滑らかな体、短い毛並み、流れるたてがみと尾 =====
+var _hrs;
+function _horseKit(){
+  if(_hrs) return _hrs;
+  var cv = function(w, h, fn){ var c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h); var t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t; };
+  var R = Math.random;
+  var fur = cv(256, 256, function(c, w, h){ c.fillStyle = 'rgb(225,225,225)'; c.fillRect(0, 0, w, h); for(var i=0;i<5200;i++){ var x = R()*w, y = R()*h, v = R() < .5 ? 150 + R()*40 : 235 + R()*20; c.strokeStyle = 'rgba(' + (v|0) + ',' + (v|0) + ',' + (v|0) + ',.55)'; c.lineWidth = .7; c.beginPath(); c.moveTo(x, y); c.lineTo(x + R()*2 - 1, y + 4 + R()*8); c.stroke(); } });
+  fur.wrapS = fur.wrapT = THREE.RepeatWrapping;
+  var hair = cv(64, 256, function(c, w, h){ for(var i=0;i<70;i++){ var x = 6 + R()*52, len = h*(.6 + R()*.4), v = 90 + R()*130; c.strokeStyle = 'rgba(' + (v|0) + ',' + (v*.9|0) + ',' + (v*.82|0) + ',1)'; c.lineWidth = 1 + R()*1.4; c.beginPath(); c.moveTo(x, 0); c.bezierCurveTo(x + R()*10 - 5, len*.35, x + R()*16 - 8, len*.7, w/2 + (x - w/2)*(.5 + R()*.7), len); c.stroke(); } });
+  return _hrs = {
+    coat:new THREE.MeshPhongMaterial({vertexColors:true, map:fur, bumpMap:fur, bumpScale:.012, shininess:14, specular:0x2a1c12}),
+    mane:new THREE.MeshPhongMaterial({color:0x2a1d16, map:hair, alphaTest:.35, side:THREE.DoubleSide, shininess:28, specular:0x3a2c22}),
+    hoof:new THREE.MeshPhongMaterial({color:0x2f2620, shininess:40}),
+    eye:new THREE.MeshPhongMaterial({color:0x140b05, shininess:140, specular:0xffffff}),
+    dark:new THREE.MeshLambertMaterial({color:0x140e0b}), lid:new THREE.MeshLambertMaterial({color:0x3a241a}), glint:new THREE.MeshBasicMaterial({color:0xffffff})
+  };
+}
+// stations: [x, y, z, 横の半径, 縦の半径]。paint(点, 上向き度, 横向き度) が頂点色を返す
+function _hLoft(st, paint, N, M){
+  N = N || 30; M = M || 24;
+  var cur = new THREE.CatmullRomCurve3(st.map(function(s){ return new THREE.Vector3(s[0], s[1], s[2]); }), false, 'centripetal');
+  var pos = [], col = [], uv = [], idx = [], X = new THREE.Vector3(1, 0, 0), len = cur.getLength();
+  var cr = function(k, u, j){ var p0 = st[Math.max(0, k - 1)][j], p1 = st[k][j], p2 = st[k + 1][j], p3 = st[Math.min(st.length - 1, k + 2)][j], u2 = u*u, u3 = u2*u; return Math.max(0, .5*(2*p1 + (-p0 + p2)*u + (2*p0 - 5*p1 + 4*p2 - p3)*u2 + (-p0 + 3*p1 - 3*p2 + p3)*u3)); };
+  for(var i=0;i<=N;i++){
+    var t = i/N, f = t*(st.length - 1), k = Math.min(st.length - 2, Math.floor(f)), u = f - k;
+    var c = cur.getPoint(t), tan = cur.getTangent(t), nv = new THREE.Vector3().crossVectors(tan, X).normalize();
+    if(nv.y < -.3 || (Math.abs(nv.y) <= .3 && nv.z < 0)) nv.negate();                      // 断面の「上」をそろえる
+    var rx = cr(k, u, 3), ry = cr(k, u, 4); if(i === 0 || i === N){ rx *= .15; ry *= .15; }
+    for(var j=0;j<=M;j++){ var a = j/M*6.283185, ca = Math.cos(a), sa = Math.sin(a), p = new THREE.Vector3(c.x + ca*rx, c.y + nv.y*sa*ry, c.z + nv.z*sa*ry);
+      pos.push(p.x, p.y, p.z); var C = paint(p, sa, ca, t); col.push(C[0], C[1], C[2]); uv.push(j/M*3, t*len*2.6); }
+  }
+  for(var i2=0;i2<N;i2++) for(var j2=0;j2<M;j2++){ var a0 = i2*(M + 1) + j2, b0 = a0 + M + 1; idx.push(a0, b0, a0 + 1, a0 + 1, b0, b0 + 1); }
+  var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+  // 裏返っていたら向きを直す
+  var P = g.attributes.position, Nm = g.attributes.normal, m = Math.floor(N/2)*(M + 1), cc = cur.getPoint(Math.floor(N/2)/N);
+  if((P.getX(m) - cc.x)*Nm.getX(m) + (P.getY(m) - cc.y)*Nm.getY(m) + (P.getZ(m) - cc.z)*Nm.getZ(m) < 0){ for(var q=0;q<idx.length;q+=3){ var tmp = idx[q + 1]; idx[q + 1] = idx[q + 2]; idx[q + 2] = tmp; } g.setIndex(idx); g.computeVertexNormals(); }
+  return g;
+}
+function _hLock(pts, w){                       // 毛の房: 曲線にそった、先の細い帯
+  var cur = new THREE.CatmullRomCurve3(pts), n = 8, pos = [], uv = [], idx = [], side = new THREE.Vector3();
+  for(var i=0;i<=n;i++){ var t = i/n, p = cur.getPoint(t), tan = cur.getTangent(t); side.set(Math.abs(tan.x) > .8 ? 0 : 1, 0, Math.abs(tan.x) > .8 ? 1 : .35).normalize(); side.sub(tan.clone().multiplyScalar(side.dot(tan))).normalize();
+    var ww = w*(1 - t*.6)/2; pos.push(p.x - side.x*ww, p.y - side.y*ww, p.z - side.z*ww, p.x + side.x*ww, p.y + side.y*ww, p.z + side.z*ww); uv.push(0, 1 - t, 1, 1 - t); }
+  for(var k=0;k<n;k++){ var a = k*2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
 function buildHorse(blaze, socks){
   socks = socks || [false,false,true,true];
-  const g = new THREE.Group(), body = new THREE.Group(), P = {body, legs:[], maneS:[], tailS:[], ears:[]}; g.add(body);
-  const el = (par, rx,ry,rz, x,y,z, mat=hCoat)=>{ const vc = mat === hCoat ? hCoatV : mat === hCoatD ? hCoatDV : null; const m = new THREE.Mesh(vc ? COATG : SKSPH, vc || mat); m.scale.set(rx,ry,rz); m.position.set(x,y,z); par.add(m); return m; };
-  // --- 胴: 自作の編集ページで彫った形（頂点データ）をそのまま使う。首・頭・脚・毛は下のパーツのまま動く ---
-  const torso = new THREE.Mesh(HORSE_TORSO, hCoatTorso); body.add(torso); P.torso = torso;
-  // --- 首: 太く力強い。首筋（頸稜）が盛り上がる ---
-  const neck = new THREE.Group(); neck.position.set(0,1.38,.54); neck.rotation.x = .78; body.add(neck); P.neck = neck;
-  el(neck,.17,.46,.21,0,.42,0); el(neck,.19,.24,.25,0,.1,.02); el(neck,.09,.4,.1,0,.42,-.1); el(neck,.1,.3,.1,0,.4,.14,hCoatD);
-  for(const sg of [-1,1]){ const jg = el(neck,.012,.36,.022,sg*.145,.34,.1,hCoatD); jg.rotation.z = sg*.05; el(neck,.075,.13,.1,sg*.1,.72,.05); }     // 頸静脈溝（首の下側の筋）・のどのふくらみ
-  for(let i=0;i<24;i++){                                                                                                               // たてがみ: 厚く長い。首の右側へ豊かに垂れる（3層）
-    for(let k=0;k<3;k++){
-      const m = new THREE.Mesh(HSTRAND, hBlack), len = .34 + Math.random()*.24 + (i > 18 ? .06 : 0); m.scale.set(1.5 - k*.25, len, 1.5); m.position.set(-.01*k, .0 + i*.034, -.14 - k*.03);
-      m.userData = {rz:-1.0 - Math.random()*.3 - k*.05, rx:.3 + Math.random()*.3, i}; m.rotation.set(m.userData.rx, 0, m.userData.rz); neck.add(m); P.maneS.push(m);
-    }
+  var K = _horseKit(), g = new THREE.Group(), body = new THREE.Group(), P = {body:body, legs:[], maneS:[], tailS:[], ears:[]}; g.add(body);
+  var V = function(x, y, z){ return new THREE.Vector3(x, y, z); };
+  var BAY = [.47, .235, .11], DARK = [.2, .1, .06], LIGHT = [.62, .37, .2], BLK = [.085, .065, .055], WHT = [.93, .9, .84];
+  var mix = function(a, b, k){ k = Math.max(0, Math.min(1, k)); return [a[0] + (b[0] - a[0])*k, a[1] + (b[1] - a[1])*k, a[2] + (b[2] - a[2])*k]; };
+  var mottle = function(C, p){ var m = 1 + .07*Math.sin(p.x*23 + p.z*11)*Math.sin(p.y*17 + p.z*7) + .04*Math.sin(p.z*41 + p.y*29); return [C[0]*m, C[1]*m, C[2]*m]; };
+  var coatPaint = function(p, up){ var C = BAY; if(up > .55) C = mix(C, DARK, (up - .55)*1.5); if(up < -.45) C = mix(C, LIGHT, (-.45 - up)*1.3); return mottle(C, p); };
+  var add = function(par, geo, mat){ var m = new THREE.Mesh(geo, mat || K.coat); par.add(m); return m; };
+  var blob = function(par, x, y, z, rx, ry, rz, paint){ var geo = new THREE.SphereGeometry(1, 22, 16), Ps = geo.attributes.position, col = [];
+    for(var i=0;i<Ps.count;i++){ var p = V(Ps.getX(i)*rx, Ps.getY(i)*ry, Ps.getZ(i)*rz), up = Ps.getY(i); Ps.setXYZ(i, p.x, p.y, p.z); var C = (paint || coatPaint)(p.clone().add(V(x, y, z)), up*.5); col.push(C[0], C[1], C[2]); }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.computeVertexNormals(); var m = add(par, geo); m.position.set(x, y, z); return m; };
+  // --- 胴 ---
+  P.torso = add(body, _hLoft([[0,1.27,-.95,.05,.08],[0,1.25,-.86,.19,.25],[0,1.25,-.66,.29,.31],[0,1.21,-.43,.285,.305],[0,1.14,-.14,.28,.305],[0,1.155,.16,.275,.32],[0,1.2,.42,.26,.34],[0,1.19,.62,.23,.31],[0,1.17,.76,.15,.23],[0,1.17,.83,.04,.08]], coatPaint, 46, 30));
+  [-1, 1].forEach(function(s){ blob(body, s*.145, 1.2, .47, .09, .23, .19).rotation.x = .35; blob(body, s*.14, 1.23, -.61, .11, .25, .26).rotation.x = -.25; });
+  // --- 首 ---
+  var neck = new THREE.Group(); neck.position.set(0, 1.38, .54); neck.rotation.x = .78; body.add(neck); P.neck = neck;
+  var NK = [[-.16,.15,.24,-.03],[.04,.15,.245,-.01],[.24,.12,.205,0],[.45,.092,.155,0],[.66,.074,.118,.005],[.85,.066,.092,.012]];
+  add(neck, _hLoft(NK.map(function(s){ return [0, s[0], s[3], s[1], s[2]]; }), function(p, up, side){ return mottle(mix(BAY, DARK, -p.z*4 - .35), p); }, 30, 24));
+  var neckR = function(y){ var i = 0; while(i < NK.length - 2 && y > NK[i + 1][0]) i++; var a = NK[i], b = NK[i + 1], u = Math.max(0, Math.min(1, (y - a[0])/(b[0] - a[0]))); return [a[1] + (b[1] - a[1])*u, a[2] + (b[2] - a[2])*u, a[3] + (b[3] - a[3])*u]; };
+  var lock = function(par, list, root, pts, w){ var m = new THREE.Mesh(_hLock(pts, w), K.mane); m.position.copy(root); m.userData = {rx:0, rz:0, i:list.length}; par.add(m); list.push(m); return m; };
+  for(var i=0;i<52;i++){                                                                 // たてがみ: 首すじから片側へ流れる
+    var y = .04 + (i % 26)*.03 + (i >= 26 ? .015 : 0), r = neckR(y), rx = r[0], rz = r[1], L = .8 + Math.random()*.45, j = Math.random()*.012;
+    var root = V(0, y, r[2] - rz - .004);
+    lock(neck, P.maneS, root, [V(0,0,0), V(rx*.95 + j, -.04*L, rz*.3), V(rx + .05 + j, -.2*L, rz*.9), V(rx + .065 + j, -.45*L, rz*1.3)], .095);
   }
-  // --- 頭: 細く引き締まる。大きな目、立った耳、鼻すじの白い流星、黒っぽい鼻先 ---
-  const head = new THREE.Group(); head.position.set(0,.8,.02); head.rotation.x = .2; neck.add(head); P.head = head;
-  el(head,.1,.125,.18,0,0,.11); el(head,.068,.078,.17,0,-.045,.4); el(head,.062,.06,.07,0,-.06,.575,hNose); el(head,.057,.05,.2,0,-.1,.32);
-  el(head,.058,.04,.06,0,-.098,.6,hNose);
-  for(const sg of [-1,1]){
-    el(head,.05,.11,.125,sg*.086,-.04,.11);                                                                                           // 頬（咬筋）
-    el(head,.02,.07,.1,sg*.07,.03,.2,hCoatD);                                                                                         // 顔の骨の線（頬骨）
-    const nos = el(head,.019,.034,.014,sg*.04,-.045,.628,hEye); nos.rotation.z = sg*.5;                                                 // 大きな鼻孔
-    for(let k=0;k<5;k++){ const lh = new THREE.Mesh(new THREE.CylinderGeometry(.0012,.0006,.022,3).translate(0,.011,0), hBlack); lh.position.set(sg*(.103 + k*.002),.083 + (k>2?.002:0),.115 + k*.017); lh.rotation.set(-.5,0,-sg*(.5 + k*.1)); head.add(lh); }   // まつげ
-    el(head,.006,.1,.012,sg*.045,.02,.3,hCoatD);                                                                                       // 顔の血管（うっすら）
-    el(head,.021,.03,.022,sg*.1,.048,.14,hEye); el(head,.012,.021,.013,sg*.117,.048,.141,hIris); el(head,.005,.005,.004,sg*.123,.058,.152,hGlint); el(head,.026,.011,.026,sg*.1,.08,.138);
-    const ear = new THREE.Mesh(new THREE.ConeGeometry(.036,.16,6).translate(0,.08,0), hCoat); ear.position.set(sg*.062,.105,-.025); ear.rotation.z = -sg*.1; head.add(ear); P.ears.push(ear);
-    el(ear,.7,.12,.5,0,.085,.025,hCoatD).scale.set(.016,.06,.011);
-  }
-  for(let i=0;i<7;i++){ const f = new THREE.Mesh(HSTRAND, hBlack); f.scale.set(1.3,.14 + Math.random()*.08,1.3); f.position.set((i-3)*.014,.13,.12 + Math.random()*.02); f.rotation.set(.8 + Math.random()*.25, 0, (i-3)*.1); head.add(f); }   // 前髪
-  for(let i=0;i<7;i++){ const w = new THREE.Mesh(new THREE.CylinderGeometry(.002,.001,.07,3).translate(0,-.035,0), hBlack); w.position.set((i%2?1:-1)*.042,-.115 - (i>>1)*.004,.6 + (i>>1)*.012); w.rotation.set(.3, 0, (i%2?1:-1)*(.9 + i*.05)); head.add(w); }
-  if(blaze){                                                                                                                          // 太い白の流星: 額から鼻先まで、鼻先は白く
-    const b1 = el(head,.03,.009,.17,0,.098,.25,hWhite); b1.rotation.x = .31; const b2 = el(head,.028,.008,.13,0,.03,.5,hWhite); b2.rotation.x = .1; el(head,.045,.022,.034,0,-.075,.64,hWhite);
-  }
+  // --- 頭 ---
+  var head = new THREE.Group(); head.position.set(0, .8, .02); head.rotation.x = .2; neck.add(head); P.head = head;
+  var headPaint = function(p, up, side){
+    var C = mottle(mix(BAY, DARK, (p.z - .38)*5), p);
+    if(p.z > .52) C = mix(C, BLK, (p.z - .52)*14);
+    if(blaze && up > .5){ var wide = p.z < .12 ? .012 + Math.max(0, p.z)*.14 : p.z < .5 ? .028 - (p.z - .12)*.03 : .022; if(p.z > .02 && p.z < .6 && Math.abs(p.x) < wide) C = WHT; }
+    return C;
+  };
+  add(head, _hLoft([[0,.01,-.08,.045,.06],[0,.0,.02,.09,.115],[0,-.018,.13,.098,.135],[0,-.032,.27,.07,.098],[0,-.048,.41,.05,.072],[0,-.062,.54,.058,.068],[0,-.068,.62,.052,.058],[0,-.072,.668,.022,.028]], headPaint, 54, 36));
+  [-1, 1].forEach(function(s){
+    blob(head, s*.058, -.07, .11, .045, .09, .11);                                        // 頬（あご）
+    blob(head, s*.078, .035, .15, .024, .022, .034, function(p){ return mix(BAY, DARK, .4); });   // 目のくぼみの骨
+    var e = add(head, new THREE.SphereGeometry(.024, 16, 12), K.eye); e.position.set(s*.09, .032, .156);
+    var l = add(head, new THREE.TorusGeometry(.024, .006, 8, 20, 3.6), K.lid); l.position.set(s*.103, .034, .156); l.rotation.set(0, s*Math.PI/2, s > 0 ? -.2 : -.2);
+    var gl = add(head, new THREE.SphereGeometry(.004, 6, 5), K.glint); gl.position.set(s*.113, .042, .163);
+    var no = add(head, new THREE.SphereGeometry(.017, 10, 8), K.dark); no.position.set(s*.044, -.05, .627); no.scale.set(.55, 1.25, .8); no.rotation.z = s*.55;
+    var ear = new THREE.Group(); ear.position.set(s*.055, .09, -.005); ear.rotation.z = -s*.2; head.add(ear); P.ears.push(ear);
+    add(ear, _hLoft([[0,0,0,.028,.022],[0,.05,.004,.036,.022],[0,.11,.006,.024,.014],[0,.165,.008,.003,.003]], function(p){ return mix(BAY, DARK, (p.y - .08)*8); }, 12, 12));
+    var inn = add(ear, new THREE.SphereGeometry(1, 10, 8), K.dark); inn.scale.set(.016, .052, .006); inn.position.set(0, .07, .022);
+  });
+  var mouth = add(head, new THREE.TorusGeometry(.05, .0035, 5, 20, Math.PI), K.dark); mouth.position.set(0, -.096, .6); mouth.rotation.x = Math.PI/2; mouth.scale.set(1, .9, 1);
+  for(var f=0;f<9;f++){ var fx = (f - 4)*.012, fl = [], L2 = .8 + Math.random()*.5; lock(head, fl, V(fx*.5, .105, -.01), [V(0,0,0), V(fx*.6, .022, .05), V(fx, .0, .11*L2), V(fx*1.4, -.03, .17*L2)], .034); }      // 前髪
   // --- 鞍（乗っているときだけ） ---
+  { const el = (par, rx,ry,rz, x,y,z, mat)=>{ const m = new THREE.Mesh(SKSPH, mat); m.scale.set(rx,ry,rz); m.position.set(x,y,z); par.add(m); return m; };
   const saddle = new THREE.Group(); saddle.visible = false; body.add(saddle); P.saddle = saddle;
   el(saddle,.29,.035,.34,0,1.53,.12,hLeather); el(saddle,.12,.07,.1,0,1.58,.0,hLeather); el(saddle,.1,.06,.08,0,1.59,.3,hLeather);
   for(const sg of [-1,1]){ const st = new THREE.Mesh(new THREE.BoxGeometry(.02,.45,.05), hLeather); st.position.set(sg*.36,1.3,.12); saddle.add(st); const sp = new THREE.Mesh(new THREE.BoxGeometry(.1,.015,.07), hBlack); sp.position.set(sg*.36,1.08,.12); saddle.add(sp); }
@@ -8234,36 +8882,43 @@ function buildHorse(blaze, socks){
     const gr = new THREE.Mesh(new THREE.TorusGeometry(.33, .016, 6, 24), lM); gr.scale.set(.88, 1.3, 1); gr.position.set(0, 1.1, .2); saddle.add(gr);
     for(const sg of [-1, 1]){ const bk = new THREE.Mesh(new THREE.BoxGeometry(.03, .04, .02), gM); bk.position.set(sg*.345, 1.33, .12); saddle.add(bk); }
   }
-  // --- 尾: 太い根もとから、長くふさふさした黒い毛が、飛節より下まで垂れる ---
-  const tail = new THREE.Group(); tail.position.set(0,1.42,-.86); tail.rotation.x = .16; body.add(tail); P.tail = tail;
-  el(tail,.06,.08,.1,0,-.04,-.02,hCoatD);
-  for(let i=0;i<46;i++){
-    const m = new THREE.Mesh(HSTRAND, hBlack), len = .78 + Math.random()*.4; m.scale.set(1.7,len,1.7); m.position.set((Math.random()-.5)*.12, -.05 - Math.random()*.04, (Math.random()-.5)*.07); m.userData = {rx:(Math.random()-.4)*.14, rz:(Math.random()-.5)*.26, i}; m.rotation.set(m.userData.rx, 0, m.userData.rz); tail.add(m); P.tailS.push(m);
+    }
+  // --- 尾 ---
+  var tail = new THREE.Group(); tail.position.set(0, 1.42, -.87); tail.rotation.x = .16; body.add(tail); P.tail = tail;
+  add(tail, _hLoft([[0,.02,.04,.05,.055],[0,-.04,-.05,.045,.05],[0,-.16,-.09,.028,.03],[0,-.27,-.1,.006,.006]], function(){ return DARK; }, 12, 12));
+  for(var k=0;k<64;k++){
+    var dx = (Math.random() - .5)*.2, dz = (Math.random() - .5)*.12, len = .75 + Math.random()*.4, top = -Math.random()*.18;
+    lock(tail, P.tailS, V(dx*.15, top, -.05 - Math.random()*.03), [V(0,0,0), V(dx*.45, -.14*len, -.1 + dz), V(dx*.9, -.5*len, -.11 + dz), V(dx*.8, -.92*len, -.05 + dz*1.4)], .085);
   }
-  // --- 脚（4本）: [前左, 前右, 後左, 後右]。膝から下は黒、白靴下は繋（つなぎ）〜球節 ---
-  [[-1,.5,1],[1,.5,1],[-1,-.56,0],[1,-.56,0]].forEach(([sx, z, fore], idx)=>{
-    const segs = fore ? HLEG.fore : HLEG.hind, root = new THREE.Group(); root.position.set(sx*(fore ? .18 : .21), fore ? 1.05 : 1.23, z); body.add(root);
-    const joints = []; let par = root, sock = !!socks[idx];
-    segs.forEach((sg,i)=>{
-      const last = i === segs.length-1, mat = last && sock ? hWhite : sg.m;
-      const j = new THREE.Group(); j.rotation.x = sg.rest; par.add(j); joints.push(j);
-      j.add(new THREE.Mesh(new THREE.CylinderGeometry(sg.r[0], sg.r[1], sg.len, 9).translate(0,-sg.len/2,0), mat));
-      if(i === 0) el(j, fore ? .085 : .115, sg.len*.44, fore ? .085 : .125, 0, -sg.len*.38, 0);                                         // 前腕・大腿の筋肉
-      if(i === 1 && !fore) el(j, .07, sg.len*.42, .075, 0, -sg.len*.3, 0);                                                              // 下腿の筋肉
-      if(i === (fore ? 0 : 2)){ const ch = el(j, .012, .03, .03, -sx*(sg.r[1]+.002), fore ? -sg.len*.9 : -.08, fore ? 0 : .0, hHoof); ch.rotation.z = -sx*.1; }   // 附蝉（脚の内側の硬い角質）
-      if(i === 1 && sock){ const sl = new THREE.Mesh(new THREE.CylinderGeometry(sg.r[1]*1.1, sg.r[1]*1.14, .12, 9).translate(0,-sg.len+.06,0), hWhite); j.add(sl); }   // 白靴下が管の下まで
-      const nx = new THREE.Group(); nx.position.y = -sg.len; j.add(nx);
-      if(i < segs.length-1) el(nx,sg.r[1]*1.2,sg.r[1]*1.15,sg.r[1]*1.2,0,0,0,(i === (fore ? 1 : 2) && sock) ? hWhite : segs[i+1].m);
-      if(i === (fore ? 1 : 2)){ const tuft = new THREE.Mesh(HSTRAND, sock ? hWhite : hBlack); tuft.scale.set(2.4,.11,2.4); tuft.position.set(0,-.01,-.04); tuft.rotation.x = .5; nx.add(tuft); }     // 距毛
-      par = nx;
+  // --- 脚 ---
+  var LEG = {
+    fore:[[[.1,.125],[.092,.105],[.064,.072],[.05,.056]], [[.052,.056],[.034,.042],[.032,.04],[.045,.05]], [[.044,.05],[.036,.042],[.044,.052]]],
+    hind:[[[.125,.21],[.115,.17],[.085,.115],[.07,.09]], [[.078,.105],[.062,.08],[.048,.058],[.046,.062]], [[.05,.062],[.035,.045],[.034,.042],[.046,.052]], [[.045,.05],[.037,.043],[.046,.052]]]
+  };
+  [[-1,.5,1],[1,.5,1],[-1,-.56,0],[1,-.56,0]].forEach(function(d, idx){
+    var sx = d[0], z = d[1], fore = d[2], segs = fore ? HLEG.fore : HLEG.hind, root = new THREE.Group(); root.position.set(sx*(fore ? .16 : .185), fore ? 1.05 : 1.23, z); body.add(root);
+    var joints = [], par = root, sock = !!socks[idx], prof = fore ? LEG.fore : LEG.hind, low = fore ? 1 : 2;
+    segs.forEach(function(sg, i){
+      var j = new THREE.Group(); j.rotation.x = sg.rest; par.add(j); joints.push(j);
+      var pr = prof[i], n = pr.length, st = pr.map(function(r, k){ return [0, -sg.len*k/(n - 1), 0, r[0], r[1]]; });
+      st.unshift([0, pr[0][0]*.7, 0, pr[0][0]*.5, pr[0][1]*.5]); st.push([0, -sg.len - pr[n - 1][0]*.7, 0, pr[n - 1][0]*.5, pr[n - 1][1]*.5]);
+      var paint = function(p){
+        var t = -p.y/sg.len, C = BAY;
+        if(i === low - 1) C = mix(BAY, BLK, (t - .55)*2.4);                              // ひざ下は黒くなっていく
+        if(i >= low) C = BLK;
+        if(sock && (i > low || (i === low && t > .55))) C = WHT;
+        return mottle(C, p);
+      };
+      add(j, _hLoft(st, paint, 20, 16));
+      var nx = new THREE.Group(); nx.position.y = -sg.len; j.add(nx); par = nx;
     });
-    const hoof = new THREE.Mesh(new THREE.CylinderGeometry(.054,.068,.1,10).translate(0,-.04,.012), hHoof); par.add(hoof);
-    const cor = new THREE.Mesh(new THREE.CylinderGeometry(.058,.056,.02,10).translate(0,.0,.012), sock ? hWhite : hHoofTop); par.add(cor);
-    P.legs.push({root, joints, fore:!!fore, rest:segs.map(s=>s.rest)});
+    var hoof = add(par, new THREE.CylinderGeometry(.05, .07, .095, 18).translate(0, -.04, .012), K.hoof);
+    P.legs.push({root:root, joints:joints, fore:!!fore, rest:segs.map(function(s){ return s.rest; })});
   });
-  g.traverse(o=>{ if(o.isMesh) o.castShadow = true; });
-  return {g, P};
+  g.traverse(function(o){ if(o.isMesh) o.castShadow = true; });
+  return {g:g, P:P};
 }
+
 function makeHorse(x, z, vid){
   const {g, P} = buildHorse(Math.random() < .8, [Math.random() < .25, Math.random() < .25, Math.random() < .85, Math.random() < .85]), sc = rndS(.94,1.06); scene.add(g);
   const h = {g, P, name:'馬', kind:'horse', hp:20, maxHp:20, dead:false, deadT:0, x, z, y:heightAt(x,z), h:rndS(0,6.28), state:'graze', t:rndS(4,10), flash:0, kb:null, baseScale:sc, vid,
@@ -10582,6 +11237,8 @@ function _renderGear0(){
 }
 // ---- バッグ: 持ち物とクラフト ----
 function bagExtraSlot(i){
+  if(i === 28 && inv.yaki > 0) return `${icoImg('yaki')}<span class="cnt">${inv.yaki}</span>`;
+  if(i === 27 && inv.egg > 0) return `${icoImg('egg')}<span class="cnt">${inv.egg}</span>`;
   if(i === 29 && inv.jade > 0) return `<img src="${jadeIcon()}" alt="翡翠"><span class="cnt">${inv.jade}</span>`;
   if(i >= 18) return fsBagSlot(i);
   if(i === 16 && inv.hide > 0) return `${icoImg('hide')}<span class="cnt">${inv.hide}</span>`;
@@ -10600,6 +11257,8 @@ function bagExtraSlot(i){
   return '';
 }
 function bagExtraDetail(i){
+  if(i === 28 && inv.yaki > 0) return `<h3>焼き魚 <small style="font-size:13px;opacity:.8">×${inv.yaki}</small></h3><ul><li>食べると体力 <b>+3</b></li></ul><button id="yakiEatBtn">食べる</button>`;
+  if(i === 27 && inv.egg > 0) return `<h3>卵 <small style="font-size:13px;opacity:.8">×${inv.egg}</small></h3>`;
   if(i === 29 && inv.jade > 0) return `<h3>翡翠 <small style="font-size:13px;opacity:.8">×${inv.jade}</small></h3>`;
   if(i >= 18) return fsBagDetail(i);
   if(i === 16 && inv.hide > 0) return `<h3>獣皮 <small style="font-size:13px;opacity:.8">×${inv.hide}</small></h3>`;
@@ -10617,7 +11276,7 @@ function bagExtraDetail(i){
   if(i === 12 && inv.katana){ const W = WEAPONS.katana; return `<h3>刀 <small style="font-size:13px;opacity:.8">+${inv.upg.katana}</small></h3><p class="desc">鍛冶屋が打った日本刀。ゆるやかに反った刃は、剣よりも軽く、すばやく振れる。</p><ul><li>攻撃力 <b>+${W.atk + inv.upg.katana}</b></li><li>リーチ <b>+${W.reach}m</b></li><li>攻撃の速さ <b>剣より速い</b></li><li>必殺技 <b>${W.sp.name}</b>（右クリック / R・攻撃力×${W.sp.mult}・再使用 ${W.sp.cd}秒。剣は ${WEAPONS.sword.sp.cd}秒）</li></ul><button id="katEqBtn">${inv.equipped && inv.kind === 'katana' ? 'はずす' : '装備する'}</button><button id="upK" ${canW() ? '' : 'disabled'} style="margin-left:6px">攻撃力 ＋1 強化（${W_COST}pt）</button>`; }
   return '';
 }
-function bagExtraWire(i){ _bookWire(); const kq = document.getElementById('katEqBtn'); if(kq) kq.onclick = ()=> toggleMelee('katana'); const uk = document.getElementById('upK'); if(uk) uk.onclick = ()=> upgradeWeapon('katana'); const cq = document.getElementById('carEatBtn'); if(cq) cq.onclick = ()=> eat('carrot'); const nq = document.getElementById('cornEatBtn'); if(nq) nq.onclick = ()=> eat('corn'); const b = document.getElementById('bowEqBtn'); if(b) b.onclick = toggleBow; const a = document.getElementById('appleEatBtn'); if(a) a.onclick = ()=> eat('apple'); }
+function bagExtraWire(i){ _bookWire(); const yq = document.getElementById('yakiEatBtn'); if(yq) yq.onclick = ()=> eat('yaki'); const kq = document.getElementById('katEqBtn'); if(kq) kq.onclick = ()=> toggleMelee('katana'); const uk = document.getElementById('upK'); if(uk) uk.onclick = ()=> upgradeWeapon('katana'); const cq = document.getElementById('carEatBtn'); if(cq) cq.onclick = ()=> eat('carrot'); const nq = document.getElementById('cornEatBtn'); if(nq) nq.onclick = ()=> eat('corn'); const b = document.getElementById('bowEqBtn'); if(b) b.onclick = toggleBow; const a = document.getElementById('appleEatBtn'); if(a) a.onclick = ()=> eat('apple'); }
 function renderCraft(){
   const up = document.getElementById('upg'); if(!up) return;
   const canB = !inv.bow && inv.stick >= 10 && inv.string >= 10, canA = inv.stick >= 4 && inv.stone >= 4;
@@ -10662,6 +11321,8 @@ function itemIcon(type){
     else if(type === 'katana'){ o = buildKatana(); rot = [0,0,-Math.PI/4]; }
     else if(type === 'carrot'){ o = _sfCarrotItem(); rot = [.3,.5,-.9]; }
     else if(type === 'corn'){ o = _sfCornItem(); rot = [.3,.4,-.8]; }
+    else if(type === 'egg'){ o = buildEgg(); rot = [0,0,-.35]; }
+    else if(type === 'yaki'){ o = buildGrilledFish(); rot = [.9,.3,.2]; }
     else if(type === 'camp'){ o = hbCampModel(); rot = [.5,.4,0]; }
     else if(type === 'hide'){ o = buildHideMesh(); rot = [.3,.2,0]; }
     else if(type === 'yoroi'){ o = yoroiModel(); rot = [.15,-.45,0]; }
@@ -12273,9 +12934,9 @@ function updateWitches(dt, t, active){
     if(bambooAt(x,z) > 0) continue;
       makeWitch(x, z); return; }
 }
-const targetsList = ()=> bedSheep.filter(k=>!k.dead).concat(takos.filter(k=>!k.dead)).concat(mmAll()).filter(k=>!k.dead).concat(witches.filter(k=>!k.dead)).concat(onis.filter(k=>!k.dead)).concat(nearRockTargets()).concat(webs.filter(k=>!k.broken)).concat(spiders.filter(k=>!k.dead)).concat(seaMobs.filter(k=>!k.dead)).concat(koi.filter(k=>!k.dead)).concat(rfish.filter(k=>!k.dead && !k.gone)).concat(slimes.filter(s=>!s.dead), skeletons.filter(s=>!s.dead), boars.filter(s=>!s.dead), bears.filter(s=>!s.dead), matangos.filter(s=>!s.dead), rabbits.filter(s=>!s.dead), flowers.filter(s=>!s.dead), horses.filter(s=>!s.dead && s !== ride.horse), crayfish.filter(s=>!s.dead), goblins.filter(s=>!s.dead), crabs.filter(s=>!s.dead), dolphins.filter(s=>!s.dead && s !== ride.horse));
-const centerOf = c => c.kind === 'bedsheep' ? new THREE.Vector3(c.x, c.y + .65*c.baseScale, c.z) : c.kind === 'tako' ? new THREE.Vector3(c.x, c.y, c.z) : c.kind === 'mermaid' ? new THREE.Vector3(c.x, c.y + .35, c.z) : c.kind === 'rfish' ? new THREE.Vector3(c.x, c.y, c.z) : c.kind === 'matango' ? new THREE.Vector3(c.x, c.y + .75*c.baseScale, c.z) : c.kind === 'bear' ? new THREE.Vector3(c.x, c.y + .8*c.baseScale, c.z) : c.kind === 'witch' ? new THREE.Vector3(c.x, c.y + .95, c.z) : c.kind === 'dolphin' ? new THREE.Vector3(c.x, c.y, c.z) : c.kind === 'crab' ? new THREE.Vector3(c.x, c.y + .5*c.baseScale, c.z) : c.kind === 'oni' ? new THREE.Vector3(c.x, c.y + 1.05*c.baseScale, c.z) : c.kind === 'rock' ? new THREE.Vector3(c.x, c.y + c.sc*.35, c.z) : c.kind === 'web' ? new THREE.Vector3(c.x, c.cy, c.z) : c.kind === 'spider' ? new THREE.Vector3(c.x, c.y + .32*c.baseScale, c.z) : c.kind === 'sea' ? new THREE.Vector3(c.x, c.y + c.cy, c.z) : c.kind === 'koi' ? c.mesh.position.clone() : c.kind === 'crayfish' ? new THREE.Vector3(c.x, c.y + .07*c.baseScale + .03, c.z) : c.kind === 'goblin' ? new THREE.Vector3(c.x, c.y + .62*c.baseScale, c.z) : c.kind === 'slime' ? new THREE.Vector3(c.x, c.y + .35*c.baseScale, c.z) : c.kind === 'boar' ? new THREE.Vector3(c.x, c.y + .6*c.baseScale, c.z) : c.kind === 'flower' ? new THREE.Vector3(c.x, c.y + .95*c.baseScale, c.z) : c.kind === 'horse' ? new THREE.Vector3(c.x, c.y + 1.05*c.baseScale, c.z) : c.kind === 'rabbit' ? new THREE.Vector3(c.x, c.y + .11*c.baseScale + (c.hopU >= 0 ? .1 : 0), c.z) : new THREE.Vector3(c.x, c.y + .9, c.z);
-const radiusOf = c => c.kind === 'bedsheep' ? .5*c.baseScale : c.kind === 'tako' ? .55*c.baseScale : c.kind === 'mermaid' ? .45 : c.kind === 'rfish' ? .3 : c.kind === 'matango' ? .5*c.baseScale : c.kind === 'bear' ? .72*c.baseScale : c.kind === 'witch' ? .45 : c.kind === 'dolphin' ? .65*c.baseScale : c.kind === 'crab' ? .62*c.baseScale : c.kind === 'oni' ? .6*c.baseScale : c.kind === 'rock' ? c.sc*.9 : c.kind === 'web' ? c.R*.85 : c.kind === 'spider' ? .5*c.baseScale + .15 : c.kind === 'sea' ? c.rad*c.baseScale : c.kind === 'koi' ? .5*c.mesh.scale.x : c.kind === 'crayfish' ? .3*c.baseScale + .14 : c.kind === 'goblin' ? .5*c.baseScale + .1 : c.kind === 'slime' ? .5*c.baseScale : c.kind === 'boar' ? .62*c.baseScale : c.kind === 'flower' ? .62*c.baseScale : c.kind === 'horse' ? .8*c.baseScale : c.kind === 'rabbit' ? .17*c.baseScale + .12 : .55;
+const targetsList = ()=> chickens.filter(k=>!k.dead).concat(bedSheep.filter(k=>!k.dead)).concat(takos.filter(k=>!k.dead)).concat(mmAll()).filter(k=>!k.dead).concat(witches.filter(k=>!k.dead)).concat(onis.filter(k=>!k.dead)).concat(nearRockTargets()).concat(webs.filter(k=>!k.broken)).concat(spiders.filter(k=>!k.dead)).concat(seaMobs.filter(k=>!k.dead)).concat(koi.filter(k=>!k.dead)).concat(rfish.filter(k=>!k.dead && !k.gone)).concat(slimes.filter(s=>!s.dead), skeletons.filter(s=>!s.dead), boars.filter(s=>!s.dead), bears.filter(s=>!s.dead), matangos.filter(s=>!s.dead), rabbits.filter(s=>!s.dead), flowers.filter(s=>!s.dead), horses.filter(s=>!s.dead && s !== ride.horse), crayfish.filter(s=>!s.dead), goblins.filter(s=>!s.dead), crabs.filter(s=>!s.dead), dolphins.filter(s=>!s.dead && s !== ride.horse));
+const centerOf = c => c.kind === 'chicken' ? new THREE.Vector3(c.x, c.y + .3*c.baseScale, c.z) : c.kind === 'bedsheep' ? new THREE.Vector3(c.x, c.y + .65*c.baseScale, c.z) : c.kind === 'tako' ? new THREE.Vector3(c.x, c.y, c.z) : c.kind === 'mermaid' ? new THREE.Vector3(c.x, c.y + .35, c.z) : c.kind === 'rfish' ? new THREE.Vector3(c.x, c.y, c.z) : c.kind === 'matango' ? new THREE.Vector3(c.x, c.y + .75*c.baseScale, c.z) : c.kind === 'bear' ? new THREE.Vector3(c.x, c.y + .8*c.baseScale, c.z) : c.kind === 'witch' ? new THREE.Vector3(c.x, c.y + .95, c.z) : c.kind === 'dolphin' ? new THREE.Vector3(c.x, c.y, c.z) : c.kind === 'crab' ? new THREE.Vector3(c.x, c.y + .5*c.baseScale, c.z) : c.kind === 'oni' ? new THREE.Vector3(c.x, c.y + 1.05*c.baseScale, c.z) : c.kind === 'rock' ? new THREE.Vector3(c.x, c.y + c.sc*.35, c.z) : c.kind === 'web' ? new THREE.Vector3(c.x, c.cy, c.z) : c.kind === 'spider' ? new THREE.Vector3(c.x, c.y + .32*c.baseScale, c.z) : c.kind === 'sea' ? new THREE.Vector3(c.x, c.y + c.cy, c.z) : c.kind === 'koi' ? c.mesh.position.clone() : c.kind === 'crayfish' ? new THREE.Vector3(c.x, c.y + .07*c.baseScale + .03, c.z) : c.kind === 'goblin' ? new THREE.Vector3(c.x, c.y + .62*c.baseScale, c.z) : c.kind === 'slime' ? new THREE.Vector3(c.x, c.y + .35*c.baseScale, c.z) : c.kind === 'boar' ? new THREE.Vector3(c.x, c.y + .6*c.baseScale, c.z) : c.kind === 'flower' ? new THREE.Vector3(c.x, c.y + .95*c.baseScale, c.z) : c.kind === 'horse' ? new THREE.Vector3(c.x, c.y + 1.05*c.baseScale, c.z) : c.kind === 'rabbit' ? new THREE.Vector3(c.x, c.y + .11*c.baseScale + (c.hopU >= 0 ? .1 : 0), c.z) : new THREE.Vector3(c.x, c.y + .9, c.z);
+const radiusOf = c => c.kind === 'chicken' ? .24*c.baseScale : c.kind === 'bedsheep' ? .5*c.baseScale : c.kind === 'tako' ? .55*c.baseScale : c.kind === 'mermaid' ? .45 : c.kind === 'rfish' ? .3 : c.kind === 'matango' ? .5*c.baseScale : c.kind === 'bear' ? .72*c.baseScale : c.kind === 'witch' ? .45 : c.kind === 'dolphin' ? .65*c.baseScale : c.kind === 'crab' ? .62*c.baseScale : c.kind === 'oni' ? .6*c.baseScale : c.kind === 'rock' ? c.sc*.9 : c.kind === 'web' ? c.R*.85 : c.kind === 'spider' ? .5*c.baseScale + .15 : c.kind === 'sea' ? c.rad*c.baseScale : c.kind === 'koi' ? .5*c.mesh.scale.x : c.kind === 'crayfish' ? .3*c.baseScale + .14 : c.kind === 'goblin' ? .5*c.baseScale + .1 : c.kind === 'slime' ? .5*c.baseScale : c.kind === 'boar' ? .62*c.baseScale : c.kind === 'flower' ? .62*c.baseScale : c.kind === 'horse' ? .8*c.baseScale : c.kind === 'rabbit' ? .17*c.baseScale + .12 : .55;
 
 // --- ドロップ品（干し肉・魚肉）: 地面に落ち、近づくと拾える。食べると体力が回復（干し肉+2、魚肉+1）---
 const drops = [], HEAL = {meat:4, fish:1}, FOODNAME = {meat:'干し肉', fish:'魚肉', potion:'回復薬', string:'糸', stone:'石', hide:'獣皮'};
@@ -12312,7 +12973,7 @@ function eat(type){
 // ・木の幹・遺跡の壁や柱・家の壁に向かって前進（W）で押しつけると登れる。天面（木の幹の上・壁の上）には立てる
 // ・女性の胸は最大260%まで。大きいほど、走る・跳ぶ・着地で上下にゆれる
 HEAL.apple = 2; FOODNAME.apple = 'リンゴ'; inv.apple = 0;
-HEAL.tako = 4; FOODNAME.tako = 'タコ足'; inv.tako = 0; inv.takoOn = 0; inv.jade = 0;
+HEAL.tako = 4; FOODNAME.tako = 'タコ足'; inv.tako = 0; inv.takoOn = 0; inv.jade = 0; inv.egg = 0; inv.yaki = 0; HEAL.yaki = 3; FOODNAME.yaki = '焼き魚';
 function _apR(){ return .1; }                                          // ※ 最初のチャンクは、このモジュールより前に作られる。そのため、ここは関数宣言と window だけで書く
 function _apTaken(){ return window.__apTaken || (window.__apTaken = new Map()); }                           // 取った実の記録（木ごと）。チャンクが作り直されても、取った実は戻らない
 function _hash2(x, z){ const s = Math.sin(x*127.1 + z*311.7)*43758.5453; return s - Math.floor(s); }
@@ -12687,8 +13348,9 @@ function makeVillager(v, i, spec){
   const role = spec ? null : _vlRole(v, i), female = spec ? spec.female : role && role !== 'farmer' ? false : Math.random() < .5, vm = _vrmClone(female, spec && spec.samurai ? 'samurai' : role), elder = role === 'chief', m = vm, sc = role === 'chief' ? .95 : role === 'smith' ? 1.02 : spec && spec.samurai ? 1.03 : 1, h = spec ? spec.house : (role === 'chief' && _vlHouses(v).chief) ? _vlHouses(v).chief : _vlHouses(v).p[i % _vlHouses(v).p.length];
   const d = (HOUSE_DIM[h.type].hz + 2.4)*h.s, p = _vlSpot(v);
   const o = Object.assign(m, {v, x:p.x, z:p.z, tx:p.x, tz:p.z, yaw:Math.random()*6.283, wait:Math.random()*4, ph:Math.random()*6, spd:role === 'chief' ? .55 : elder ? .65 : .9 + Math.random()*.2, wave:0, sc, moving:false, gone:false, idx:i, role, forge:(v._fg && v._fg[i]) || null, work:false, hp:spec && spec.samurai ? 30 : role === 'chief' ? 20 : 10, maxHp:spec && spec.samurai ? 30 : role === 'chief' ? 20 : 10, spec:spec || null, samurai:!!(spec && spec.samurai), dead:false, deadT:0, scared:0, eatP:0, eater:null, mode:'day', stage:0, nt1:.66 + Math.random()*.05, nt2:.26 + Math.random()*.03, ght:0, house:h, cy:0, sub:null, q:null, after:null, leaving:false, sleeper:false, stayOut:false, rolled:false, door:{x:h.x + (HOUSE_DIM[h.type].hz - .2)*h.s*Math.sin(h.yaw), z:h.z + (HOUSE_DIM[h.type].hz - .2)*h.s*Math.cos(h.yaw)}, home:{x:h.x + d*Math.sin(h.yaw), z:h.z + d*Math.cos(h.yaw)}});
-  if(o.samurai){ o.rolled = true; o.stayOut = true; o.nt1 = -1; o.nt2 = -2; o.kat = buildKatana(); o.kat.visible = false; o.g.add(o.kat); o.sheath = _samSheath(); o.g.add(o.sheath.g); }      // 侍は夜も外で見張る（刀を持つ）
-  else if(tod > o.nt1 || tod < o.nt2){ o.rolled = true; o.stayOut = _vlR(o) < .14; if(!o.stayOut) _vilEnter(o, true); }      // 夜に近づいたときは、すでに家の中にいる
+  o.house = h; if(o.samurai){ o.guard = _vlResidents(v).filter(r=> r.samurai).findIndex(r=> r.idx === i) % 2 === 0; o.kat = buildKatana(); o.kat.visible = false; o.g.add(o.kat); o.sheath = _samSheath(); o.g.add(o.sheath.g); }
+  if(o.guard){ o.rolled = true; o.stayOut = true; o.nt1 = -1; o.nt2 = -2; }      // 侍は夜も外で見張る（刀を持つ）
+  else if(tod > o.nt1 || tod < o.nt2){ o.rolled = true; o.stayOut = !o.samurai && _vlR(o) < .14; if(!o.stayOut) _vilEnter(o, true); }      // 夜に近づいたときは、すでに家の中にいる
   o.female = female; o.g.scale.setScalar(sc); o.g.rotation.order = 'YXZ'; o.g.position.set(o.x, heightAt(o.x, o.z), o.z); scene.add(o.g); villagers.push(o); return o;
 }
 const _VL_TALK = [
@@ -12736,17 +13398,21 @@ function removeVillager(o){ scene.remove(o.g); o.gone = true; }
 function _hw(o, lx, lz){ const h = o.house, c = Math.cos(h.yaw), s = Math.sin(h.yaw); return {x:h.x + (lx*c + lz*s)*h.s, z:h.z + (-lx*s + lz*c)*h.s}; }      // 家のローカル座標 → ワールド座標
 function _hpts(o){                                                                  // 土間の入口付近 W1、座敷のそば W2、布団の足もと FT、板の間の中ほど T
   const D = HOUSE_DIM[o.house.type], ix0 = -D.hx + HOUSE_T, iz0 = -D.hz + HOUSE_T;
-  return {W1:_hw(o, 0, D.hz - 1.5), W2:_hw(o, ix0 + 2.9, .35), FT:_hw(o, ix0 + 1.1, iz0 + 2.35 + .95), T:_hw(o, ix0 + 2.2, -.2), B:_hw(o, -.4, D.hz - 2.3)};
+  const bed = bedList(o.house)[o.bed || 0] || bedList(o.house)[0], at = (lx, lz, f)=> Object.assign(_hw(o, lx, lz), {f});
+  return {W1:at(0, D.hz - 1.5, .18), W2:at(ix0 + 2.9, .35, .18), FT:at(bed.lx, bed.lz + .95, bed.ly + .04), T:at(ix0 + 2.2, -.2, .18), B:at(-.4, D.hz - 2.3, .18), SB:at(STX0 - .2, 3.45, .18), ST:at(STX1 + .5, 3.45, MF2 + .04), LD:at(STX1 + .5, 1.9, MF2 + .04), up:bed.ly > 1};
 }
 function _vilEnter(o, instant){
-  const h = o.house, fy = h.y + .18*h.s, P = _hpts(o); o.mode = 'inside'; o.leaving = false; o.moving = false; o.sleeper = _vlR(o) < .6; o.idleW = 4 + Math.random()*8; o.slT = 0;
+  const h = o.house; let sleeper = _vlR(o) < .6 || !!o.samurai, bk = 0;
+  if(sleeper){ const beds = bedList(h), order = beds.map((b, k)=> k).slice(1).concat(0); const free = order.find(k=> !bedTaken(h, k, o)); if(free === undefined) sleeper = false; else bk = free; }
+  o.bed = bk; o.sleeper = sleeper; o.mode = 'inside'; if(o.kat) o.kat.visible = false; o.fl = .18;
+  const P = _hpts(o); if(instant && sleeper) o.fl = P.FT.f; const fy = h.y + o.fl*h.s; o.leaving = false; o.moving = false; o.idleW = 4 + Math.random()*8; o.slT = 0;
   if(instant){ const p = o.sleeper ? P.FT : (Math.random() < .5 ? P.W2 : P.T); o.x = p.x + (o.sleeper ? 0 : (Math.random()-.5)*.8); o.z = p.z + (o.sleeper ? 0 : (Math.random()-.5)*.8); o.cy = fy; o.yaw = h.yaw + 3.14; if(o.sleeper) _vilLie(o, true); else { o.sub = 'idle'; o.q = null; } }
-  else { o.cy = heightAt(o.x, o.z); o.sub = 'walk'; o.after = o.sleeper ? 'sleep' : 'idle'; o.q = o.sleeper ? [P.W1, P.W2, P.FT] : [P.W1, P.W2]; }
+  else { o.cy = heightAt(o.x, o.z); o.sub = 'walk'; o.after = o.sleeper ? 'sleep' : 'idle'; o.q = o.sleeper ? (P.up ? [P.W1, P.SB, P.ST, P.LD, P.FT] : [P.W1, P.W2, P.FT]) : [P.W1, P.W2]; }
 }
 function _vilLie(o, instant){ o.sub = 'sleep'; o.slT = instant ? 2 : 0; o.needPose = true; o.q = null; }
 function _vilWake(o){                                                              // 朝: 起きて、入口まで歩いて出てくる
-  const h = o.house, P = _hpts(o); o.leaving = true; if(o.sub === 'sleep'){ o.g.rotation.set(0, h.yaw, 0); o.cy = h.y + .18*h.s; o.yaw = h.yaw; }
-  o.q = o.sleeper ? [P.W2, P.W1, {x:o.door.x, z:o.door.z}] : [P.W1, {x:o.door.x, z:o.door.z}]; o.sub = 'walk'; o.after = 'leave';
+  const h = o.house, P = _hpts(o); o.leaving = true; if(o.sub === 'sleep'){ o.g.rotation.set(0, h.yaw, 0); o.cy = h.y + (o.fl || .18)*h.s; o.yaw = h.yaw; }
+  o.q = !o.sleeper ? [P.W1, {x:o.door.x, z:o.door.z}] : (o.fl || 0) > 1 ? [P.LD, P.ST, P.SB, P.W1, {x:o.door.x, z:o.door.z}] : [P.W2, P.W1, {x:o.door.x, z:o.door.z}]; o.sub = 'walk'; o.after = 'leave';
 }
 function _vilArrive(o){
   if(o.after === 'sleep') _vilLie(o, false);
@@ -12754,7 +13420,7 @@ function _vilArrive(o){
   else { o.sub = 'idle'; o.idleW = 5 + Math.random()*10; }
 }
 function _vilInside(o, dt){
-  const h = o.house, fy = h.y + .18*h.s, pd = Math.hypot(player.pos.x - o.x, player.pos.z - o.z); let want = 0;
+  const h = o.house, fy = h.y + (o.fl || .18)*h.s, pd = Math.hypot(player.pos.x - o.x, player.pos.z - o.z); let want = 0;
   o.cy += (fy - o.cy)*Math.min(1, dt*5);
   if(o.sub === 'sleep'){
     o.slT += dt; const k = Math.min(1, o.slT/1.4), e = k*k*(3 - 2*k);
@@ -12766,7 +13432,7 @@ function _vilInside(o, dt){
   if(o.q && o.q.length){
     const p = o.q[0], dx = p.x - o.x, dz = p.z - o.z, dd = Math.hypot(dx, dz);
     if(dd < .2){ o.q.shift(); if(!o.q.length){ _vilArrive(o); if(o.mode !== 'inside') return; } }
-    else { const ty = Math.atan2(dx, dz); let dy = ty - o.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); o.yaw += dy*Math.min(1, dt*5); const st = Math.min(dd, 1.3*dt); o.x += dx/dd*st; o.z += dz/dd*st; want = 1; }
+    else { const ty = Math.atan2(dx, dz); let dy = ty - o.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); o.yaw += dy*Math.min(1, dt*5); const st = Math.min(dd, 1.3*dt); if(p.f !== undefined) o.fl = (o.fl || .18) + (p.f - (o.fl || .18))*st/dd; o.x += dx/dd*st; o.z += dz/dd*st; want = 1; }
   } else if(o.sub === 'idle'){
     o.idleW -= dt;
     if(o.idleW <= 0){ const P = _hpts(o), c = [P.W2, P.T, P.B, P.W1], p = c[Math.floor(Math.random()*c.length)]; o.q = [{x:p.x + (Math.random()-.5)*.8, z:p.z + (Math.random()-.5)*.8}]; o.after = 'idle'; o.sub = 'walk'; }
@@ -12956,17 +13622,17 @@ function updateVillagers(dt){
     if(o.dead && o.held){ if(o.eater && !o.eater.dead && !o.eater.gone && o.eater.state === 'eat') continue; o.held = false; o.g.scale.setScalar(o.sc0 || 1); o.g.rotation.order = 'XYZ'; if(o._fall) o._fall.done = false; }      // 鬼に持ち上げられている間は、鬼の側が位置を決める
     if(o.dead){ o.deadT += dt; if(o.vrm) _fallVil(o); else { const k = Math.min(1, o.deadT/.7); o.g.rotation.set(-Math.PI/2*k, o.yaw, 0); o.g.position.set(o.x, heightAt(o.x, o.z) + .12*k, o.z); } o.g.visible = Math.hypot(player.pos.x - o.x, player.pos.z - o.z) < 120; if(o.deadT > 150 && !o.eater) removeVillager(o); continue; }
     if(o.mode !== 'inside' && _vilOutOfWater(o, dt)) continue;
-    if(o.samurai){ _samUpdate(o, dt); continue; }
+    if(o.samurai && (o.guard || (o.mode === 'day' && !(tod > o.nt1 || tod < o.nt2)))){ _samUpdate(o, dt); continue; }
     if(o.scared > 0) o.scared -= dt;
     const dark = tod > o.nt1 || tod < o.nt2;
-    if(!dark){ o.rolled = false; o.stayOut = false; } else if(!o.rolled){ o.rolled = true; o.stayOut = _vlR(o) < .14; }      // 夜ごとに、ときどき（約14%）家に入らず外で過ごす村人がいる（その日による）
+    if(!dark){ o.rolled = false; o.stayOut = false; } else if(!o.rolled){ o.rolled = true; o.stayOut = !o.samurai && _vlR(o) < .14; }      // 夜ごとに、ときどき（約14%）家に入らず外で過ごす村人がいる（その日による）
     const night = !o.stayOut && (dark || o.scared > 0);                          // 夜は自分の家（決まっている）へ帰る。入口まで歩いて、中に入る
-    if(night && o.mode === 'day'){ o.mode = 'goHome'; o.stage = 0; o.tx = o.home.x; o.tz = o.home.z; o.moving = true; o.wait = 0; o.ght = 0; o._fl = false; }
+    if(night && o.mode === 'day'){ o.mode = 'goHome'; o.stage = 0; if(o.scared > 0){ o.tx = o.home.x; o.tz = o.home.z; o.moving = true; o.nav = null; } else vilGo(o, o.home); o.wait = 0; o.ght = 0; o._fl = false; }
     else if(!night && o.mode === 'goHome') o.mode = 'day';
     else if(!night && o.mode === 'inside' && !o.leaving) _vilWake(o);
     if(o.mode === 'goHome'){                                                           // 帰り道の見まわり: 立ち止まったり、迷ったりしても、必ず家に入る
-      o.ght += dt; if(o.wait > 0) o.wait = 0; if(!o.moving && !o._fl){ o.moving = true; o.tx = o.stage === 0 ? o.home.x : o.door.x; o.tz = o.stage === 0 ? o.home.z : o.door.z; }
-      if(o.ght > 100){ o.x = o.door.x; o.z = o.door.z; _vilEnter(o, false); }
+      o.ght += dt; if(o.wait > 0) o.wait = 0; if(!o.moving && !o._fl) vilGo(o, o.stage === 0 ? o.home : o.door);
+      if(o.ght > 180){ o.x = o.door.x; o.z = o.door.z; _vilEnter(o, false); }
     }
     if(o.mode === 'inside'){ _vilInside(o, dt); continue; }
     const px = player.pos.x - o.x, pz = player.pos.z - o.z, pd = Math.hypot(px, pz);
@@ -12993,11 +13659,11 @@ function updateVillagers(dt){
       o.wave -= dt; if(o.wave < -5) o.wave = 1.6; o.wait = Math.max(o.wait, .5);
     } else if(o.wait > 0){ o.wait -= dt; o.moving = false;
       if(o.work && o.forge){ const ty = Math.atan2(o.forge.ax - o.x, o.forge.az - o.z); let dy = ty - o.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); o.yaw += dy*Math.min(1, dt*4); } else o.work = false;
-      if(o.wait <= 0){ const r = Math.random(), p = o.role === 'smith' && o.forge ? _smithSpot(o) : o.role === 'farmer' ? _farmSpot(o) : r < .25 ? {x:o.home.x + (Math.random()-.5)*1.2, z:o.home.z + (Math.random()-.5)*1.2} : _vlSpot(o.v); o.tx = p.x; o.tz = p.z; o.moving = true; }
+      if(o.wait <= 0){ const r = Math.random(), p = o.role === 'smith' && o.forge ? _smithSpot(o) : o.role === 'farmer' ? _farmSpot(o) : r < .25 ? {x:o.home.x + (Math.random()-.5)*1.2, z:o.home.z + (Math.random()-.5)*1.2} : _vlSpot(o.v); vilGo(o, p); }
     } else if(o.moving){
       if(o.scared > 0 && o.v){ const vx = o.tx - o.v.x, vz = o.tz - o.v.z, vl = Math.hypot(vx, vz), lim = Math.max(8, o.v.r - 4); if(vl > lim){ o.tx = o.v.x + vx/vl*lim; o.tz = o.v.z + vz/vl*lim; } }      // 逃げても集落の外へは出ない
       const dx = o.tx - o.x, dz = o.tz - o.z, dd = Math.hypot(dx, dz);
-      if(dd < (o.chat ? .12 : .35)){ if(o.mode === 'goHome'){ if(o.stage === 0){ o.stage = 1; o.tx = o.door.x; o.tz = o.door.z; } else { _vilEnter(o, false); } } else { o.moving = false; o.wait = 2 + Math.random()*8; if(o.role === 'smith' && o.forge && Math.hypot(o.x - o.forge.sx, o.z - o.forge.sz) < 2){ o.work = true; o.wait = 8 + Math.random()*12; } } }
+      if(dd < (o.chat ? .12 : .35) && vilNext(o)){} else if(dd < (o.chat ? .12 : .35)){ if(o.mode === 'goHome'){ if(o.stage === 0){ o.stage = 1; o.tx = o.door.x; o.tz = o.door.z; } else { _vilEnter(o, false); } } else { o.moving = false; o.wait = 2 + Math.random()*8; if(o.role === 'smith' && o.forge && Math.hypot(o.x - o.forge.sx, o.z - o.forge.sz) < 2){ o.work = true; o.wait = 8 + Math.random()*12; } } }
       else { const ty = Math.atan2(dx, dz); let dy = ty - o.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); o.yaw += dy*Math.min(1, dt*5); const st = Math.min(dd, (o.scared > 0 ? 3.1 : o.mode === 'goHome' ? 1.8 : o.spd)*dt); o.x += dx/dd*st; o.z += dz/dd*st; want = 1; }
     }
     if(pd < .6){ const k = (.6 - pd)/Math.max(pd, .01); player.pos.x += -px*k*.5; player.pos.z += -pz*k*.5; }      // プレイヤーと重ならない（村人は押される側ではない）
@@ -13374,7 +14040,7 @@ function _villageFires(v){
   spots.sort((a,b)=> Math.hypot(a[0],a[1]) - Math.hypot(b[0],b[1])); spots.length = Math.min(spots.length, 24);
   for(const [ox, oz] of spots){
     let x = v.x + ox, z = v.z + oz; const gx = Math.sign(ox) || 1, gz = Math.sign(oz) || 1;
-    for(let k=0;k<10 && houseDist(x,z) < 5;k++){ x += gx*1.5; z += gz*1.5; }          // 家にかぶらないよう外へずらす
+    { const fs_ = _fireSpot(x, z); if(!fs_) continue; x = fs_.x; z = fs_.z; }          // 家にかぶらないよう外へずらす
     const y = heightAt(x,z); if(y < WATER + .2) continue;
     const g = new THREE.Group(); g.position.set(x, y, z); scene.add(g);
     _kagariStand(g);
@@ -13438,8 +14104,8 @@ function futonSpots(){                                                          
   for(const v of villagesNear(player.pos.x, player.pos.z)){
     if(Math.hypot(player.pos.x - v.x, player.pos.z - v.z) > v.r + 10) continue;
     for(const h of v.houses){
-      const D = HOUSE_DIM[h.type], T = HOUSE_T, lx = -D.hx + T + 1.1, lz = -D.hz + T + 2.35, c = Math.cos(h.yaw), s = Math.sin(h.yaw);
-      out.push({x:h.x + (lx*c + lz*s)*h.s, z:h.z + (-lx*s + lz*c)*h.s, y:h.y});
+      const c = Math.cos(h.yaw), s = Math.sin(h.yaw);
+      bedList(h).forEach((b, k)=>{ if(!bedTaken(h, k, null)) out.push({x:h.x + (b.lx*c + b.lz*s)*h.s, z:h.z + (-b.lx*s + b.lz*c)*h.s, y:h.y + (b.ly - .14)*h.s}); });
     }
   }
   return out;
@@ -14091,7 +14757,8 @@ const _wellStone = (()=>{ const cv = document.createElement('canvas'); cv.width 
   for(let i=0;i<40;i++){ c.fillStyle = `rgba(70,100,50,${rndS(.06,.2)})`; c.beginPath(); c.arc(rndS(0,128), rndS(80,128), rndS(2,7), 0, 6.3); c.fill(); }          // 苔
   const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3,1); t.anisotropy = 4; return t; })();
 function _villageWell(v){
-  let x = v.x, z = v.z; for(let k=0;k<12 && houseDist(x,z) < 6.5;k++){ x += 1.6*Math.cos(k*.9); z += 1.6*Math.sin(k*.9); }
+  let x = v.x, z = v.z; for(let k=0;k<40 && (houseDist(x,z) < 6.5 || !dryAround(x, z, 3));k++){ x += 1.6*Math.cos(k*.9); z += 1.6*Math.sin(k*.9); }
+  if(!dryAround(x, z, 3)) return;
   const y = heightAt(x,z), g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = (v.houses[0] ? v.houses[0].yaw : 0);
   const stone = new THREE.MeshLambertMaterial({map:_wellStone, color:0xffffff}), wood = new THREE.MeshPhongMaterial({map:barkTex, color:0x9a7650, shininess:3}), dark = new THREE.MeshLambertMaterial({color:0x2a2a2e}), tile = new THREE.MeshLambertMaterial({color:0x44484f});
   const M = (geo, mat, x, y, z, par)=>{ const m = new THREE.Mesh(geo, mat); m.position.set(x,y,z); m.castShadow = true; m.receiveShadow = true; (par || g).add(m); return m; };
@@ -14456,7 +15123,7 @@ function _sfPlaceFields(v){
   for(let tr=0; tr<900 && others.length<want; tr++){
     const a = R()*6.283, d = R()*(v.r - 14)*.85, x = v.x + Math.cos(a)*d, z = v.z + Math.sin(a)*d, yaw = R()*6.283, W = 7.2, D = 5.2;
     if(!_sfFieldOk(v, x, z, yaw, W, D, others)) continue;
-    others.push({x, z, W}); _sfMakeField(v, x, z, yaw, kindA ? 'carrot' : 'corn', W, D, R); kindA = !kindA;
+    others.push({x, z, W}); _sfMakeField(v, x, z, yaw, kindA ? 'carrot' : 'corn', W, D, R).grp.add(_scarecrow(x, z, yaw)); kindA = !kindA;
   }
 }
 function _sfNearCrop(){
@@ -14490,7 +15157,7 @@ function _sfSign(){
 function _sfForge(v, h){
   const D = HOUSE_DIM[h.type], S = h.s, c = Math.cos(h.yaw), s = Math.sin(h.yaw), lx0 = D.hx*.5 + .6, lz0 = D.hz + 2.5;
   const ox = h.x + (lx0*c + lz0*s)*S, oz = h.z + (-lx0*s + lz0*c)*S, oy = heightAt(ox, oz), g = new THREE.Group(); g.position.set(ox, oy, oz); g.rotation.y = h.yaw;
-  const wood = _sfLam(0x7b5a3a), dark = _sfLam(0x2f3036), stone = _sfLam(0x77736c), box = (w, hh, d, mat, x, y, z)=>{ const m = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), mat); m.position.set(x, y, z); g.add(m); return m; };
+  const wood = _sfLam(0x7b5a3a), dark = _sfLam(0x2f3036), stone = HK.stone, box = (w, hh, d, mat, x, y, z)=>{ const m = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), mat); m.position.set(x, y, z); g.add(m); return m; };
   for(const [px, pz] of [[-1.7, -1.3], [1.7, -1.3], [-1.7, 1.3], [1.7, 1.3]]){ const m = new THREE.Mesh(new THREE.CylinderGeometry(.07, .08, 3.0, 8), wood); m.position.set(px, .9, pz); g.add(m); }       // 柱（斜面でも浮かないよう、地面の下まで）
   const roof = box(4.1, .12, 3.5, new THREE.MeshLambertMaterial({color:0x8a7240, emissive:0x3a2e16}), 0, 2.45, 0); roof.rotation.x = .14; box(4.1, .08, .12, wood, 0, 2.28, 1.55); box(3.5, 1.7, .08, _sfLam(0x5e4630), 0, .85, -1.35);      // 屋根（わらぶき）・裏の板壁
   box(1.15, .85, .85, stone, -.8, .42, -.85);                                                          // かまど（石積み）
@@ -14512,8 +15179,9 @@ function _sfForge(v, h){
 }
 function _villageExtras(v){
   const R = _vlRoles(v); v._fg = {};
-  for(const i of R.sm){ try{ v._fg[i] = _sfForge(v, v.houses[i % v.houses.length]); }catch(e){ console.warn('forge', e); } }
+  for(const i of R.sm){ try{ const th = v.houses.filter(q=> q.type !== 'kawara'); if(th.length) v._fg[i] = _sfForge(v, th[i % th.length]); }catch(e){ console.warn('forge', e); } }
   _sfPlaceFields(v);
+  _placeCoops(v);
 }
 function updateVillageExtras(dt){
   _faTick(dt);
@@ -14924,6 +15592,7 @@ function _samUpdate(o, dt){
     }
     if(S.t >= S.dur){ S.cd = S.st === 'sp' ? .6 : .35; S.st = 'idle'; }
   } else if(T){
+    S.mv = false;
     const d = Math.hypot(T.x - o.x, T.z - o.z), rad = T.kind === 'oni' ? 1.5 : T.kind === 'bear' ? 1.2 : .8;
     face(T.x, T.z, 9);
     if(S.spCd <= 0 && d < 5.5 && d > 1.2){ S.st = 'sp'; S.t = 0; S.dur = .8; S.hit = false; S.y0 = Math.atan2(T.x - o.x, T.z - o.z); S.spCd = 5 + Math.random()*2; }
@@ -14931,8 +15600,8 @@ function _samUpdate(o, dt){
     else { step(T.x, T.z, 8.6); want = 1; run = true; }
   } else {                                                                  // 見張り: 集落の道をゆっくり歩きまわる
     if(S.wait > 0) S.wait -= dt;
-    else if(!S.mv){ const p = _vlSpot(v); S.tx = p.x; S.tz = p.z; S.mv = true; }
-    else { const dd = step(S.tx, S.tz, 1.1); face(S.tx, S.tz, 5); want = 1; if(dd < .4){ S.mv = false; S.wait = 2 + Math.random()*7; } }
+    else if(!S.mv){ const p = _vlSpot(v); S.route = roadRoute(v, o.x, o.z, p.x, p.z); const w = S.route.shift(); S.tx = w.x; S.tz = w.z; S.mv = true; }
+    else { const dd = step(S.tx, S.tz, 1.1); face(S.tx, S.tz, 5); want = 1; if(dd < .4){ if(S.route && S.route.length){ const w = S.route.shift(); S.tx = w.x; S.tz = w.z; } else { S.mv = false; S.wait = 2 + Math.random()*7; } } }
   }
   o.ph += dt*(want ? (run ? 12 : 5.5) : 0); const sw = want ? Math.sin(o.ph)*(run ? .9 : .55) : 0;
   o.g.position.set(o.x, heightAt(o.x, o.z), o.z); o.g.rotation.y = o.yaw; o.g.visible = pd < 120;
@@ -15084,6 +15753,7 @@ function killCreature(c){
   else if(c.kind === 'witch') killWitch(c);
   else if(c.kind === 'mermaid') mmKill(c);
   else if(c.kind === 'bedsheep'){ burst(centerOf(c), 0xf4efe2, 26, 3); Snd.sfx('hit'); }
+  else if(c.kind === 'chicken'){ burst(centerOf(c), 0xf4efe2, 16, 2.4); Snd.sfx('hit'); dropItem('meat', c.x, c.y + .4, c.z, false); }
   else if(c.kind === 'tako'){ burst(centerOf(c), 0xc4705a, 18, 3); burst(centerOf(c), 0xdff4ff, 14, 2.4); Snd.sfx('splash'); for(let i=0, n=2+Math.floor(Math.random()*3); i<n; i++) dropItem('fish', c.x, WATER, c.z, true); dropItem('tako', c.x, WATER, c.z, true); }
   else if(c.kind === 'flower'){ burst(centerOf(c), c.variant.burst, 30, 4); burst(centerOf(c), 0x58b040, 10, 3); Snd.sfx('rustle'); }
   else if(c.kind === 'horse'){ burst(centerOf(c), 0x8a5a38, 16, 3.5); Snd.sfx('hit'); mobVoice(c.x, c.z, 'neigh'); for(let i=0;i<3;i++) dropItem('meat', c.x, c.y + .9, c.z, false); }      // 馬: 干し肉を3つ落とす（スコアなし）
@@ -15093,7 +15763,7 @@ function killCreature(c){
   else if(c.kind === 'crayfish'){ burst(centerOf(c), 0xc83a22, 14, 3); burst(centerOf(c), 0xdff4ff, 8, 2); Snd.sfx('splash'); dropItem('fish', c.x, WATER, c.z, true); }      // ザリガニ: 魚肉を1つ落とす
   else if(c.kind === 'rabbit'){ burst(centerOf(c), c.v.name === 'white' ? 0xffffff : c.v.name === 'black' ? 0x444448 : 0xa87a50, 14, 3); Snd.sfx('hit'); dropItem('meat', c.x, c.y + .5, c.z, false); }    // ウサギ: 干し肉を1つ落とす
   else { c.baseScale = c.mesh.scale.x; burst(c.mesh.position, 0xbfe8ff, 16, 3); dropItem('fish', c.mesh.position.x, c.mesh.position.y + .2, c.mesh.position.z, true); }    // 鯉: 魚肉を1つ落とす
-  const pts = c.kind === 'bedsheep' ? 0 : c.kind === 'tako' ? TAKO_SCORE : c.kind === 'mermaid' ? 0 : c.kind === 'matango' ? MATANGO_SCORE : c.kind === 'bear' ? BEAR_SCORE : c.kind === 'witch' ? WITCH_SCORE : c.kind === 'slime' ? SCORE_SLIME : c.kind === 'skel' ? SCORE_SKEL : c.kind === 'boar' ? SCORE_BOAR : c.kind === 'rabbit' ? SCORE_RABBIT : c.kind === 'flower' ? SCORE_FLOWER : c.kind === 'horse' ? SCORE_HORSE : c.kind === 'crayfish' ? SCORE_CRAY : c.kind === 'crab' ? CRAB_SCORE : c.kind === 'dolphin' ? 0 : c.kind === 'goblin' ? SCORE_GOB : c.kind === 'oni' ? SCORE_ONI : c.kind === 'spider' ? SCORE_SPIDER : SCORE_KOI;
+  const pts = c.kind === 'bedsheep' || c.kind === 'chicken' ? 0 : c.kind === 'tako' ? TAKO_SCORE : c.kind === 'mermaid' ? 0 : c.kind === 'matango' ? MATANGO_SCORE : c.kind === 'bear' ? BEAR_SCORE : c.kind === 'witch' ? WITCH_SCORE : c.kind === 'slime' ? SCORE_SLIME : c.kind === 'skel' ? SCORE_SKEL : c.kind === 'boar' ? SCORE_BOAR : c.kind === 'rabbit' ? SCORE_RABBIT : c.kind === 'flower' ? SCORE_FLOWER : c.kind === 'horse' ? SCORE_HORSE : c.kind === 'crayfish' ? SCORE_CRAY : c.kind === 'crab' ? CRAB_SCORE : c.kind === 'dolphin' ? 0 : c.kind === 'goblin' ? SCORE_GOB : c.kind === 'oni' ? SCORE_ONI : c.kind === 'spider' ? SCORE_SPIDER : SCORE_KOI;
   if(_npcKill){ popText(centerOf(c), `${c.name}を倒した`, '#ffe27a'); return; }      // 倒すとスコアに加算
   popText(centerOf(c), pts ? `${c.name}を倒した！ +${pts}` : `${c.name}を倒した`, '#ffe27a');
   addScore(pts);
@@ -15112,6 +15782,7 @@ function damageCreature(c, dmg, ranged){
   popText(pos, `-${dmg}`, '#ffffff'); Snd.sfx('hit');
   if(c.kind === 'tako'){ c.provoked = true; c.puffT = 3; }
   if(c.kind === 'bedsheep' && c.follow <= 0) c.fleeT = 4;
+  if(c.kind === 'chicken'){ c.fleeT = 3; c.t = 0; }
   if(c.kind === 'koi'){ Snd.sfx('splash'); c.fleeT = 3; burst(pos, 0xdff4ff, 8, 2.2); }
   else {
     c.flash = .15; if(c.kind === 'slime') c.squash = .3; if(c.kind === 'matango') c.provoked = true; if(c.kind === 'bear'){ c.foe = 'player'; c.retal = true; c.calm = 0; mobVoice(c.x, c.z, 'bear'); } if(c.kind === 'boar'){ c.provoked = true; mobVoice(c.x, c.z, 'boar'); } if(c.kind === 'rabbit') c.provoked = true; if(c.kind === 'spider') c.provoked = true; if(c.kind === 'oni' || c.kind === 'witch') c.provoked = true; if(c.kind === 'flower'){ c.provoked = true; c.aggro = true; } if(c.kind === 'horse'){ c.state = 'flee'; c.fleeT = 5; if(!c.ray) mobVoice(c.x, c.z, 'neigh'); } if(c.kind === 'crab'){ c.aggro = 10; c.rest = 0; } if(c.kind === 'dolphin'){ c.fleeT = 6; c.state = 'swim'; } if(c.kind === 'crayfish'){ c.fleeT = 3.5; c.flipCd = 0; Snd.sfx('splash', .6); } if(c.kind === 'goblin'){ c.provoked = true; alertGoblins(c); mobVoice(c.x, c.z, 'gobAlert'); }
@@ -15123,6 +15794,7 @@ function damageCreature(c, dmg, ranged){
 }
 function attack(){
   if(fsClick()) return;
+  if(eggThrow()) return;
   if(inv.bowEq) return;
   if(!playing || bagOpen || pstat.dead || pstat.atkCd > 0) return;
   const kt0 = inv.equipped && inv.kind === 'katana'; pstat.atkCd = kt0 ? .3 : .45; heldSwing = heldMax = (inv.equipped ? (kt0 ? .3 : .42) : .34); swingKind = 0; punchSide ^= 1; if(inv.takoOn) punchSide = 0;
@@ -15277,7 +15949,7 @@ function updateCombat(dt, t){
   for(let i=horses.length-1;i>=0;i--) if(horses[i].gone) horses.splice(i,1);
   for(let i=rabbits.length-1;i>=0;i--) if(rabbits[i].gone) rabbits.splice(i,1);
   updateSeaAll(dt, t, playing && !bagOpen); updateEnvLife(dt, t); updateSpiders(dt, t, playing && !bagOpen); updateOnis(dt, t, playing && !bagOpen); updateWitches(dt, t, playing && !bagOpen); shoreTick(dt, t); updateBow(dt, t);
-  updateMermaids(dt, t); updateDrops(dt, t); fsUpdate(dt, t); takoRot(dt, playing && !bagOpen); updateFrogs(dt, t, playing && !bagOpen); updateQuest(dt, playing && !bagOpen); updateChiefQuest(dt, playing && !bagOpen); updateTakos(dt, t, playing && !bagOpen); updateManaBits(dt, t); takoWear(t); updateBedSheepAll(dt, t, playing && !bagOpen);
+  updateMermaids(dt, t); updateDrops(dt, t); fsUpdate(dt, t); takoRot(dt, playing && !bagOpen); updateFrogs(dt, t, playing && !bagOpen); updateQuest(dt, playing && !bagOpen); updateChiefQuest(dt, playing && !bagOpen); updateTakos(dt, t, playing && !bagOpen); updateManaBits(dt, t); takoWear(t); updateBedSheepAll(dt, t, playing && !bagOpen); updateChickens(dt, t, playing && !bagOpen); if(playing && !bagOpen) updateGrills(dt);
   for(let i=boars.length-1;i>=0;i--) if(boars[i].gone) boars.splice(i,1);
   for(let i=slimes.length-1;i>=0;i--) if(slimes[i].gone) slimes.splice(i,1);
   for(let i=skeletons.length-1;i>=0;i--) if(skeletons[i].gone) skeletons.splice(i,1);
@@ -15369,7 +16041,7 @@ addEventListener('keydown', e=>{
   if(e.code==='Escape' && bagOpen){ toggleBag(false); return; }
   if(e.code==='Escape' && playing) setPlaying(false);
   if(e.code==='KeyB' || e.code==='KeyI') toggleBag();
-  if(e.code==='KeyF'){ if(!tryQuest() && !tryBedSheep() && !trySleep()){ if(!tryTalk() && !tryHarvest()) tryOpenChest(); } }
+  if(e.code==='KeyF'){ if(!tryQuest() && !tryBedSheep() && !trySleep()){ if(!tryTalk() && !tryHarvest() && !tryGrill()) tryOpenChest(); } }
   if(e.code==='KeyN') hud.dataset.muted = Snd.toggleMute() ? '1' : '';
 });
 addEventListener('mousemove', e=>{
@@ -15533,7 +16205,7 @@ let skinId = 'male'; try{ skinId = localStorage.getItem('grass_skin') === 'femal
 const skinRigs = {};
 let eyeHex = 'default', bustS = 1, eyeShape = 'std', hairColor = 'default', sailorRibbon = '#c7141f';
 try{ eyeHex = localStorage.getItem('grass_eye') || 'default'; bustS = Math.max(0, Math.min(2.6, +localStorage.getItem('grass_bust'))); if(!(bustS >= 0) || localStorage.getItem('grass_bust') === null) bustS = 1; }catch(e){}
-const GAME_VERSION = '6.9.1';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
+const GAME_VERSION = '7.0';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
 let outfitId = 'default', accHP = false, accGL = false;
 const DESIGN_DEFAULT = {
   blazer:{jacket:'#131317', ribbon:'#c7141f', button:'#d9b333', pattern:'check', skirtBase:'#292930', skirtLine:'#454550', skirtAccent:'#611c2b'},
@@ -16113,7 +16785,7 @@ function update(dt){
   climbStep(dx, dz, player.pos.x - _cx0, player.pos.z - _cz0);                                   // 登る（前進キーで正面から押しつける）
 
   const bedY = heightAt(player.pos.x, player.pos.z), deepW = false, swimUp = !_cvDry && keys.Space && !mmLured() && !ride.horse && WATER - bedY > 1.0 && (player.pos.y - EYE) < WATER + .2;      // 水深が身長(1.8m)より深い所は、ダッシュ(Shift)中だけ水面に浮かんで泳げる。それ以外は底を歩く
-  const _st = climbTopAt(player.pos.x, player.pos.z, 0), ground = (deepW ? WATER + .15 : (_st !== null && player.pos.y - EYE >= _st - .45 ? Math.max(bedY, _st) : bedY)) + EYE;     // 障害物の天面に立てる
+  const _hf = houseFloorAt(player.pos.x, player.pos.z, player.pos.y - EYE), _st = climbTopAt(player.pos.x, player.pos.z, 0); let ground = (deepW ? WATER + .15 : (_st !== null && player.pos.y - EYE >= _st - .45 ? Math.max(bedY, _st) : bedY)) + EYE; if(_hf !== null) ground = Math.max(ground, _hf + EYE);     // 障害物の天面に立てる
   if(ride.horse && ride.horse.dolphin){                                                               // イルカ: 水の中だけを泳ぐ。Space で浮上、C で潜る
     if(WATER - heightAt(player.pos.x, player.pos.z) < .8){ player.pos.x = nx - dx; player.pos.z = nz - dz; }
     const hi = WATER + 1.3, lo = Math.min(hi, heightAt(player.pos.x, player.pos.z) + 1.9), go = keys.KeyW || keys.ArrowUp;
@@ -16461,9 +17133,9 @@ function crabPincer(fore, sc){
 // ※ renderGear などがこの行より前に呼ぶので、関数宣言と var だけで書く
 var _hbEl, _hbCam, _hbRig, _hbShown;           // 初期値は書かない（この行より前に使われるため）
 setTimeout(()=> renderGear(), 600);                   // アイコンが描けるようになってから枠を描き直す
-function hbName(id){ if(fsIsItem(id)) return fsItemName(id); return {sword:'剣', katana:'刀', bow:'弓', meat:'干し肉', fish:'魚肉', potion:'回復薬', apple:'リンゴ', carrot:'ニンジン', corn:'トウモロコシ', camp:'焚き火', tako:'タコ足'}[id] || ''; }
-function hbOrder(){ return ['sword','katana','bow','meat','fish','potion','apple','carrot','corn','camp','tako'].concat(fsOrder()); }
-function hbIsFood(id){ return ['meat','fish','potion','apple','carrot','corn','tako'].indexOf(id) >= 0; }
+function hbName(id){ if(fsIsItem(id)) return fsItemName(id); return {sword:'剣', katana:'刀', bow:'弓', meat:'干し肉', fish:'魚肉', potion:'回復薬', apple:'リンゴ', carrot:'ニンジン', corn:'トウモロコシ', camp:'焚き火', tako:'タコ足', egg:'卵', yaki:'焼き魚'}[id] || ''; }
+function hbOrder(){ return ['sword','katana','bow','meat','fish','potion','apple','carrot','corn','camp','tako','egg','yaki'].concat(fsOrder()); }
+function hbIsFood(id){ return ['meat','fish','potion','apple','carrot','corn','tako','yaki'].indexOf(id) >= 0; }
 function hbIsWeapon(id){ return id === 'sword' || id === 'katana' || id === 'bow'; }
 function hbCount(id){ return hbIsWeapon(id) ? (inv[id] ? 1 : 0) : (inv[id] || 0); }
 function heldItem(){ const id = inv.slots && inv.slots[inv.hand]; return id && hbCount(id) > 0 ? id : null; }
@@ -16522,7 +17194,7 @@ addEventListener('keydown', e=>{
 });
 // バッグ: 選んでいる物を入れる枠を決めるボタンと、焚き火の枠
 function hbBagExtra(){
-  const map = {0:'sword', 1:'meat', 2:'fish', 3:'potion', 7:'bow', 9:'apple', 10:'carrot', 11:'corn', 12:'katana', 15:'camp'}, id = selSlot >= 18 ? fsSlotId(selSlot) : map[selSlot];
+  const map = {0:'sword', 1:'meat', 2:'fish', 3:'potion', 7:'bow', 9:'apple', 10:'carrot', 11:'corn', 12:'katana', 15:'camp'}, id = selSlot === 27 ? 'egg' : selSlot === 28 ? 'yaki' : selSlot >= 18 ? fsSlotId(selSlot) : map[selSlot];
   if(!id || hbCount(id) <= 0) return;
   let html = '<div style="margin-top:10px;font-size:13px">スロットに入れる ';
   for(let i=0;i<6;i++) html += `<button data-hb="${i}" style="margin:2px;min-width:30px;${inv.slots[i] === id ? 'outline:2px solid #ffd24a' : ''}">${i + 1}</button>`;
@@ -16548,7 +17220,7 @@ function hbCampModel(){
 }
 // 手に持っている食べ物・焚き火のモデル（大きさをそろえる）
 function hbModel(id){
-  const B = {meat:()=>buildMeat(), fish:()=>buildFish(), potion:()=>buildPotion(), apple:()=>buildAppleObj(), carrot:()=>_sfCarrotItem(), corn:()=>_sfCornItem(), camp:()=>hbCampModel()}[id];
+  const B = {meat:()=>buildMeat(), fish:()=>buildFish(), potion:()=>buildPotion(), apple:()=>buildAppleObj(), carrot:()=>_sfCarrotItem(), corn:()=>_sfCornItem(), camp:()=>hbCampModel(), egg:()=>buildEgg(), yaki:()=>buildGrilledFish()}[id];
   const o = B(), pv = new THREE.Group(), wrap = new THREE.Group(); pv.add(o); pv.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(pv), c = new THREE.Vector3(), s = new THREE.Vector3(); box.getCenter(c); box.getSize(s);
   const k = 1/Math.max(s.x, s.y, s.z, .001); pv.scale.setScalar(k); pv.position.set(-c.x*k, -c.y*k, -c.z*k); wrap.add(pv);
