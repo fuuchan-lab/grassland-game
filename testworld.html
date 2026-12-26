@@ -7535,7 +7535,7 @@ let boarT = 0;
 function spawnBoarNear(){                                              // 森の中にだけ現れる
   for(let i=0;i<40;i++){
     const a = rndS(0,6.283), r = rndS(NO_SPAWN,102), x = player.pos.x + Math.cos(a)*r, z = player.pos.z + Math.sin(a)*r, y = heightAt(x,z);
-    if(forestAt(x,z) < .4 || y < WATER+.7 || y > 22 || nearRuin(x,z,18) || Math.hypot(x-SPAWN.x, z-SPAWN.z) < 20 || inVillage(x,z,45)) continue;
+    if(seaD(x,z) > -SAND_W - 8 || forestAt(x,z) < .4 || y < WATER+.7 || y > 22 || nearRuin(x,z,18) || Math.hypot(x-SPAWN.x, z-SPAWN.z) < 20 || inVillage(x,z,45)) continue;
     return makeBoar(x,z);
   }
 }
@@ -9242,6 +9242,11 @@ function updateSeaAll(dt, t, active){
     else if(!c.q && Math.hypot(c.x-player.pos.x, c.z-player.pos.z) > (c.sp === 'turtle' ? 250 : 125)){ scene.remove(c.g); c.gone = true; }
     else if(active) updateSea(c, dt, t);
   }
+  if(active){ let keep = 0; for(const b of boars){
+    if(b.dead || b.gone || seaD(b.x, b.z) <= -SAND_W + 4 || QUESTS.some(q=> q.raiders.some(r=> r.c === b))) continue;
+    const d = Math.hypot(b.x-player.pos.x, b.z-player.pos.z);
+    if(d < 60 && keep < 1){ keep++; continue; }
+    if(d > 35){ scene.remove(b.g); b.gone = true; } } }
   if(active) for(const arr of [rabbits, flowers]) for(const m of arr){                                 // 砂浜には花のモンスターもうさぎもいない（遠くで浜に入ったものは消える）
     if(!m.dead && !m.gone && seaD(m.x, m.z) > -SAND_W + 4 && Math.hypot(m.x-player.pos.x, m.z-player.pos.z) > 35){ scene.remove(m.g); m.gone = true; } }
   for(let i=seaMobs.length-1;i>=0;i--) if(seaMobs[i].gone) seaMobs.splice(i,1);
@@ -13353,6 +13358,24 @@ function vmFront(){
     for(const m of Array.isArray(o.material) ? o.material : [o.material]){ m.depthTest = true; m.transparent = true; m.needsUpdate = true; }
   });
 }
+function rockBlockAll(){
+  const push = (list, rad)=>{ for(const m of list){
+    if(!m || m.dead || m.gone || m === ride.horse) continue;
+    const o = m.g || m.m || m.mesh; if(!o || !o.position) continue;
+    for(const r of _rocksNear(m.x, m.z, [])){
+      if(!r.big && r.sc < 1.2) continue;
+      if(o.position.y > r.y + r.sc*(r.big ? .1 + .7*_mmTop() : .6)) continue;
+      const R = (r.big ? _bigRockR(r, m.x, m.z) : r.sc*.85) + rad, dx = m.x - r.x, dz = m.z - r.z, d = Math.hypot(dx, dz);
+      if(d >= R) continue;
+      const nx = d > 1e-4 ? r.x + dx/d*R : r.x + R, nz = d > 1e-4 ? r.z + dz/d*R : r.z;
+      o.position.x += nx - m.x; o.position.z += nz - m.z; m.x = nx; m.z = nz;
+      if(m.tt > .6) m.tt = .6;                                              // 行き先を早めに選び直す
+    }
+  } };
+  push(boars, .7); push(bears, .9); push(skeletons, .45); push(goblins, .45); push(rabbits, .25); push(flowers, .5); push(matangos, .45); push(slimes, .5);
+  push(horses, .8); push(crabs, .7); push(crayfish, .25); push(onis, .8); push(witches, .45); push(villagers, .4); push(bedSheep, .8); push(takos, .9); push(dolphins, .8);
+  push(seaMobs, .35); push(koi, .25); push(rfish, .15); push(mmState().list.filter(m=> !m.rock && m.state !== 'torock'), .5);
+}
 function trySleep(){
   const f = nearFuton(); if(!f) return false;
   if(typeof nearestChest === 'function' && nearestChest()) return false;
@@ -15646,8 +15669,8 @@ function update(dt){
     if(dolJump){ player.vy -= 15*dt; player.pos.y += player.vy*dt; if(player.vy < 0 && player.pos.y <= hi - .2){ dolJump = false; player.vy = -2; splashFx(player.pos.x, player.pos.z, 1); } }
     else {
       const pt = Math.abs(player.pitch) < .12 ? 0 : player.pitch - Math.sign(player.pitch)*.12, up = (keys.Space ? 1 : 0) - (keys.KeyC ? 1 : 0) + (go ? Math.max(-1.2, Math.min(1.2, pt*3)) : 0);
-      player.vy += (up*5.5 - player.vy)*Math.min(1, dt*3); player.pos.y += player.vy*dt;
-      if(player.pos.y >= hi){ player.pos.y = hi; if(keys.Space && sprint && go){ dolJump = true; player.vy = 8.5; splashFx(player.pos.x, player.pos.z, 1); } else player.vy = Math.min(0, player.vy); }
+      player.vy += ((mmLured() ? 0 : up)*5.5 - player.vy)*Math.min(1, dt*3); player.pos.y += player.vy*dt;
+      if(player.pos.y >= hi){ player.pos.y = hi; if(!mmLured() && keys.Space && sprint && go){ dolJump = true; player.vy = 8.5; splashFx(player.pos.x, player.pos.z, 1); } else player.vy = Math.min(0, player.vy); }
     }
     if(player.pos.y < lo){ player.pos.y = lo; if(player.vy < 0) player.vy = 0; }
     player.onGround = false; fallPeak = null; breathTick(dt); return;
@@ -17367,7 +17390,7 @@ function perfRender(){
   for(const c of scene.children) if(c.isGroup && c.visible && (c.position.x || c.position.z) && Math.hypot(c.position.x - px, c.position.z - pz) > 260) hide(c);
   templeCam();
   takoHold();
-  vmFront(); renderer.render(scene, camera);
+  rockBlockAll(); vmFront(); renderer.render(scene, camera);
   for(const o of hid) o.visible = true; hid.length = 0;
 }
 
@@ -17587,7 +17610,7 @@ function _mmLureTick(dt, active){
   if(Q.on && (!Q.m.singing || Q.m.dead || Q.m.gone || pstat.dead)){ Q.on = false; Q.m = null; Q.heard = 0; }
   if(active && !Q.on){
     Q.heard = near ? Q.heard + dt : Math.max(0, Q.heard - dt);
-    if(near && Q.heard > 2.5 && !pstat.dead){ Q.on = true; Q.m = near; if(ride.horse){ ride.horse.state = 'graze'; ride.horse = null; syncEye(); } bowCancel(); }
+    if(near && Q.heard > 2.5 && !pstat.dead){ Q.on = true; Q.m = near; if(ride.horse && !ride.horse.dolphin){ ride.horse.state = 'graze'; ride.horse = null; syncEye(); } bowCancel(); }
   }
   if(!S.veil){ S.veil = document.createElement('div'); S.veil.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:4;opacity:0;transition:opacity .8s;background:radial-gradient(ellipse at center, rgba(255,160,230,0) 42%, rgba(170,110,255,.55) 100%)'; document.body.appendChild(S.veil); }
   S.veil.style.opacity = Q.on ? '1' : near ? '.3' : '0';
@@ -17596,7 +17619,7 @@ function mmLured(){ return mmState().lure.on; }
 function mmPull(dt, speed){
   const o = mmState().lure.m, P = player.pos, dx = o.x - P.x, dz = o.z - P.z, d = Math.hypot(dx, dz) || 1;
   let da = Math.atan2(-dx, -dz) - player.yaw; da = Math.atan2(Math.sin(da), Math.cos(da)); player.yaw += da*Math.min(1, dt*2.5);      // 目は歌い手から離せない
-  if(P.y - EYE < WATER - .1) player.vy = Math.min(player.vy, -2);                                                                        // 水に入ると沈んでいく
+  if(!(ride.horse && ride.horse.dolphin) && P.y - EYE < WATER - .1) player.vy = Math.min(player.vy, -2);                                                                        // 水に入ると沈んでいく
   const v = d > 1.3 ? Math.min(speed, 6)*.55*dt : 0;
   return {dx:dx/d*v, dz:dz/d*v};
 }
