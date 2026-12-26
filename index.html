@@ -94,13 +94,14 @@
   #setpanel .snote.err{color:#ff9a8a;opacity:1}
   #setpanel #setclose{display:block;margin:16px auto 0}
   #setbtn{margin:4px 0 8px}
-  .cloud button.gbtn,#setpanel button.gbtn,#cloudline #setbtn{margin:0;cursor:pointer;min-height:44px;border:1px solid #d5dbe3;background:#fff;color:#1f2937;border-radius:999px;padding:8px 14px 8px 10px;display:inline-flex;align-items:center;gap:7px;white-space:nowrap;text-align:left;box-shadow:0 6px 16px rgba(0,0,0,.12)}
+  .cloud button.gbtn,#setpanel button.gbtn,#cloudline #setbtn{margin:0;cursor:pointer;min-height:44px;border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.14);color:#fff;text-shadow:0 1px 3px #0009;border-radius:999px;padding:8px 14px 8px 10px;display:inline-flex;align-items:center;gap:7px;white-space:nowrap;text-align:left;box-shadow:0 6px 16px rgba(0,0,0,.12)}
   .gbtn .gmark{flex:none;width:26px;height:26px;display:inline-flex;border-radius:50%;overflow:hidden}
   .gbtn .gmark img{width:100%;height:100%;object-fit:cover}
   .gbtn .gmark svg{width:100%;height:100%;padding:3px;box-sizing:border-box}
+  .gbtn .gmark svg.glogo{background:#fff;border-radius:50%;padding:4px}
   .gbtn .gtext{font-size:11px;font-weight:400;line-height:1.2}
   .gbtn .gtext.one{font-size:13px}
-  .gbtn:hover{filter:brightness(.95)}
+  .cloud button.gbtn:hover,#setpanel button.gbtn:hover,#cloudline #setbtn:hover{background:rgba(255,255,255,.26)}
   .gbtn:focus-visible{outline:3px solid #ffd27a;outline-offset:2px}
   #cloudline{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 10px;margin:8px 0}
   #cloudline #cloudbar{display:contents}
@@ -16276,7 +16277,7 @@ let skinId = 'male'; try{ skinId = localStorage.getItem('grass_skin') === 'femal
 const skinRigs = {};
 let eyeHex = 'default', bustS = 1, eyeShape = 'std', hairColor = 'default', sailorRibbon = '#c7141f';
 try{ eyeHex = localStorage.getItem('grass_eye') || 'default'; bustS = Math.max(0, Math.min(2.6, +localStorage.getItem('grass_bust'))); if(!(bustS >= 0) || localStorage.getItem('grass_bust') === null) bustS = 1; }catch(e){}
-const GAME_VERSION = '7.5';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
+const GAME_VERSION = '7.6';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
 // ---------- Google ログイン＋Google ドライブへの保存（アバター・デザイン・ハイスコア）----------
 // LeadLog と同じ方式（Google Identity Services のトークン方式、スコープは drive.file）。
 // ログインすると、そのアカウントのドライブの「異世界冒険譚」フォルダーに isekai-save.json を作り、
@@ -16428,14 +16429,14 @@ const GAME_VERSION = '7.5';   // 更新のたびに 0.1 ずつ上げる（1.0 �
   function loadGis(){ if(gisAsked && window.google) return; gisAsked = true; const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true; document.head.appendChild(s); }
 
   // ---- ログイン中のボタン（LeadLog と同じ見た目: アカウントの画像＋「Google 接続中」。つながっている間は緑の縁がふわっと光る）----
-  const GLOGO = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+  const GLOGO = '<svg class="glogo" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
   function mark(){                                                     // アカウントの画像。ない・読めないときは Google のロゴ
     const m = document.createElement('span'); m.className = 'gmark'; m.innerHTML = GLOGO;
     if(S.picture && /^https:\/\//.test(S.picture)){ const im = new Image(); im.alt = ''; im.referrerPolicy = 'no-referrer'; im.onload = ()=>{ m.textContent = ''; m.appendChild(im); }; im.src = S.picture; }
     return m;
   }
-  const CLOUDI = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#2f8fd8" d="M19.4 10A7.5 7.5 0 0 0 5.4 8 6 6 0 0 0 6 20h13a5 5 0 0 0 .4-10zM14 13v4h-4v-4H7l5-5 5 5z"/></svg>';
-  function pill(b, icon, label){                                       // Google のボタンと同じ、白い丸型（アイコン＋文字）
+  const CLOUDI = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M19.4 10A7.5 7.5 0 0 0 5.4 8 6 6 0 0 0 6 20h13a5 5 0 0 0 .4-10zM14 13v4h-4v-4H7l5-5 5 5z"/></svg>';
+  function pill(b, icon, label){                                       // Google のボタンと同じ、半透過の長丸（アイコン＋文字）
     const x = document.createElement('span'); x.className = 'gtext one'; x.textContent = label; b.type = 'button'; b.className = 'gbtn'; b.textContent = '';
     if(typeof icon === 'string'){ const m = document.createElement('span'); m.className = 'gmark'; m.innerHTML = icon; icon = m; }
     b.append(icon, x); return b;
@@ -16820,7 +16821,7 @@ const GAME_VERSION = '7.5';   // 更新のたびに 0.1 ずつ上げる（1.0 �
 
   // タイトル画面に「⚙ 設定」ボタンを足す
   const open = document.createElement('button'); open.id = 'setbtn'; open.textContent = '⚙ 設定';
-  if(window.cloudApi) cloudApi.pill(open, '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#5b6675" fill-rule="evenodd" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.7 7.7 0 0 0-1.7-1L15 3.2h-4l-.4 2.7a7.7 7.7 0 0 0-1.7 1l-2.5-1-2 3.5L6.5 11a7.6 7.6 0 0 0 0 2l-2.100 1.6 2 3.5 2.5-1c.5.4 1.100.7 1.7 1l.4 2.7h4l.4-2.7c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>', '設定');
+  if(window.cloudApi) cloudApi.pill(open, '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" fill-rule="evenodd" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.7 7.7 0 0 0-1.7-1L15 3.2h-4l-.4 2.7a7.7 7.7 0 0 0-1.7 1l-2.5-1-2 3.5L6.5 11a7.6 7.6 0 0 0 0 2l-2.100 1.6 2 3.5 2.5-1c.5.4 1.100.7 1.7 1l.4 2.7h4l.4-2.7c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>', '設定');
   const bar = document.getElementById('cloudbar'); const line = document.createElement('div'); line.id = 'cloudline';   // Google・保存・設定のボタンを横に並べる（保存の状態は、その下の行）
   if(bar){ bar.before(line); line.append(bar, open); }
   for(const el of [line, open, panel]) for(const ev of ['click', 'pointerdown', 'mousedown', 'keydown']) el.addEventListener(ev, e=> e.stopPropagation());
