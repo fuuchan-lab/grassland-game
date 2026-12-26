@@ -5,6 +5,11 @@ Three.js (r128) で作った、1ファイル完結の3Dブラウザゲームで�
 ## 遊び方
 `index.html` をブラウザで開きます（three.js を cdnjs から読むのでネット接続が必要）。`#seed=32` のように URL に付けると、同じ世界に入れます。
 
+## 公開
+公開先は https://grassland.doitmyself.net/ （GitHub Pages、`gh-pages` ブランチ）。`gh-pages` には `index.html` `testworld.html` `CNAME` `.nojekyll` を置きます。
+- `CNAME`（中身は `grassland.doitmyself.net`）を消すと、独自ドメインが外れます。公開のたびに必ず残してください。
+- ゲーム紹介・遊び方・プライバシーポリシーは https://www.doitmyself.net/grassland/ （WordPress とは別の独立した HTML。元ファイルは `site/`、バリューサーバーの `grassland` フォルダーに置く。タイトル画面からリンク、patch121）。扱う情報や接続先、権限を変えたら、内容と最終更新日も直します。
+
 ## ビルド（index.html の作り方）
 `index.html` は生成物です。土台の `index_before_v1_6.html` に、`patch10.js` 〜 `patchNN.js` を番号順に当てて作ります。
 
@@ -20,7 +25,7 @@ Three.js (r128) で作った、1ファイル完結の3Dブラウザゲームで�
 ## Google ログインとドライブへの保存（v7.1〜）
 タイトル画面とキャラクター作成の画面の「Google でログインして保存」から、Google アカウントでログインします（`cloud_life.js`、patch119 が取り込む）。
 ログインすると、そのアカウントのドライブの「異世界冒険譚」フォルダーに `isekai-save.json` を作り、アバター・保存したデザイン・ハイスコア・F5 のセーブ（つづきから）が変わるたびに自動で上書きします。別の端末で同じアカウントにログインすれば、同じキャラクター・同じ続きから始められます。
-- 方式は LeadLog と同じ（Google Identity Services のトークン方式、スコープは `drive.file`）。OAuth クライアントも LeadLog の「LeadLog Web」を使い、「承認済みの JavaScript 生成元」の `https://fuuchan-lab.github.io` で動きます（別のドメインや `file://` ではログインできません）。
+- 方式は LeadLog と同じ（Google Identity Services のトークン方式、スコープは `drive.file`）。OAuth クライアントは、Google Cloud のプロジェクト isekai-adventure の「異世界冒険譚 Web」。「承認済みの JavaScript 生成元」に登録した `https://grassland.doitmyself.net` で動きます（登録していないドメインや `file://` ではログインできません）。
 - ログインしなくても、これまでどおり端末（localStorage）に保存されます。
 - 端末とドライブの両方に別のデータがあるときは、ログインのときに「ドライブのデータを使う／この端末のデータで上書きする」を選びます。
 - 保存するキーは `cloud_life.js` の `SAVE_KEYS`。

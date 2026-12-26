@@ -1,0 +1,56 @@
+:root{--night:#0b1020;--dusk:#2b2340;--ember:#ff9a4a;--gold:#ffd27a;--leaf:#a8d86a;--paper:#f3ead6;--ink:#1d1a16;--min:"Hiragino Mincho ProN","Yu Mincho","YuMincho","BIZ UDPMincho","Noto Serif JP",serif;--sans:"Hiragino Sans","Yu Gothic Medium","Noto Sans JP",system-ui,sans-serif}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;font-family:var(--sans);line-height:1.9;color:var(--paper);background:var(--night)}
+a{color:var(--gold)}a:focus-visible,summary:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+img{display:block;max-width:100%}
+h1,h2,h3{font-family:var(--min);font-weight:700;line-height:1.4;text-wrap:balance}
+.nav{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:4px 22px;padding:10px clamp(16px,4vw,48px);background:rgba(11,16,32,.9);font-size:14px}
+.nav b{font-family:var(--min);font-size:17px;margin-right:auto}
+.nav a{color:var(--paper);text-decoration:none;padding:6px 0;border-bottom:2px solid transparent}
+.nav a:hover,.nav a[aria-current]{border-color:var(--gold)}
+.play{display:inline-block;padding:14px 38px;border-radius:999px;background:linear-gradient(#8fd14b,#4f9a25);color:#fff!important;font-weight:700;font-size:19px;letter-spacing:.1em;text-decoration:none;box-shadow:0 6px 20px rgba(0,0,0,.45);text-shadow:0 1px 3px rgba(0,0,0,.5)}
+.play:hover{filter:brightness(1.1)}
+.sub{color:var(--paper);display:inline-block;margin-left:18px;padding:12px 0}
+/* 紹介: 一日の流れ */
+.scene{position:relative;min-height:92vh;display:flex;align-items:flex-end;background-size:cover;background-position:center;isolation:isolate}
+.scene::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(to top,rgba(8,12,20,.88) 0,rgba(8,12,20,.5) 34%,transparent 62%)}
+.scene>div{padding:0 clamp(18px,6vw,90px) 56px;max-width:860px}
+.scene h2{font-size:clamp(28px,4.6vw,50px);margin:0 0 8px;text-shadow:0 2px 14px rgba(0,0,0,.7)}
+.scene p{margin:0;font-size:17px;text-shadow:0 1px 6px rgba(0,0,0,.8)}
+.scene time{display:block;font-family:var(--min);font-size:20px;color:var(--gold);text-shadow:0 1px 6px #000}
+.hero{min-height:calc(100vh - 52px);background-image:url(img/hero.jpg);align-items:center}
+.hero::before{background:linear-gradient(to right,rgba(16,10,24,.82) 0,rgba(16,10,24,.45) 42%,transparent 66%)}
+.hero>div{max-width:640px;padding-bottom:0}
+.hero h1{font-size:clamp(46px,8vw,92px);letter-spacing:.06em;line-height:1.15;margin:0 0 18px;text-shadow:0 4px 26px rgba(0,0,0,.7)}
+.hero p{font-size:18px;margin:0 0 28px}
+.block{padding:72px clamp(18px,6vw,90px);max-width:1180px;margin:auto}
+.block h2{font-size:clamp(26px,3.6vw,38px);margin:0 0 18px}
+.lead{font-size:18px;max-width:44em}
+.can{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:26px 44px;margin:30px 0 0;padding:0}
+.can dt{font-family:var(--min);font-size:21px;color:var(--gold)}
+.can dd{margin:2px 0 0}
+/* 本文（使い方・ポリシー）: 遺跡で拾った古い本の紙 */
+.band{height:min(44vh,400px);background-size:cover;background-position:center 60%;display:flex;align-items:flex-end;padding:0 clamp(16px,5vw,60px) 64px;position:relative;isolation:isolate}
+.band::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(to top,rgba(8,12,20,.8),transparent 75%)}
+.band h1{max-width:900px;width:100%;margin:0 auto;font-size:clamp(32px,5vw,52px);text-shadow:0 2px 14px #000}
+.book{max-width:940px;margin:-36px auto 64px;padding:clamp(22px,5vw,60px);color:var(--ink);background:var(--paper);border-radius:4px;box-shadow:0 20px 60px rgba(0,0,0,.55),inset 0 0 80px rgba(130,90,30,.18);position:relative}
+.book a{color:#7a3b06}
+.book h2{font-size:27px;margin:2.2em 0 .5em;padding-bottom:6px;border-bottom:1px solid #a98a5a}
+.book h2:first-child,.book .toc+h2{margin-top:0}
+.book h3{font-size:19px;margin:1.6em 0 .3em}
+.book ul,.book ol{padding-left:1.4em}.book li{margin:.35em 0}
+.toc{display:flex;flex-wrap:wrap;gap:4px 22px;margin:0 0 36px;font-size:15px}
+.tbl{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:16px}
+td,th{padding:9px 12px 9px 0;border-bottom:1px solid #cdb88f;text-align:left;vertical-align:top}
+th{white-space:nowrap}
+kbd{display:inline-block;min-width:30px;text-align:center;font:700 14px var(--sans);padding:3px 8px;margin:1px 2px;border-radius:6px;background:#fffdf6;border:1px solid #a98a5a;border-bottom-width:3px}
+.note{padding:14px 18px;background:#e6d5ae;border-radius:4px}
+.book figure{margin:26px 0}.book figcaption{font-size:14px;margin-top:6px}
+footer{padding:30px clamp(18px,6vw,90px) 40px;font-size:14px;color:#c9c1b0}
+footer a{margin-right:20px}
+@media(max-width:640px){.scene{min-height:80vh}.hero{background-position:72% center}.hero::before{background:linear-gradient(to top,rgba(16,10,24,.88),rgba(16,10,24,.25))}.hero{align-items:flex-end}.hero>div{padding-bottom:44px}.scene>div{padding-bottom:36px}.sub{margin-left:0;display:block}.nav b{width:100%}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+.book h2,.book [id]{scroll-margin-top:70px}
+@media(min-width:900px){.scene>div{max-width:41vw;padding-right:0}.scene h2{font-size:clamp(28px,3.3vw,50px)}.hero>div{max-width:40vw}.hero h1{font-size:clamp(46px,6.6vw,104px)}}
+@media(max-width:640px){.nav{position:static;gap:0 16px;font-size:13px}.hero{background-position:46% center}.scene{background-position:52% center}.book [id],.book h2{scroll-margin-top:12px}}

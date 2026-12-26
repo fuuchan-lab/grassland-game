@@ -12,3 +12,5 @@ horse_v[2-5].glb
 horse_v4_body.obj
 # 一時ファイル
 *.tmp
+# 紹介サイト（site/）の index.html は生成物ではない
+!site/index.html

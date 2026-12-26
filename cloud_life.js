@@ -4,7 +4,7 @@
 // アバターなどが変わるたびに自動で上書きする。別の端末で同じアカウントにログインすれば、同じキャラクターになる。
 // ログインしなくても、これまでどおり端末（localStorage）に保存される。
 (function(){
-  const CLIENT_ID = '863708069436-8tecsivi7koq5hpurr1g5ha1tk7bmmq2.apps.googleusercontent.com';   // 公開されるID（秘密ではない）。「異世界冒険譚 Web」専用の OAuth クライアント。「承認済みの JavaScript 生成元」に https://fuuchan-lab.github.io が必要
+  const CLIENT_ID = '863708069436-8tecsivi7koq5hpurr1g5ha1tk7bmmq2.apps.googleusercontent.com';   // 公開されるID（秘密ではない）。「異世界冒険譚 Web」専用の OAuth クライアント。「承認済みの JavaScript 生成元」に https://grassland.doitmyself.net が必要
   const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
   const SCOPE = DRIVE_SCOPE + ' https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email';
   const FOLDER = '異世界冒険譚', FILE = 'isekai-save.json';
