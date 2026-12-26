@@ -7127,7 +7127,7 @@ function tryOpenChest(){
   n.e.chest.opened = true; ruinState.set(n.e.id, {opened:true}); Snd.sfx('open');
 }
 function updateRuin(dt, t){
-  const ch = (playing && !bagOpen) ? nearestChest() : null, rh = (playing && !bagOpen && !ch) ? (campHint() || rideHint() || sleepHint() || vilHint()) : null;
+  const ch = (playing && !bagOpen) ? nearestChest() : null, rh = (playing && !bagOpen && !ch) ? (campHint() || rideHint() || questHint() || sleepHint() || vilHint()) : null;
   promptEl.textContent = ch ? 'F キーで宝箱を開ける' : (rh || ''); promptEl.style.display = (ch || rh) ? 'block' : 'none';
   for(const e of allChests()){
     const chest = e.chest;
@@ -9106,7 +9106,7 @@ function updateSea(c, dt, t){
     if(followDist < .6){ vx = Math.sin(L.h); vz = Math.cos(L.h); }
     for(const m of seaMobs){ if(m === c || m.school !== c.school || m.dead) continue; const ax = c.x-m.x, az = c.z-m.z, ad = Math.hypot(ax,az); if(ad < .55 && ad > .01){ vx += ax/ad*.8; vz += az/ad*.8; } }
   } else {
-    if(c.tt <= 0 || Math.hypot(c.tx-c.x, c.tz-c.z) < 1.2){
+    if(!c.hold && (c.tt <= 0 || Math.hypot(c.tx-c.x, c.tz-c.z) < 1.2)){
       if(Math.random() < (turtle ? (c.onLand ? .5 : .2) : hira ? .65 : c.sp === 'tai' ? .3 : .08)){ c.rest = hira ? rndS(5,14) : turtle && c.onLand ? rndS(6,16) : rndS(2,6); c.tt = c.rest; }
       else for(let i=0;i<20;i++){ const toShore = turtle && !c.onLand && Math.random() < .35, a = toShore ? Math.atan2(-SEA_DIR.z, -SEA_DIR.x) + rndS(-.6,.6) : rndS(0,6.283), r = toShore ? rndS(14,40) : c.school ? rndS(8,24) : turtle ? rndS(6,24) : rndS(4,16), x = c.x + Math.cos(a)*r, z = c.z + Math.sin(a)*r;
         const wantWater = turtle && (c.onLand ? Math.random() < .55 : Math.random() < .6);                                   // ウミガメはふだん沖を泳ぐ。浜に上がっても、やがて水へ戻る
@@ -9125,7 +9125,8 @@ function updateSea(c, dt, t){
   if(L && !flee && c.rest <= 0) vt = Math.max(.1, Math.min(base*2.2, L.v + (followDist - .4)*1.1)); if(L && L.rest > 0 && !flee) vt = Math.min(vt, followDist*1.2);
   if(flee) vt = turtle ? 1.6 : base*(L || c.school ? 3.4 : 3);
   if(turtle && !c.onLand) vt *= .75 + .5*Math.max(0, Math.cos(c.ph));                               // はばたきの力強い下ろしで前へ進み、戻すあいだは滑る
-  if(turtle && c.onLand) vt *= .4 + .9*Math.abs(Math.sin(c.ph*.5));                                  // 陸ではヒレで体を押して、ぐっ…ぐっ…と這う
+  if(turtle && c.onLand) vt *= .4 + .9*Math.abs(Math.sin(c.ph*.5));
+  if(c.hold) vt = c.rest > 0 ? 0 : vt*c.spdK;                                  // 陸ではヒレで体を押して、ぐっ…ぐっ…と這う
   if(gait){ c.bt -= dt; if(c.bt <= 0){ c.burst = !c.burst; const r = c.burst ? gait.burst : gait.coast; c.bt = rndS(r[0], r[1]); }   // 尾を振って加速し、止めて滑る
     if(!flee && c.rest <= 0) vt *= c.burst ? 1.3 : .6; }
   c.v += (vt - c.v)*Math.min(1, dt*(flee ? 4 : gait && !c.burst ? .9 : 1.8));
@@ -9192,7 +9193,7 @@ function updateSeaAll(dt, t, active){
   for(const c of seaMobs){
     if(c.gone) continue;
     if(c.dead) updateSea(c, dt, t);
-    else if(Math.hypot(c.x-player.pos.x, c.z-player.pos.z) > 185){ scene.remove(c.g); c.gone = true; }
+    else if(!c.q && Math.hypot(c.x-player.pos.x, c.z-player.pos.z) > 185){ scene.remove(c.g); c.gone = true; }
     else if(active) updateSea(c, dt, t);
   }
   if(active) for(const arr of [rabbits, flowers]) for(const m of arr){                                 // 砂浜には花のモンスターもうさぎもいない（遠くで浜に入ったものは消える）
@@ -9770,7 +9771,7 @@ function takoAnim(o, a){
   o.jaw.rotation.x = .06 + .03*Math.sin(a.t*3.2) + a.bite*.75;           // えら呼吸で口が小さく動き、かむときは大きく開く
   for(let i=0;i<o.arms.length;i++){ const A = o.arms[i], w = Math.sin(a.t*2.2 + A.ph), use = a.whip && (i % 2 === 0) ? a.whip : 0;
     A.m.rotation.x = (w*.14 - f*.42*(1 - use)) - use*3.0; A.m.rotation.y = Math.sin(a.t*1.6 + A.ph*2)*.14*(1 - use);
-    A.m.scale.set(1, 1 - use*.75, 1 + use*1.9); A.U.uT.value = a.t*(3.2 + 4*f) + A.ph; A.U.uAmp.value = (.055 - .02*f)*(1 - use); }
+    A.m.scale.set(1, 1 - use*.75, 1 + use*3.3); A.U.uT.value = a.t*(3.2 + 4*f) + A.ph; A.U.uAmp.value = (.055 - .02*f)*(1 - use); }
 }
 const takoWaterOK = (x, z)=> WATER - heightAt(x, z) >= TAKO_DEPTH;
 function makeTako(x, z){
@@ -9794,7 +9795,7 @@ function updateTako(c, dt, t){
   c.cd -= dt; c.tt -= dt; c.flash = Math.max(0, c.flash - dt);
   const px = player.pos.x, pz = player.pos.z, feet = player.pos.y - EYE, inW = !pstat.dead && feet < WATER - .4;
   const aimY = Math.max(feet + .3, Math.min(player.pos.y - .2, c.y)), dx = px - c.x, dz = pz - c.z, dh = Math.hypot(dx, dz), d = Math.hypot(dh, aimY - c.y);
-  const chase = inW && (d < 14 || (c.provoked && d < 30));
+  const chase = inW && (d < 20 || (c.provoked && d < 36));
   let spd = 0, want = c.h, wy = c.y;
   if(chase){ want = Math.atan2(dx, dz); wy = aimY; if(d > 1.0*c.baseScale) spd = c.att ? .6 : 2.9; }
   else { c.provoked = false;
@@ -9807,11 +9808,11 @@ function updateTako(c, dt, t){
   if(WATER - heightAt(nx, nz) > (chase ? 1.2 : TAKO_DEPTH)){ c.x = nx; c.z = nz; } else c.tt = 0;          // ふだんは深い所から出ない（追うときは浅瀬の手前まで）
   if(c.kb){ c.kb.t -= dt; c.x += c.kb.x*dt; c.z += c.kb.z*dt; if(c.kb.t <= 0) c.kb = null; }
   c.y += (wy - c.y)*Math.min(1, dt*1.4); c.y = Math.max(heightAt(c.x, c.z) + .42*c.baseScale, Math.min(WATER - .3*c.baseScale, c.y));
-  if(chase && !c.att && c.cd <= 0){ if(d < 1.15*c.baseScale) c.att = {type:'bite', t:0, done:false}; else if(d < 2.8*c.baseScale) c.att = {type:'whip', t:0, done:false}; }
+  if(chase && !c.att && c.cd <= 0){ if(d < 1.15*c.baseScale) c.att = {type:'bite', t:0, done:false}; else if(d < 4.3*c.baseScale) c.att = {type:'whip', t:0, done:false}; }
   let lunge = 0, whip = 0;
   if(c.att){ const A = c.att; A.t += dt; const u = A.t/(A.type === 'bite' ? .55 : .9), s = Math.sin(Math.min(1, u)*Math.PI);
     if(A.type === 'bite') lunge = s; else whip = s;
-    if(!A.done && u > .5){ A.done = true; const reach = (A.type === 'bite' ? 1.3 : 3.1)*c.baseScale; if(d < reach){ pstat.inv = Math.min(pstat.inv, .2); hurtPlayer(A.type === 'bite' ? TAKO_BITE : TAKO_WHIP, c); } Snd.sfx(A.type === 'bite' ? 'hit' : 'swing', .7); }
+    if(!A.done && u > .5){ A.done = true; const reach = (A.type === 'bite' ? 1.3 : 4.6)*c.baseScale; if(d < reach){ pstat.inv = Math.min(pstat.inv, .2); hurtPlayer(A.type === 'bite' ? TAKO_BITE : TAKO_WHIP, c); } Snd.sfx(A.type === 'bite' ? 'hit' : 'swing', .7); }
     if(u >= 1){ c.att = null; c.cd = rndS(1.3, 2.2); } }
   const far = Math.hypot(dx, dz) > 90; c.g.visible = !far; if(far) return;
   c.g.position.set(c.x + Math.sin(c.h)*lunge*.45, c.y + Math.sin(t*1.7 + c.ph)*.05, c.z + Math.cos(c.h)*lunge*.45);
@@ -10201,6 +10202,7 @@ function _renderGear0(){
 }
 // ---- バッグ: 持ち物とクラフト ----
 function bagExtraSlot(i){
+  if(i === 29 && inv.jade > 0) return `<img src="${jadeIcon()}" alt="翡翠"><span class="cnt">${inv.jade}</span>`;
   if(i >= 18) return fsBagSlot(i);
   if(i === 16 && inv.hide > 0) return `${icoImg('hide')}<span class="cnt">${inv.hide}</span>`;
   if(i === 17 && (inv.helm || inv.coat)) return `${icoImg(inv.helm ? 'helmet' : 'coat')}${(inv.helm && inv.helmOn) || (inv.coat && inv.coatOn) ? '<span class="eq">装備中</span>' : ''}`;
@@ -10218,6 +10220,7 @@ function bagExtraSlot(i){
   return '';
 }
 function bagExtraDetail(i){
+  if(i === 29 && inv.jade > 0) return `<h3>翡翠 <small style="font-size:13px;opacity:.8">×${inv.jade}</small></h3>`;
   if(i >= 18) return fsBagDetail(i);
   if(i === 16 && inv.hide > 0) return `<h3>獣皮 <small style="font-size:13px;opacity:.8">×${inv.hide}</small></h3>`;
   if(i === 17 && (inv.helm || inv.coat)) return armorDetail();
@@ -11927,7 +11930,7 @@ function eat(type){
 // ・木の幹・遺跡の壁や柱・家の壁に向かって前進（W）で押しつけると登れる。天面（木の幹の上・壁の上）には立てる
 // ・女性の胸は最大260%まで。大きいほど、走る・跳ぶ・着地で上下にゆれる
 HEAL.apple = 2; FOODNAME.apple = 'リンゴ'; inv.apple = 0;
-HEAL.tako = 4; FOODNAME.tako = 'タコ足'; inv.tako = 0; inv.takoOn = 0;
+HEAL.tako = 4; FOODNAME.tako = 'タコ足'; inv.tako = 0; inv.takoOn = 0; inv.jade = 0;
 function _apR(){ return .1; }                                          // ※ 最初のチャンクは、このモジュールより前に作られる。そのため、ここは関数宣言と window だけで書く
 function _apTaken(){ return window.__apTaken || (window.__apTaken = new Map()); }                           // 取った実の記録（木ごと）。チャンクが作り直されても、取った実は戻らない
 function _hash2(x, z){ const s = Math.sin(x*127.1 + z*311.7)*43758.5453; return s - Math.floor(s); }
@@ -12514,6 +12517,25 @@ function _fallSkel(s){
     }});
 }
 let _vlT = 0;
+function _vilShore(x, z){
+  for(let r=1;r<=60;r+=1.5) for(let a=0;a<24;a++){ const t = a/24*6.283, sx = x + Math.cos(t)*r, sz = z + Math.sin(t)*r; if(heightAt(sx, sz) >= WATER + .15) return {x:sx, z:sz}; }
+  return null;
+}
+function _vilOutOfWater(o, dt){
+  if(!o.shore && heightAt(o.x, o.z) < WATER - .25) o.shore = _vilShore(o.x, o.z);      // 足首ほどの浅瀬は気にしない
+  if(!o.shore) return false;
+  const dx = o.shore.x - o.x, dz = o.shore.z - o.z, dd = Math.hypot(dx, dz);
+  if(dd < .3){ o.shore = null; o.moving = false; o.wait = .5; return false; }
+  if(o.chat){ o.chat.g.end = true; o.chat = null; }
+  o.talking = false; o.work = false;
+  const ty = Math.atan2(dx, dz); let dy = ty - o.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); o.yaw += dy*Math.min(1, dt*6);
+  const st = Math.min(dd, 2.2*dt); o.x += dx/dd*st; o.z += dz/dd*st; o.ph += dt*2.2*5.2;
+  const sw = Math.sin(o.ph)*.55, pd = Math.hypot(player.pos.x - o.x, player.pos.z - o.z);
+  o.g.position.set(o.x, heightAt(o.x, o.z), o.z); o.g.rotation.y = o.yaw; o.g.visible = pd < 120;
+  if(o.vrm){ if(o.g.visible){ o.g.updateMatrixWorld(true); _vrmPose(o, sw, false, 1); } }
+  else { o.legs[0].hp.rotation.x = sw; o.legs[1].hp.rotation.x = -sw; }
+  return true;
+}
 function updateVillagers(dt){
   updateVillageExtras(dt);
   _vlT -= dt;
@@ -12537,6 +12559,7 @@ function updateVillagers(dt){
   for(const o of villagers){
     if(o.dead && o.held){ if(o.eater && !o.eater.dead && !o.eater.gone && o.eater.state === 'eat') continue; o.held = false; o.g.scale.setScalar(o.sc0 || 1); o.g.rotation.order = 'XYZ'; if(o._fall) o._fall.done = false; }      // 鬼に持ち上げられている間は、鬼の側が位置を決める
     if(o.dead){ o.deadT += dt; if(o.vrm) _fallVil(o); else { const k = Math.min(1, o.deadT/.7); o.g.rotation.set(-Math.PI/2*k, o.yaw, 0); o.g.position.set(o.x, heightAt(o.x, o.z) + .12*k, o.z); } o.g.visible = Math.hypot(player.pos.x - o.x, player.pos.z - o.z) < 120; if(o.deadT > 150 && !o.eater) removeVillager(o); continue; }
+    if(o.mode !== 'inside' && _vilOutOfWater(o, dt)) continue;
     if(o.samurai){ _samUpdate(o, dt); continue; }
     if(o.scared > 0) o.scared -= dt;
     const dark = tod > o.nt1 || tod < o.nt2;
@@ -13031,6 +13054,143 @@ function nearFuton(){
   return null;
 }
 function sleepHint(){ if(!nearFuton()) return ''; return sleepCd > 0 ? 'まだ眠れない（あと約' + Math.ceil(sleepCd*24) + '時間）' : 'F キーで眠る（7時間）'; }
+// ===== クエスト「ウミガメの産卵」（patch110 が index.html に差し込む）=====
+// 17:20～20:20 に、ウミガメが1匹ずつ一晩に一度だけ抽選（20%）。引き受けると浜に卵を産み、夜明けまで守る。
+var QUESTS = [];
+var _q = {night:0, inW:false, prevTod:null, mark:null, el:null, jade:null};
+const Q_FROM = (17 + 20/60)/24, Q_TO = (20 + 20/60)/24, Q_CHANCE = .2, Q_EGG_HP = 10, Q_SCORE = 300, Q_BABY = .18;
+const questGuarding = ()=> QUESTS.some(q=> q.state === 'go' || q.state === 'guard');
+
+function _qSprite(w, h, draw){
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const t = new THREE.CanvasTexture(cv);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({map:t, transparent:true, depthWrite:false})); s.userData = {cv, t}; draw(cv.getContext('2d')); t.needsUpdate = true; return s;
+}
+function _qMark(){
+  const s = _qSprite(64, 64, c=>{ c.fillStyle = '#ffd24a'; c.strokeStyle = '#4a3000'; c.lineWidth = 4; c.beginPath(); c.arc(32, 32, 27, 0, 6.283); c.fill(); c.stroke(); c.fillStyle = '#3a2400'; c.font = 'bold 42px sans-serif'; c.textAlign = 'center'; c.fillText('！', 32, 47); });
+  s.scale.set(.7, .7, 1); scene.add(s); return s;
+}
+function _qEggBar(q){
+  const u = q.bar.userData, c = u.cv.getContext('2d'); c.clearRect(0, 0, 128, 40);
+  c.font = 'bold 20px sans-serif'; c.textAlign = 'center'; c.lineWidth = 4; c.strokeStyle = '#000'; c.strokeText('卵', 64, 18); c.fillStyle = '#fff'; c.fillText('卵', 64, 18);
+  c.fillStyle = 'rgba(0,0,0,.65)'; c.fillRect(8, 24, 112, 12); c.fillStyle = q.hp > 4 ? '#6ee06e' : '#ff6a4a'; c.fillRect(10, 26, 108*Math.max(0, q.hp)/Q_EGG_HP, 8); u.t.needsUpdate = true;
+}
+function _qLay(q){                                                     // 卵を産む
+  const n = q.nest, g = new THREE.Group(), y = heightAt(n.x, n.z);
+  const sand = new THREE.Mesh(new THREE.TorusGeometry(.5, .11, 8, 24), new THREE.MeshPhongMaterial({color:0xc9b27c, shininess:4})); sand.rotation.x = Math.PI/2; sand.scale.z = .6; sand.position.y = .02; g.add(sand);
+  const eg = new THREE.SphereGeometry(.11, 14, 10), em = new THREE.MeshPhongMaterial({color:0xf6f1e2, shininess:36, emissive:0x2a2820});
+  for(const [ex, ey, ez] of [[0,.1,0],[.2,.09,.05],[-.2,.09,.02],[.08,.09,.2],[-.1,.09,.19],[.09,.09,-.19],[-.11,.09,-.18],[.02,.24,.04],[-.06,.23,-.08]]){ const m = new THREE.Mesh(eg, em); m.position.set(ex, ey, ez); m.castShadow = true; g.add(m); }
+  g.position.set(n.x, y, n.z); scene.add(g); q.egg = g;
+  q.bar = _qSprite(128, 40, ()=>{}); q.bar.scale.set(1.3, .41, 1); q.bar.position.set(n.x, y + 1.1, n.z); scene.add(q.bar); _qEggBar(q);
+  q.state = 'guard'; q.spawnT = 12;
+  const c = q.turtle; if(c && !c.dead){ c.hold = false; c.rest = 0; c.tt = 0; c.q = null; }
+}
+function _qEnd(q){
+  for(const o of [q.egg, q.bar, q.mark]) if(o) scene.remove(o);
+  const c = q.turtle; if(c && c.q === q){ c.q = null; c.hold = false; c.tt = 0; c.rest = 0; }
+  for(const r of q.raiders) r.c.raidCd = 0;
+  const i = QUESTS.indexOf(q); if(i >= 0) QUESTS.splice(i, 1);
+}
+function _qNest(c){                                                    // 近くの乾いた砂浜
+  for(let r=2;r<=60;r+=2) for(let a=0;a<24;a++){
+    const t = a/24*6.283, x = c.x + Math.cos(t)*r, z = c.z + Math.sin(t)*r, sd = seaD(x, z);
+    if(sd < -2 && sd > -SAND_W + 8 && crabOK(x, z)) return {x, z};
+  }
+  return null;
+}
+function _qHatch(q){                                                   // 夜明け: 子ガメが生まれて海へ向かう
+  const n = 4 + Math.floor(Math.random()*4), p = q.nest;
+  for(let i=0;i<n;i++){
+    const x = p.x + (Math.random() - .5)*1.6, z = p.z + (Math.random() - .5)*1.6, b = makeSea('turtle', x, z);
+    b.full = b.baseScale; b.baseScale = Q_BABY; b.g.scale.setScalar(Q_BABY); b.baby = {age:0}; b.hold = true; b.spdK = 2.4; b.y = heightAt(x, z) + .02; b.g.position.y = b.y; b.h = Math.atan2(SEA_DIR.x, SEA_DIR.z) + (Math.random() - .5)*.5;
+  }
+  inv.jade = (inv.jade || 0) + 1; addScore(Q_SCORE); burst(new THREE.Vector3(p.x, heightAt(p.x, p.z) + .4, p.z), 0xfff3d0, 24, 3); Snd.sfx('coin');
+  toast(`子ガメが${n}匹生まれた！ +${Q_SCORE}　翡翠を手に入れた`); renderGear(); if(bagOpen) renderBag();
+}
+function _qRaidSpawn(q){
+  const n = q.nest, boar = Math.random() < .5;
+  for(let i=0;i<40;i++){
+    const a = Math.random()*6.283, r = 16 + Math.random()*10, x = n.x + Math.cos(a)*r, z = n.z + Math.sin(a)*r;
+    if(Math.hypot(x - player.pos.x, z - player.pos.z) < 8 || (boar ? heightAt(x, z) < WATER + .4 : !crabOK(x, z))) continue;
+    q.raiders.push({c: boar ? makeBoar(x, z) : makeCrab(x, z), boar}); return;
+  }
+}
+function _qRaid(q, dt){                                                // カニとイノシシは卵をねらう。プレイヤーが近ければ、そちらと戦う
+  const n = q.nest;
+  for(let i=q.raiders.length-1;i>=0;i--){
+    const {c, boar} = q.raiders[i]; if(c.dead || c.gone){ q.raiders.splice(i, 1); continue; }
+    const dp = Math.hypot(player.pos.x - c.x, player.pos.z - c.z), dx = n.x - c.x, dz = n.z - c.z, d = Math.hypot(dx, dz), reach = boar ? 2.2 : 2.6;
+    const engaged = !pstat.dead && (boar ? (c.provoked || c.state !== 'wander' || dp < 9) : (c.aggro > 0 || dp < 9));
+    c.raidCd = Math.max(0, (c.raidCd || 0) - dt);
+    if(engaged) continue;
+    if(d > reach){ c.tx = n.x; c.tz = n.z; c.tt = 9; if(boar) c.rootT = 0; else c.rest = 0; continue; }
+    const th = Math.atan2(dx, dz);
+    if(boar){ c.rootT = .5; c.tt = 9; c.h = th; } else { c.rest = .5; c.tt = .5; c.yaw = th; }
+    if(c.raidCd <= 0){
+      c.raidCd = 1.6; if(!boar) c.snap = .3;
+      q.hp -= boar ? c.atk : CRAB_ATK; _qEggBar(q); burst(new THREE.Vector3(n.x, heightAt(n.x, n.z) + .3, n.z), 0xf6f1e2, 10, 2); Snd.sfx('hit', .7);
+    }
+  }
+}
+function updateQuest(dt, active){
+  if(!active) return;
+  let dDay = _q.prevTod === null ? 0 : ((tod - _q.prevTod) % 1 + 1) % 1; if(dDay > .5) dDay = 0; _q.prevTod = tod;
+  for(const b of seaMobs){ if(!b.baby || b.dead) continue;                          // 子ガメは海へ向かい、丸一日で大人になる
+    b.baby.age += dDay; const k = Math.min(1, b.baby.age); b.baseScale = Q_BABY + (b.full - Q_BABY)*k; b.g.scale.setScalar(b.baseScale);
+    if(b.hold){ if(WATER - heightAt(b.x, b.z) > .6){ b.hold = false; b.tt = 0; } else { b.tx = b.x + SEA_DIR.x*12; b.tz = b.z + SEA_DIR.z*12; b.tt = 3; b.rest = 0; } }
+    if(k >= 1) b.baby = null;
+  }
+  const inW = tod >= Q_FROM && tod < Q_TO; if(inW && !_q.inW) _q.night++; _q.inW = inW;
+  if(inW) for(const c of seaMobs){                                                   // 抽選（1匹につき一晩に一度）
+    if(c.sp !== 'turtle' || c.dead || c.gone || c.baby || c.q || c.qNight === _q.night) continue;
+    c.qNight = _q.night; if(Math.random() >= Q_CHANCE) continue;
+    const nest = _qNest(c); if(!nest) continue;
+    const q = {state:'ask', turtle:c, nest, hp:Q_EGG_HP, raiders:[], t:0, away:0, mark:_qMark()}; c.q = q; QUESTS.push(q);
+  }
+  for(let i=QUESTS.length-1;i>=0;i--){
+    const q = QUESTS[i], c = q.turtle;
+    if(q.state !== 'guard' && (!c || c.dead || c.gone)){ _qEnd(q); continue; }
+    if(q.mark) q.mark.position.set(c.x, c.y + 1.3, c.z);
+    if(q.state === 'ask'){ if(!inW) _qEnd(q); continue; }
+    const dawn = tod >= .25 && tod < Q_FROM;
+    if(q.state === 'go'){
+      q.t += dt; const d = Math.hypot(q.nest.x - c.x, q.nest.z - c.z); c.tx = q.nest.x; c.tz = q.nest.z; c.tt = 5; c.rest = d < 2.2 ? 1 : 0;
+      if(d < 2.2 || q.t > 30 || dawn) _qLay(q);
+      continue;
+    }
+    if(q.hp <= 0){ toast('卵が壊されてしまった'); Snd.sfx('squish'); _qEnd(q); continue; }
+    if(dawn){ _qHatch(q); _qEnd(q); continue; }
+    if(Math.hypot(player.pos.x - q.nest.x, player.pos.z - q.nest.z) > 100){ q.away += dt; if(q.away >= 12){ q.away = 0; q.hp -= 1; _qEggBar(q); } continue; }      // 離れている間は守れない
+    q.spawnT -= dt; if(q.spawnT <= 0){ q.spawnT = 30; if(q.raiders.length < 2) _qRaidSpawn(q); }
+    _qRaid(q, dt);
+  }
+}
+function _qNear(){
+  if(!playing || bagOpen || pstat.dead) return null;
+  return QUESTS.find(q=> q.state === 'ask' && Math.hypot(q.turtle.x - player.pos.x, q.turtle.z - player.pos.z) < 4.5 && Math.abs(player.pos.y - EYE - q.turtle.y) < 3) || null;
+}
+function questHint(){ return !talkOpen && _qNear() ? 'F キーで話す（ウミガメ）' : ''; }
+function tryQuest(){
+  const q = _qNear(); if(!q) return false;
+  talkOpen = true; bagOpen = true; for(const k in keys) keys[k] = false;
+  if(!_q.el){ _q.el = document.createElement('div'); _q.el.style.cssText = 'position:fixed;left:50%;bottom:7%;transform:translateX(-50%);width:min(660px,92vw);background:rgba(26,19,10,.94);border:2px solid #b8893a;border-radius:12px;color:#f4e8d0;font:16px/1.7 sans-serif;padding:16px 22px;z-index:45'; document.body.appendChild(_q.el); }
+  const btn = 'margin:10px 10px 0 0;padding:8px 16px;font:15px sans-serif;border-radius:8px;border:1px solid #b8893a;background:#4a3418;color:#fff3d6;cursor:pointer';
+  _q.el.innerHTML = `<div style="color:#ffd27a;font-weight:700;margin-bottom:2px">ウミガメ</div><div>「今夜、この浜で卵を産みたいのです。夜が明けるまで、守ってくれませんか」</div><button id="qYes" style="${btn}">引き受ける</button><button id="qNo" style="${btn}">断る</button>`;
+  _q.el.style.display = 'block';
+  const close = ()=>{ _q.el.style.display = 'none'; talkOpen = false; bagOpen = false; };
+  document.getElementById('qYes').onclick = ()=>{ close(); if(QUESTS.indexOf(q) < 0 || q.state !== 'ask') return; q.state = 'go'; q.t = 0; scene.remove(q.mark); q.mark = null; q.turtle.hold = true; q.turtle.spdK = 2.5; q.turtle.rest = 0; };
+  document.getElementById('qNo').onclick = ()=>{ close(); _qEnd(q); };
+  return true;
+}
+function jadeIcon(){                                                   // 翡翠（勾玉）の絵
+  if(_q.jade) return _q.jade;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 96; const c = cv.getContext('2d');
+  const g = c.createRadialGradient(36, 30, 6, 50, 52, 48); g.addColorStop(0, '#d9ffe6'); g.addColorStop(.4, '#4fc98a'); g.addColorStop(1, '#146b48');
+  c.fillStyle = g; c.strokeStyle = '#0d4a32'; c.lineWidth = 3;
+  c.beginPath(); c.arc(48, 38, 28, Math.PI, 0); c.bezierCurveTo(76, 68, 56, 86, 28, 82); c.bezierCurveTo(48, 72, 52, 60, 48, 52); c.arc(34, 44, 15, .5, Math.PI); c.closePath(); c.fill(); c.stroke();
+  c.fillStyle = '#10251c'; c.beginPath(); c.arc(50, 30, 6, 0, 6.283); c.fill();
+  return _q.jade = cv.toDataURL();
+}
+
 function trySleep(){
   const f = nearFuton(); if(!f) return false;
   if(typeof nearestChest === 'function' && nearestChest()) return false;
@@ -13038,6 +13198,7 @@ function trySleep(){
   sleepFrac = SLEEP_FRAC; startSleep(); return true;
 }
 function startSleep(){
+  if(questGuarding()){ toast('卵を守っている間は眠れない'); return; }
   sleepT = 0; if(!sleepEl){ sleepEl = document.createElement('div'); sleepEl.style.cssText = 'position:fixed;inset:0;background:#05060c;opacity:0;pointer-events:none;z-index:50;display:flex;align-items:center;justify-content:center;color:#9aa8c8;font:600 34px sans-serif;letter-spacing:.3em;transition:none'; sleepEl.textContent = 'Zzz…'; document.body.appendChild(sleepEl); }
   return true;
 }
@@ -14481,7 +14642,7 @@ function updateCombat(dt, t){
   for(let i=horses.length-1;i>=0;i--) if(horses[i].gone) horses.splice(i,1);
   for(let i=rabbits.length-1;i>=0;i--) if(rabbits[i].gone) rabbits.splice(i,1);
   updateSeaAll(dt, t, playing && !bagOpen); updateEnvLife(dt, t); updateSpiders(dt, t, playing && !bagOpen); updateOnis(dt, t, playing && !bagOpen); updateWitches(dt, t, playing && !bagOpen); shoreTick(dt, t); updateBow(dt, t);
-  updateMermaids(dt, t); updateDrops(dt, t); fsUpdate(dt, t); takoRot(dt, playing && !bagOpen); updateTakos(dt, t, playing && !bagOpen); updateManaBits(dt, t); takoWear(t); updateBedSheepAll(dt, t, playing && !bagOpen);
+  updateMermaids(dt, t); updateDrops(dt, t); fsUpdate(dt, t); takoRot(dt, playing && !bagOpen); updateQuest(dt, playing && !bagOpen); updateTakos(dt, t, playing && !bagOpen); updateManaBits(dt, t); takoWear(t); updateBedSheepAll(dt, t, playing && !bagOpen);
   for(let i=boars.length-1;i>=0;i--) if(boars[i].gone) boars.splice(i,1);
   for(let i=slimes.length-1;i>=0;i--) if(slimes[i].gone) slimes.splice(i,1);
   for(let i=skeletons.length-1;i>=0;i--) if(skeletons[i].gone) skeletons.splice(i,1);
@@ -14573,7 +14734,7 @@ addEventListener('keydown', e=>{
   if(e.code==='Escape' && bagOpen){ toggleBag(false); return; }
   if(e.code==='Escape' && playing) setPlaying(false);
   if(e.code==='KeyB' || e.code==='KeyI') toggleBag();
-  if(e.code==='KeyF'){ if(!tryBedSheep() && !trySleep()){ if(!tryTalk() && !tryHarvest()) tryOpenChest(); } }
+  if(e.code==='KeyF'){ if(!tryQuest() && !tryBedSheep() && !trySleep()){ if(!tryTalk() && !tryHarvest()) tryOpenChest(); } }
   if(e.code==='KeyN') hud.dataset.muted = Snd.toggleMute() ? '1' : '';
 });
 addEventListener('mousemove', e=>{
@@ -14737,7 +14898,7 @@ let skinId = 'male'; try{ skinId = localStorage.getItem('grass_skin') === 'femal
 const skinRigs = {};
 let eyeHex = 'default', bustS = 1, eyeShape = 'std', hairColor = 'default', sailorRibbon = '#c7141f';
 try{ eyeHex = localStorage.getItem('grass_eye') || 'default'; bustS = Math.max(0, Math.min(2.6, +localStorage.getItem('grass_bust'))); if(!(bustS >= 0) || localStorage.getItem('grass_bust') === null) bustS = 1; }catch(e){}
-const GAME_VERSION = '6.8.1 テスト';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
+const GAME_VERSION = '6.8.2 テスト';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
 let outfitId = 'default', accHP = false, accGL = false;
 const DESIGN_DEFAULT = {
   blazer:{jacket:'#131317', ribbon:'#c7141f', button:'#d9b333', pattern:'check', skirtBase:'#292930', skirtLine:'#454550', skirtAccent:'#611c2b'},
@@ -15287,7 +15448,7 @@ function update(dt){
   const sprint = keys.ShiftLeft || keys.ShiftRight;
   const wading = !_cvDry && !(ride.horse && (ride.horse.ray || ride.horse.dolphin)) && heightAt(player.pos.x, player.pos.z) < WATER - .05;     // 水に浸かると歩みが遅くなる
   let fx = (keys.KeyW||keys.ArrowUp ?1:0) - (keys.KeyS||keys.ArrowDown ?1:0);
-  const speed = ride.horse ? (ride.horse.dolphin ? (sprint ? 17 : 10) : ride.horse.ray ? (sprint ? 26 : 15) : (sprint ? 19 : 11)) * (wading ? .6 : 1) * (fx < 0 ? .25 : 1) : (sprint ? 11 : 6) * (wading ? .55 : 1);       // 馬に乗ると高速（ふだんの約2〜3倍）
+  const speed = ride.horse ? (ride.horse.dolphin ? (sprint ? 17 : 10) : ride.horse.ray ? (sprint ? 26 : 15) : (sprint ? 19 : 11)) * (wading ? .6 : 1) * (fx < 0 ? .25 : 1) : (sprint ? 11 : 6) * .85 * (wading ? .55 : 1);       // 馬に乗ると高速（ふだんの約2〜3倍）
   let sx = (keys.KeyD||keys.ArrowRight ?1:0) - (keys.KeyA||keys.ArrowLeft ?1:0);
   const len = Math.hypot(fx,sx) || 1;
   const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
