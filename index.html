@@ -6611,6 +6611,7 @@ const Snd = (()=>{
       else if(kind === 'boar'){ burst(.7, 900, .22, 'bandpass', 0, 2); tone(110, 70, .5, .2, 'sawtooth'); for(let i=0;i<3;i++) burst(.05, 2200, .2, 'bandpass', .55+i*.09, 4); }     // 威嚇: 「シュー」+ 低いうなり + 「カッカッ」
       else if(kind === 'bear'){ tone(120, 62, .75, .26, 'sawtooth'); tone(88, 50, .8, .2, 'square'); burst(.55, 420, .26, 'lowpass', 0, 1); }                              // グオォ
       else if(kind === 'spore'){ burst(.5, 1600, .2, 'bandpass', 0, 1.2); tone(520, 190, .3, .1, 'sine'); }                                             // ボフッ
+      else if(kind === 'frog'){ const f = rnd(430, 560); for(let c=0;c<3;c++) for(let i=0;i<9;i++){ const d = c*.4 + i*.03, k = 1 + .012*i; tone(f*k, f*k*.86, .024, .075, 'sawtooth', d); tone(f*2.3*k, f*2*k, .018, .03, 'square', d); burst(.016, f*3, .07, 'bandpass', d, 3); } }
       else if(kind === 'boarSnort'){ burst(.18, 700, .22, 'lowpass', 0, 1); tone(180, 90, .15, .12, 'sawtooth'); }                                                                      // ブフッ（鼻息）
       else if(kind === 'neigh'){ tone(620,1250,.2,.16,'sawtooth'); tone(1250,1100,.25,.14,'sawtooth',.18); tone(1100,420,.5,.15,'sawtooth',.42); tone(1850,900,.6,.05,'square',.2); burst(.5,2400,.07,'bandpass',.1,1.5); }      // ヒヒーン
       else if(kind === 'snort'){ burst(.35,900,.22,'lowpass',0,1); tone(140,90,.25,.08,'sawtooth'); }                                                                                                   // ブルルッ（鼻息）
@@ -7661,44 +7662,88 @@ const fPetalTex = (()=>{                                               // 花び
 const fMats = FLOWER_VAR.map(v=>({p1:new THREE.MeshPhongMaterial({color:v.petal, map:fPetalTex, shininess:28, side:THREE.DoubleSide}), p2:new THREE.MeshPhongMaterial({color:v.back, map:fPetalTex, shininess:20, side:THREE.DoubleSide}), ctr:new THREE.MeshPhongMaterial({color:v.ctr, shininess:6})}));
 const fGreen = new THREE.MeshPhongMaterial({color:0x3f8a2e, shininess:14}), fGreenD = new THREE.MeshPhongMaterial({color:0x2c6422, shininess:8}), fRoot = new THREE.MeshPhongMaterial({color:0x5b4a2a, shininess:4});
 const fEyeW = new THREE.MeshPhongMaterial({color:0xfaf6e8, shininess:80}), fEyeB = new THREE.MeshPhongMaterial({color:0x080606, shininess:120, specular:0xffffff}), fTooth = new THREE.MeshPhongMaterial({color:0xf4efe0, shininess:50});
+// 人食い花: 肉厚の花びら（ラフレシアのような斑点）の中央に、とげの歯が並ぶ大きな口。つるの足と、とげのあるつるの腕。目はない
+var _meat = [];
+function _meatMats(vi){
+  if(_meat[vi]) return _meat[vi];
+  const base = vi ? '#8e1420' : '#c2561a', wart = vi ? '#f2b7a0' : '#ffe2a0', r = mulberry(31 + vi);
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256; const c = cv.getContext('2d');
+  c.fillStyle = base; c.fillRect(0, 0, 256, 256);
+  for(let i=0;i<1400;i++){ c.fillStyle = r() < .6 ? 'rgba(40,0,0,.16)' : 'rgba(255,190,150,.12)'; c.beginPath(); c.arc(r()*256, r()*256, 1 + r()*3, 0, 6.283); c.fill(); }
+  for(let i=0;i<70;i++){ const x = r()*256, y = r()*256, s = 3 + r()*9; c.fillStyle = 'rgba(30,0,0,.35)'; c.beginPath(); c.arc(x, y + 1.5, s*1.25, 0, 6.283); c.fill(); c.fillStyle = wart; c.beginPath(); c.arc(x, y, s*.8, 0, 6.283); c.fill(); }
+  const t = new THREE.CanvasTexture(cv); t.anisotropy = 4;
+  // 花びらは、まだらのない無地（根もとが濃く、先へ明るい。縦の筋）
+  const pv = document.createElement('canvas'); pv.width = pv.height = 128; const q = pv.getContext('2d'), gr = q.createLinearGradient(0, 128, 0, 0);
+  gr.addColorStop(0, vi ? '#5a0a12' : '#8a360c'); gr.addColorStop(.55, base); gr.addColorStop(1, vi ? '#c22a36' : '#ee8a24'); q.fillStyle = gr; q.fillRect(0, 0, 128, 128);
+  q.strokeStyle = 'rgba(40,0,0,.18)'; q.lineWidth = 1.5; for(let i=0;i<9;i++){ const x = 12 + i*13; q.beginPath(); q.moveTo(64 + (x - 64)*.25, 128); q.quadraticCurveTo(x, 70, x, 4); q.stroke(); }
+  const pt = new THREE.CanvasTexture(pv); pt.anisotropy = 4;
+  return _meat[vi] = {
+    petal:new THREE.MeshPhongMaterial({map:pt, shininess:30, specular:0x552222, side:THREE.DoubleSide}),
+    shell:new THREE.MeshPhongMaterial({map:t, shininess:45, specular:0x664433}),
+    maw:new THREE.MeshPhongMaterial({color:0x4a0612, shininess:80, specular:0x883344, side:THREE.BackSide}),
+    lip:new THREE.MeshPhongMaterial({color:vi ? 0x6b0d22 : 0x8c2a14, shininess:90, specular:0xaa6666}),
+    tongue:new THREE.MeshPhongMaterial({color:0xb4364c, shininess:110, specular:0xffaaaa}),
+    drool:new THREE.MeshPhongMaterial({color:0xd8ffb0, transparent:true, opacity:.6, shininess:140, specular:0xffffff})
+  };
+}
+function _meatPetal(len, wid){                                         // 厚みのある花びら（先が反り返る）
+  const n = 12, m = 8, pos = [], uv = [], idx = [];
+  for(let i=0;i<=n;i++){ const u = i/n, w = wid*Math.sin(Math.PI*(.14 + .78*u))*(u > .9 ? (1 - u)*8 + .2 : 1);
+    for(let j=0;j<=m;j++){ const v = j/m*2 - 1; pos.push(v*w, u*len, .07*Math.pow(u, 2.4) - .045*v*v + .012*Math.sin(u*9 + v*5)); uv.push(j/m, u); } }
+  for(let i=0;i<n;i++) for(let j=0;j<m;j++){ const a = i*(m+1) + j, b = a + m + 1; idx.push(a, a+1, b, a+1, b+1, b); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
 function buildFlowerMon(vi){
-  const V = FLOWER_VAR[vi], M = fMats[vi], g = new THREE.Group(), body = new THREE.Group(), P = {body}; g.add(body);
-  const mesh = (geo, mat, x,y,z, par)=>{ const m = new THREE.Mesh(geo, mat); m.position.set(x,y,z); (par||body).add(m); return m; };
-  const stalk = mesh(new THREE.CylinderGeometry(.07,.105,.78,10).translate(0,.39,0), fGreen, 0,.5,0); P.stalk = stalk;           // 茎
-  mesh(new THREE.SphereGeometry(.125,12,9), fGreen, 0,.55,0).scale.set(1,.8,1);                                               // 根もとのふくらみ
+  const M = _meatMats(vi), g = new THREE.Group(), body = new THREE.Group(), P = {body}; g.add(body);
+  const V = (x, y, z)=> new THREE.Vector3(x, y, z), sph = new THREE.SphereGeometry(1, 16, 12);
+  const mesh = (geo, mat, x, y, z, par)=>{ const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); (par || body).add(m); return m; };
+  const tube = (pts, r0, r1, mat, par)=>{ const g2 = taperTube(pts, r0, r1, 1, null, 9); return mesh(g2, mat, 0, 0, 0, par); };
+  const vine = new THREE.MeshPhongMaterial({color:0x3f6a22, shininess:20, side:THREE.DoubleSide}), vineD = new THREE.MeshPhongMaterial({color:0x274a18, shininess:12, side:THREE.DoubleSide}), thorn = new THREE.ConeGeometry(.018, .09, 5);
+  const thorns = (pts, r, n, par)=>{ const cur = new THREE.CatmullRomCurve3(pts); for(let i=0;i<n;i++){ const u = (i + .5)/n, p = cur.getPoint(u), a = i*2.4, d = V(Math.cos(a), .2, Math.sin(a)).normalize(), t = mesh(thorn, fTooth, p.x + d.x*r, p.y + d.y*r, p.z + d.z*r, par); t.quaternion.setFromUnitVectors(V(0, 1, 0), d); t.scale.setScalar(.6); } };
+  // 茎（ねじれた2本のつる）とふくらんだ根もと
+  const s1 = [V(0, .46, 0), V(.07, .7, -.05), V(-.05, .95, -.09), V(0, 1.22, -.06)], s2 = [V(.02, .46, .02), V(-.08, .72, .02), V(.06, .98, -.04), V(0, 1.22, -.04)];
+  P.stalk = tube(s1, .085, .07, vine); tube(s2, .06, .045, vineD); thorns(s1, .075, 8);
+  mesh(sph, vineD, 0, .52, 0).scale.set(.17, .14, .17);
   P.legs = [];
-  for(const sg of [-1,1]){                                             // 根っこの足（二本）
-    const pv = new THREE.Group(); pv.position.set(sg*.1,.56,0); body.add(pv);
-    mesh(new THREE.CylinderGeometry(.055,.04,.3,7).translate(0,-.15,0), fRoot, 0,0,0, pv);
-    const lo = new THREE.Group(); lo.position.y = -.3; pv.add(lo);
-    mesh(new THREE.CylinderGeometry(.04,.028,.26,7).translate(0,-.13,0), fRoot, 0,0,0, lo);
-    for(let k=-1;k<=1;k++){ const t = mesh(new THREE.ConeGeometry(.022,.15,5).rotateX(Math.PI/2), fRoot, k*.04,-.27,.07, lo); t.rotation.y = k*.35; }   // 根のつま先
+  for(const sg of [-1, 1]){                                            // つるの足
+    const pv = new THREE.Group(); pv.position.set(sg*.11, .54, 0); body.add(pv);
+    tube([V(0, 0, 0), V(sg*.08, -.14, .03), V(sg*.05, -.28, 0)], .065, .045, vineD, pv);
+    const lo = new THREE.Group(); lo.position.set(sg*.05, -.28, 0); pv.add(lo);
+    tube([V(0, 0, 0), V(sg*.02, -.13, -.05), V(sg*.03, -.25, .01)], .045, .032, vine, lo);
+    for(let k=0;k<4;k++){ const a = sg*.3 + (k - 1.5)*.85; tube([V(sg*.03, -.24, 0), V(sg*.03 + Math.sin(a)*.1, -.23, Math.cos(a)*.1), V(sg*.03 + Math.sin(a)*.19, -.26, Math.cos(a)*.19)], .028, .006, vineD, lo); }
     P.legs.push({pv, lo});
   }
+  for(let i=0;i<7;i++){ const a = i/7*6.283 + .3, l = mesh(_meatPetal(.34, .09), vine, Math.cos(a)*.1, .53, Math.sin(a)*.1); l.rotation.order = 'YXZ'; l.rotation.set(1.95, Math.PI/2 - a, 0); }   // 根もとの葉
   P.arms = [];
-  for(const sg of [-1,1]){                                             // 葉っぱの腕
-    const sh = new THREE.Group(); sh.position.set(sg*.1,1.0,0); body.add(sh);
-    const leaf = mesh(new THREE.SphereGeometry(1,10,8), fGreenD, sg*.2,-.08,0, sh); leaf.scale.set(.23,.03,.085); leaf.rotation.z = -sg*.35;
+  for(const sg of [-1, 1]){                                            // とげのあるつるの腕。先は葉のはさみ
+    const sh = new THREE.Group(); sh.position.set(sg*.06, .98, -.06); body.add(sh);
+    const pts = [V(0, 0, 0), V(sg*.24, .06, -.03), V(sg*.42, -.12, .04), V(sg*.5, -.3, .16)];
+    tube(pts, .045, .014, vine, sh); thorns(pts, .035, 9, sh);
+    for(const k of [-1, 1]){ const l = mesh(_meatPetal(.2, .06), vineD, sg*.5, -.3, .16, sh); l.rotation.set(1.9, 0, -sg*.6 + k*.55); }
     P.arms.push({sh, sg});
   }
-  const head = new THREE.Group(); head.position.set(0,1.33,0); body.add(head); P.head = head;
-  mesh(new THREE.SphereGeometry(1,16,12), M.ctr, 0,0,.02, head).scale.set(.26,.26,.15);                                      // 花の中心（顔）
+  const head = new THREE.Group(); head.position.set(0, 1.36, 0); body.add(head); P.head = head;
   P.petals = new THREE.Group(); head.add(P.petals);
-  for(let ring=0; ring<2; ring++){                                     // 花びら 12枚×2重（後ろの輪は濃く、大きい）
-    const n = 12, r = ring ? .42 : .38;
-    for(let i=0;i<n;i++){
-      const a = (i + ring*.5)/n*Math.PI*2, p = new THREE.Mesh(SKSPH, ring ? M.p2 : M.p1);
-      p.scale.set(ring ? .105 : .095, ring ? .3 : .26, .02); p.position.set(Math.cos(a)*r, Math.sin(a)*r, ring ? -.08 : -.03); p.rotation.z = a - Math.PI/2; p.rotation.x = ring ? .12 : -.2; P.petals.add(p);
-    }
+  const pg = _meatPetal(.5, .19);
+  for(let i=0;i<5;i++){ const a = i/5*6.283 + 1.5708, p = mesh(pg, M.petal, Math.cos(a)*.17, Math.sin(a)*.17, -.14, P.petals); p.rotation.order = 'ZXY'; p.rotation.set(.16, 0, a - Math.PI/2); }   // 大きな5枚の花びら
+  for(let i=0;i<5;i++){ const a = i/5*6.283 + 2.2, p = mesh(_meatPetal(.42, .09), vineD, Math.cos(a)*.14, Math.sin(a)*.14, -.19, P.petals); p.rotation.order = 'ZXY'; p.rotation.set(-.1, 0, a - Math.PI/2); }   // がく
+  // 口: 上下に開く二枚のあご。内側は濃い赤、ふちにとげの歯
+  P.jaws = [];
+  const R = .27;
+  for(const sg of [1, -1]){
+    const jaw = new THREE.Group(); jaw.position.set(0, 0, -.14); head.add(jaw);
+    const half = new THREE.SphereGeometry(R, 24, 12, 0, 6.2832, 0, Math.PI/2); if(sg < 0) half.rotateX(Math.PI);
+    const shell = mesh(half, M.shell, 0, 0, .2, jaw); shell.scale.set(1.08, .78, 1.05);
+    const inner = mesh(half, M.maw, 0, 0, .2, jaw); inner.scale.set(1.0, .68, .97);
+    const lip = mesh(new THREE.TorusGeometry(R, .028, 8, 36), M.lip, 0, 0, .2, jaw); lip.rotation.x = Math.PI/2; lip.scale.set(1.06, 1.03, 1);
+    for(let i=0;i<22;i++){ const a = i/22*6.2832 + (sg > 0 ? 0 : .14), x = Math.cos(a)*R*1.01, z = Math.sin(a)*R*.99; if(z < -.14) continue;
+      const len = z > .12 ? .12 : .08, t = mesh(new THREE.ConeGeometry(.022, len, 6), fTooth, x*.97, -sg*len*.4, .2 + z*.97, jaw); t.rotation.set(sg*-.22*Math.sin(a) + (sg > 0 ? Math.PI : 0), 0, sg*.22*Math.cos(a)); }
+    if(sg < 0){ tube([V(0, -.08, .06), V(0, -.1, .26), V(.02, -.05, .43), V(.03, -.12, .55)], .05, .016, M.tongue, jaw);
+      for(const [x, z, l] of [[-.11, .43, .13], [.14, .4, .09]]) mesh(sph, M.drool, x, -.04 - l/2, z, jaw).scale.set(.008, l/2, .008); }
+    P.jaws.push({j:jaw, sg});
   }
-  for(let i=0;i<8;i++){ const a = i/8*Math.PI*2, c = mesh(new THREE.ConeGeometry(.04,.16,5), fGreenD, Math.cos(a)*.14, Math.sin(a)*.14, -.14, head); c.rotation.x = -Math.PI/2; }   // がく
-  for(const sg of [-1,1]){                                             // 顔: 白い目、黒い瞳、つり上がった眉
-    mesh(new THREE.SphereGeometry(1,12,9), fEyeW, sg*.1,.05,.15, head).scale.set(.06,.07,.04);
-    mesh(new THREE.SphereGeometry(1,10,8), fEyeB, sg*.095,.045,.185, head).scale.set(.03,.034,.02);
-    const br = mesh(new THREE.BoxGeometry(.13,.024,.02), fEyeB, sg*.1,.135,.16, head); br.rotation.z = -sg*.5;
-  }
-  const mouth = mesh(new THREE.TorusGeometry(.085,.016,6,14,Math.PI), fEyeB, 0,-.1,.15, head); mouth.scale.set(1,.7,1); P.mouth = mouth;      // への字の口
-  for(let i=0;i<4;i++){ const x = -.054 + i*.036; mesh(new THREE.ConeGeometry(.012,.04,4).rotateX(Math.PI), fTooth, x, -.118, .157, head); }   // 牙
+  mesh(sph, new THREE.MeshBasicMaterial({color:0x1a0206}), 0, 0, -.06, head).scale.set(.15, .11, .06);             // のどの奥
+  for(const j of P.jaws) j.j.rotation.x = -j.sg*.3;
   g.traverse(o=>{ if(o.isMesh) o.castShadow = true; });
   return {g, P};
 }
@@ -7760,7 +7805,8 @@ function updateFlower(s, dt, t){
   P.head.rotation.z = Math.sin(t*2.2 + s.z)*.08 + Math.sin(s.gph)*.05*amp; P.head.rotation.x = s.atkT >= 0 ? -.2 : .08*Math.sin(t*3.1 + s.x);
   P.petals.rotation.z = Math.sin(t*1.3 + s.x)*.06 + (s.aggro ? Math.sin(t*14)*.04 : 0);
   for(const a of P.arms){ a.sh.rotation.z = a.sg*(.15 + .5*run*Math.abs(sw) + (s.aggro ? .3 : 0)); a.sh.rotation.x = (a.sg > 0 ? sw : -sw)*.5*amp; }
-  P.mouth.scale.y = .7 + (s.atkT >= 0 ? .9 : 0);
+  const open = s.atkT >= 0 ? (s.atkT < .36 ? .3 + .65*s.atkT/.36 : s.atkT < .6 ? .04 : .3) : s.aggro ? .48 + .16*Math.sin(t*5 + s.x) : .24 + .08*Math.sin(t*1.8 + s.x);
+  for(const j of P.jaws) j.j.rotation.x = -j.sg*open;
   s.g.position.set(s.x, s.y, s.z);
   const sc = s.flash > 0 ? s.baseScale*1.06 : s.baseScale; s.g.scale.setScalar(sc);
 }
@@ -9064,13 +9110,13 @@ function spawnSeaNear(nfNow){
   if(seaD(px,pz) < -260) return;                                                                    // 海から遠いときは出ない
   const r0 = Math.random(), sp = r0 < .1 ? 'turtle' : r0 < .46 ? 'aji' : r0 < .78 ? 'saba' : r0 < .9 ? 'tai' : 'hirame';
   const n = SCHOOLERS[sp] ? 3 + Math.floor(Math.random()*8) : 1;                                    // 群れは3〜10匹
-  if(n > 1 && nfNow + n > 136) return;
+  if(n > 1 && nfNow + n > 200) return;
   const beachT = sp === 'turtle' && Math.random() < .4;                                            // ウミガメの一部は浜辺で日なたぼっこ
   const deep = !beachT && Math.random() < .4;                                                      // 4割は沖の深いところに現れる
   for(let i=0;i<80;i++){
-    const a = Math.random() < .6 ? Math.atan2(SEA_DIR.z, SEA_DIR.x) + rndS(-1.3,1.3) : rndS(0,6.283), r = rndS(NO_SPAWN,139), bx = px + Math.cos(a)*r, bz = pz + Math.sin(a)*r;     // 海のほうを中心に配置
-    const push = deep && i < 50 ? rndS(70,190) - seaD(bx,bz) : 0, x = bx + SEA_DIR.x*push, z = bz + SEA_DIR.z*push;
-    const pd = Math.hypot(x-px, z-pz); if(pd < NO_SPAWN + 4 || pd > 175 || !seaOK(sp,x,z) || (sp === 'turtle' && (beachT ? (heightAt(x,z) < WATER + .3 || seaD(x,z) > 2) : (WATER - heightAt(x,z) < 1.2 || seaD(x,z) < 3))) || seaMobs.some(m=>!m.dead && Math.hypot(m.x-x, m.z-z) < 3)) continue;
+    const a = Math.random() < .6 ? Math.atan2(SEA_DIR.z, SEA_DIR.x) + rndS(-1.3,1.3) : rndS(0,6.283), r = rndS(NO_SPAWN,190), bx = px + Math.cos(a)*r, bz = pz + Math.sin(a)*r;     // 海のほうを中心に配置
+    const push = deep && i < 50 ? rndS(70,260) - seaD(bx,bz) : 0, x = bx + SEA_DIR.x*push, z = bz + SEA_DIR.z*push;
+    const pd = Math.hypot(x-px, z-pz); if(pd < NO_SPAWN + 4 || pd > 235 || !seaOK(sp,x,z) || (sp === 'turtle' && (beachT ? (heightAt(x,z) < WATER + .3 || seaD(x,z) > 2) : (WATER - heightAt(x,z) < 1.2 || seaD(x,z) < 3))) || seaMobs.some(m=>!m.dead && Math.hypot(m.x-x, m.z-z) < 3)) continue;
     const lead = makeSea(sp,x,z);
     if(deep){ lead.deep = true; lead.lvl = rndS(.65,1); }                                           // 深場の魚は底の近くを泳ぐ
     const sink = m=>{ const hb = heightAt(m.x, m.z); if(!turtle2(sp)) m.y = sp === 'hirame' ? hb + .03 : Math.max(hb + .5, WATER - .5 - m.lvl*Math.max(0, WATER - hb - 1.4)); else if(m.deep) m.y = hb + .9; m.g.position.y = m.y; };
@@ -9193,7 +9239,7 @@ function updateSeaAll(dt, t, active){
   for(const c of seaMobs){
     if(c.gone) continue;
     if(c.dead) updateSea(c, dt, t);
-    else if(!c.q && Math.hypot(c.x-player.pos.x, c.z-player.pos.z) > 185){ scene.remove(c.g); c.gone = true; }
+    else if(!c.q && Math.hypot(c.x-player.pos.x, c.z-player.pos.z) > 250){ scene.remove(c.g); c.gone = true; }
     else if(active) updateSea(c, dt, t);
   }
   if(active) for(const arr of [rabbits, flowers]) for(const m of arr){                                 // 砂浜には花のモンスターもうさぎもいない（遠くで浜に入ったものは消える）
@@ -9202,7 +9248,7 @@ function updateSeaAll(dt, t, active){
   if(!active) return;
   seaSpawnT -= dt; let nf = 0, nt = 0;
   for(const c of seaMobs){ if(c.dead) continue; if(c.sp === 'turtle') nt++; else nf++; }
-  if(seaSpawnT <= 0 && (nf < 128 || nt < 6)){ spawnSeaNear(nf); seaSpawnT = (nf < 20) ? .15 : .4; }
+  if(seaSpawnT <= 0 && (nf < 190 || nt < 6)){ spawnSeaNear(nf); seaSpawnT = (nf < 20) ? .15 : .4; }
 }
 
 // ===== 海藻（ワカメ・昆布）と砂浜のバイオームの飾り（patch14 が index.html に差し込む）=====
@@ -13191,6 +13237,113 @@ function jadeIcon(){                                                   // 翡翠
   return _q.jade = cv.toDataURL();
 }
 
+// ===== 川べりのカエル（環境生物・攻撃できない）。トノサマガエルの体つき: 緑と水色 =====
+var frogs = [], _frg = {T:0, proto:{}};
+const FROG_MAX = 16;
+function _frogSkin(base, spot, line){                                  // 背の模様: 不ぞろいの黒っぽい斑と、背中線
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256; const c = cv.getContext('2d'), r = mulberry(77);
+  c.fillStyle = base; c.fillRect(0, 0, 256, 256);
+  for(let i=0;i<900;i++){ c.fillStyle = r() < .5 ? 'rgba(255,255,255,.08)' : 'rgba(0,0,0,.09)'; c.beginPath(); c.arc(r()*256, r()*256, 1 + r()*2.4, 0, 6.283); c.fill(); }
+  c.fillStyle = spot; for(let i=0;i<46;i++){ const x = r()*256, y = r()*256; c.beginPath(); c.ellipse(x, y, 4 + r()*11, 3 + r()*8, r()*3, 0, 6.283); c.fill(); }
+  c.fillStyle = line; c.fillRect(186, 0, 12, 256);                      // u=.75 が体の真上
+  for(const x of [158, 226]) c.fillRect(x, 0, 6, 256);                  // 左右の背側の隆起
+  const t = new THREE.CanvasTexture(cv); t.anisotropy = 4; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+function _frogProto(kind){
+  if(_frg.proto[kind]) return _frg.proto[kind];
+  const C = kind === 'blue' ? {base:'#63bcd6', spot:'rgba(16,62,86,.82)', line:'#dff6ff', limb:0x58afca, dark:0x1f5a70, belly:0xeef8f6}
+                            : {base:'#5f9a2c', spot:'rgba(24,34,10,.85)', line:'#cfe56a', limb:0x6a9a34, dark:0x2e3d12, belly:0xf0eed2};
+  const skin = new THREE.MeshPhongMaterial({map:_frogSkin(C.base, C.spot, C.line), shininess:60, specular:0x55665a}), limb = new THREE.MeshPhongMaterial({color:C.limb, shininess:55, specular:0x44554a}),
+        dark = new THREE.MeshPhongMaterial({color:C.dark, shininess:40}), belly = new THREE.MeshPhongMaterial({color:C.belly, shininess:50}),
+        gold = new THREE.MeshPhongMaterial({color:0xd8a62a, shininess:120, specular:0xffffff}), black = new THREE.MeshPhongMaterial({color:0x080806, shininess:140, specular:0xffffff});
+  const g = new THREE.Group(), body = new THREE.Group(); body.name = 'body'; g.add(body);
+  const sph = new THREE.SphereGeometry(1, 20, 14), Z = sph.clone().rotateX(Math.PI/2);       // 前後を軸にした球（模様の u=.75 が真上）
+  const el = (par, m, rx, ry, rz, x, y, z, geo)=>{ const o = new THREE.Mesh(geo || sph, m); o.scale.set(rx, ry, rz); o.position.set(x, y, z); par.add(o); return o; };
+  const torso = new THREE.Group(); torso.position.set(0, .075, -.01); torso.rotation.x = -.34; body.add(torso);      // すわった姿勢（胸を上げる）
+  el(torso, skin, .066, .05, .105, 0, 0, 0, Z);                          // 胴
+  el(torso, skin, .045, .03, .06, 0, -.004, -.082, Z);                   // 腰
+  el(torso, belly, .058, .034, .095, 0, -.022, .006);
+  el(torso, skin, .056, .034, .062, 0, .008, .092, Z);                   // 頭
+  el(torso, skin, .034, .022, .042, 0, .006, .134, Z);                   // とがりぎみの吻
+  el(torso, belly, .046, .018, .062, 0, -.016, .1);                      // のど
+  el(torso, dark, .047, .003, .056, 0, -.0055, .103);                    // 口の線
+  const sac = new THREE.Group(); sac.name = 'sac'; torso.add(sac);
+  for(const s of [-1, 1]){
+    el(torso, skin, .022, .02, .024, s*.031, .034, .092);                // 目の盛り上がり
+    el(torso, gold, .017, .017, .017, s*.039, .042, .096);
+    el(torso, black, .0045, .0075, .014, s*.0545, .043, .098);           // 横長の瞳
+    el(torso, dark, .003, .016, .016, s*.052, .012, .066);               // 鼓膜
+    el(torso, black, .0035, .0035, .0035, s*.012, .022, .16);           // 鼻孔
+    el(sac, new THREE.MeshPhongMaterial({color:0xdcdcc8, transparent:true, opacity:.9, shininess:90}), .02, .02, .02, s*.052, -.014, .075);   // ほおの鳴嚢（左右一対）
+  }
+  const V = (x, y, z)=> new THREE.Vector3(x, y, z);
+  const bone = (par, a, b, r0, r1, m)=>{ const d = b.clone().sub(a), o = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, d.length(), 9), m); o.position.copy(a).addScaledVector(d, .5); o.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize()); par.add(o); el(par, m, r1, r1, r1, b.x, b.y, b.z); return o; };
+  for(const s of [-1, 1]){
+    // 前あし: 4本指
+    bone(body, V(s*.042, .072, .056), V(s*.074, .042, .044), .017, .012, limb);
+    bone(body, V(s*.074, .042, .044), V(s*.062, .008, .082), .012, .007, limb);
+    for(let k=0;k<4;k++){ const a = (-.7 + k*.45)*s + s*.1; bone(body, V(s*.062, .008, .082), V(s*.062 + Math.sin(a)*.03, .003, .082 + Math.cos(a)*.03), .004, .0025, limb); }
+    // 後ろあし: 長い もも・すね・足を折りたたむ。水かきのある5本指
+    const leg = new THREE.Group(); leg.name = s < 0 ? 'legL' : 'legR'; leg.position.set(s*.036, .05, -.085); body.add(leg);
+    const O = V(s*.036, .05, -.085), P = (x, y, z)=> V(s*x, y, z).sub(O);
+    const hip = P(.036, .05, -.085), knee = P(.128, .05, -.002), heel = P(.07, .022, -.112), foot = P(.112, .008, -.055);
+    bone(leg, hip, knee, .027, .014, skin); bone(leg, knee, heel, .017, .009, limb); bone(leg, heel, foot, .009, .006, limb);
+    const tips = [];
+    for(let k=0;k<5;k++){ const a = (-.5 + k*.32)*s + s*.55, len = [.034,.047,.062,.076,.05][k], tip = V(foot.x + Math.sin(a)*len, foot.y - .004, foot.z + Math.cos(a)*len); tips.push(tip); bone(leg, foot, tip, .0042, .0022, limb); }
+    const web = new THREE.BufferGeometry(), pos = [];
+    for(let k=0;k<4;k++){ const a = tips[k].clone().lerp(foot, .22), b = tips[k+1].clone().lerp(foot, .22); pos.push(foot.x, foot.y, foot.z, a.x, a.y, a.z, b.x, b.y, b.z); }
+    web.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); web.computeVertexNormals();
+    const wm = new THREE.Mesh(web, new THREE.MeshPhongMaterial({color:C.dark, transparent:true, opacity:.7, side:THREE.DoubleSide})); leg.add(wm);
+  }
+  g.traverse(o=>{ if(o.isMesh) o.castShadow = true; });
+  return _frg.proto[kind] = g;
+}
+function makeFrog(x, z, kind){
+  const g = _frogProto(kind || (Math.random() < .6 ? 'green' : 'blue')).clone(true), sc = rndS(1.25, 1.7); g.scale.setScalar(sc); scene.add(g);
+  const f = {g, sc, body:g.getObjectByName('body'), legs:[g.getObjectByName('legL'), g.getObjectByName('legR')], sac:g.getObjectByName('sac'), x, z, y:0, h:Math.random()*6.283, hop:null, wait:rndS(1, 6), call:-1, callT:rndS(1, 9), ph:Math.random()*6};
+  f.sac.visible = false; f.y = Math.max(heightAt(x, z), WATER - .03); g.position.set(x, f.y, z); g.rotation.y = f.h; frogs.push(f); return f;
+}
+function _frogSpot(x, z){ const hb = heightAt(x, z); return riverLat(x, z) < 20 && hb > WATER - .9 && hb < WATER + 1.1 && seaD(x, z) < -SAND_W; }
+function _frogSpawn(){
+  const s0 = riverAlong(player.pos.x, player.pos.z);
+  for(let i=0;i<30;i++){
+    const s = s0 + rndS(-55, 55), side = Math.random() < .5 ? -1 : 1;
+    for(let off=4;off<=16;off+=.7){
+      const p = riverPt(s, side*off), hb = heightAt(p.x, p.z);
+      if(hb < (Math.random() < .3 ? WATER - .15 : WATER + .02) || hb > WATER + .7 || !_frogSpot(p.x, p.z)) continue;
+      const d = Math.hypot(p.x - player.pos.x, p.z - player.pos.z); if(d < 8 || d > 60) break;
+      makeFrog(p.x, p.z); return;
+    }
+  }
+}
+function updateFrogs(dt, t, active){
+  if(!active) return;
+  _frg.T -= dt; if(_frg.T <= 0){ _frg.T = .7; if(frogs.length < FROG_MAX && riverLat(player.pos.x, player.pos.z) < 90) _frogSpawn(); }
+  for(let i=frogs.length-1;i>=0;i--){
+    const f = frogs[i], d = Math.hypot(f.x - player.pos.x, f.z - player.pos.z);
+    if(d > 80){ scene.remove(f.g); frogs.splice(i, 1); continue; }
+    f.g.visible = d < 45;
+    const swim = heightAt(f.x, f.z) < WATER - .04;
+    f.wait -= dt;
+    if(!f.hop && (f.wait <= 0 || d < 2.5 && f.wait < 3)){                  // ときどき跳ねる（近づくと逃げる）
+      const away = d < 2.5 ? Math.atan2(f.x - player.pos.x, f.z - player.pos.z) : f.h + rndS(-1.4, 1.4);
+      for(let k=0;k<8;k++){ const a = away + (k ? rndS(-2.5, 2.5) : 0), r = d < 2.5 ? rndS(1.2, 2) : rndS(.5, 1.3), x = f.x + Math.sin(a)*r, z = f.z + Math.cos(a)*r;
+        if(!_frogSpot(x, z)) continue; f.h = a; f.hop = {t:0, x0:f.x, z0:f.z, x, z}; break; }
+      f.wait = rndS(3, 9);
+    }
+    let lift = 0, kick = 0;
+    if(f.hop){ const H = f.hop; H.t += dt/.42; const u = Math.min(1, H.t); f.x = H.x0 + (H.x - H.x0)*u; f.z = H.z0 + (H.z - H.z0)*u; lift = Math.sin(u*Math.PI)*.35; kick = Math.sin(Math.min(1, u*1.3)*Math.PI);
+      if(u >= 1){ f.hop = null; if(heightAt(f.x, f.z) < WATER - .04 && d < 30) burst(new THREE.Vector3(f.x, WATER, f.z), 0xdff4ff, 6, 1.2); } }
+    f.y = Math.max(heightAt(f.x, f.z), WATER - .05*f.sc);                   // 水の上では、目と背を出して浮かぶ
+    f.g.position.set(f.x, f.y + lift + (swim && !f.hop ? Math.sin(t*2 + f.ph)*.008 : 0), f.z);
+    f.g.rotation.y = f.h; f.body.rotation.x = -kick*.35;
+    for(const L of f.legs){ L.scale.set(1 - .45*kick, 1, 1 + .5*kick); L.position.z = -.085 - .05*kick; }
+    f.callT -= dt;
+    if(f.callT <= 0 && !f.hop){ f.call = 0; f.callT = (tod > .72 || tod < .25) ? rndS(3, 9) : rndS(8, 20); if(d < 40) mobVoice(f.x, f.z, 'frog', 40); }
+    if(f.call >= 0){ f.call += dt; const on = f.call < 1.1 && (f.call % .4) < .28; f.sac.visible = on; if(on){ const k = 1 + .25*Math.sin(f.call*90); for(const m of f.sac.children) m.scale.setScalar(.022*k); } if(f.call > 1.2){ f.call = -1; f.sac.visible = false; } }
+  }
+}
+
 function trySleep(){
   const f = nearFuton(); if(!f) return false;
   if(typeof nearestChest === 'function' && nearestChest()) return false;
@@ -14642,7 +14795,7 @@ function updateCombat(dt, t){
   for(let i=horses.length-1;i>=0;i--) if(horses[i].gone) horses.splice(i,1);
   for(let i=rabbits.length-1;i>=0;i--) if(rabbits[i].gone) rabbits.splice(i,1);
   updateSeaAll(dt, t, playing && !bagOpen); updateEnvLife(dt, t); updateSpiders(dt, t, playing && !bagOpen); updateOnis(dt, t, playing && !bagOpen); updateWitches(dt, t, playing && !bagOpen); shoreTick(dt, t); updateBow(dt, t);
-  updateMermaids(dt, t); updateDrops(dt, t); fsUpdate(dt, t); takoRot(dt, playing && !bagOpen); updateQuest(dt, playing && !bagOpen); updateTakos(dt, t, playing && !bagOpen); updateManaBits(dt, t); takoWear(t); updateBedSheepAll(dt, t, playing && !bagOpen);
+  updateMermaids(dt, t); updateDrops(dt, t); fsUpdate(dt, t); takoRot(dt, playing && !bagOpen); updateFrogs(dt, t, playing && !bagOpen); updateQuest(dt, playing && !bagOpen); updateTakos(dt, t, playing && !bagOpen); updateManaBits(dt, t); takoWear(t); updateBedSheepAll(dt, t, playing && !bagOpen);
   for(let i=boars.length-1;i>=0;i--) if(boars[i].gone) boars.splice(i,1);
   for(let i=slimes.length-1;i>=0;i--) if(slimes[i].gone) slimes.splice(i,1);
   for(let i=skeletons.length-1;i>=0;i--) if(skeletons[i].gone) skeletons.splice(i,1);
@@ -16948,7 +17101,7 @@ function _pfState(){ return _pf || (_pf = {t:0, roots:new Set(), fr:new THREE.Fr
 function _pfLists(){                                                       // [一覧, 描く距離]
   const out = [], add = (get, lim)=>{ try{ const a = get(); if(a) out.push([a, lim]); }catch(e){} };
   add(()=> spiders, 65); add(()=> birds, 75); add(()=> rfish, 40); add(()=> butterflies, 45); add(()=> flowers, 90); add(()=> matangos, 90); add(()=> slimes, 100);
-  add(()=> boars, 110); add(()=> goblins, 110); add(()=> bears, 120); add(()=> skeletons, 110); add(()=> crabs, 100); add(()=> witches, 150); add(()=> onis, 180); add(()=> horses, 130); add(()=> seaMobs.filter(c=> c.sp !== 'turtle'), 60); add(()=> seaMobs.filter(c=> c.sp === 'turtle'), 90); add(()=> crayfish, 60); add(()=> rabbits, 80); add(()=> dolphins, 160);
+  add(()=> boars, 110); add(()=> goblins, 110); add(()=> bears, 120); add(()=> skeletons, 110); add(()=> crabs, 100); add(()=> witches, 150); add(()=> onis, 180); add(()=> horses, 130); add(()=> seaMobs.filter(c=> c.sp !== 'turtle'), 80); add(()=> seaMobs.filter(c=> c.sp === 'turtle'), 90); add(()=> crayfish, 60); add(()=> rabbits, 80); add(()=> dolphins, 160);
   return out;
 }
 function _pfFar(){                                                           // まとめずに、遠くだけ描かないもの（人の姿の体はそのまま）
