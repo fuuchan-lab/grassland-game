@@ -94,6 +94,8 @@
   #setpanel .snote.err{color:#ff9a8a;opacity:1}
   #setpanel #setclose{display:block;margin:16px auto 0}
   #setbtn{margin:4px 0 8px}
+  #privlink{margin:4px 0 8px;font-size:12px}
+  #privlink a{color:#fff;opacity:.85;text-shadow:0 1px 4px #0008}
   #touch{display:none;position:fixed;inset:0;z-index:15;pointer-events:none;-webkit-user-select:none;user-select:none;touch-action:none}
   #touch *{-webkit-tap-highlight-color:transparent}
   #tjoy{position:absolute;left:22px;bottom:70px;width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.14);border:2px solid rgba(255,255,255,.4);pointer-events:auto;touch-action:none}
@@ -269,6 +271,7 @@
   <div id="avsum"></div>
   <div id="cloudbar" class="cloud"></div>
   <div class="seed" id="seed"></div>
+  <div id="privlink"><a href="https://www.doitmyself.net/grassland/guide.html" target="_blank" rel="noopener" onclick="event.stopPropagation()" onpointerdown="event.stopPropagation()" onmousedown="event.stopPropagation()" onkeydown="event.stopPropagation()">遊び方</a>　<a href="https://www.doitmyself.net/grassland/privacy.html" target="_blank" rel="noopener" onclick="event.stopPropagation()" onpointerdown="event.stopPropagation()" onmousedown="event.stopPropagation()" onkeydown="event.stopPropagation()">プライバシーポリシー</a></div>
   <div class="keys">
     <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>移動</span>
     <span><kbd>Shift</kbd>ダッシュ</span>
@@ -16250,14 +16253,14 @@ let skinId = 'male'; try{ skinId = localStorage.getItem('grass_skin') === 'femal
 const skinRigs = {};
 let eyeHex = 'default', bustS = 1, eyeShape = 'std', hairColor = 'default', sailorRibbon = '#c7141f';
 try{ eyeHex = localStorage.getItem('grass_eye') || 'default'; bustS = Math.max(0, Math.min(2.6, +localStorage.getItem('grass_bust'))); if(!(bustS >= 0) || localStorage.getItem('grass_bust') === null) bustS = 1; }catch(e){}
-const GAME_VERSION = '7.2';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
+const GAME_VERSION = '7.3';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
 // ---------- Google ログイン＋Google ドライブへの保存（アバター・デザイン・ハイスコア）----------
 // LeadLog と同じ方式（Google Identity Services のトークン方式、スコープは drive.file）。
 // ログインすると、そのアカウントのドライブの「異世界冒険譚」フォルダーに isekai-save.json を作り、
 // アバターなどが変わるたびに自動で上書きする。別の端末で同じアカウントにログインすれば、同じキャラクターになる。
 // ログインしなくても、これまでどおり端末（localStorage）に保存される。
 (function(){
-  const CLIENT_ID = '863708069436-8tecsivi7koq5hpurr1g5ha1tk7bmmq2.apps.googleusercontent.com';   // 公開されるID（秘密ではない）。「異世界冒険譚 Web」専用の OAuth クライアント。「承認済みの JavaScript 生成元」に https://fuuchan-lab.github.io が必要
+  const CLIENT_ID = '863708069436-8tecsivi7koq5hpurr1g5ha1tk7bmmq2.apps.googleusercontent.com';   // 公開されるID（秘密ではない）。「異世界冒険譚 Web」専用の OAuth クライアント。「承認済みの JavaScript 生成元」に https://grassland.doitmyself.net が必要
   const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
   const SCOPE = DRIVE_SCOPE + ' https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email';
   const FOLDER = '異世界冒険譚', FILE = 'isekai-save.json';
@@ -16451,7 +16454,7 @@ const GAME_VERSION = '7.2';   // 更新のたびに 0.1 ずつ上げる（1.0 �
   const LANG_KEY = 'grass_lang';
   // 文字列まるごとが一致したときだけ使う（短い語が、別の語の一部を壊さないように）
   const EXACT = {
-    '異世界冒険譚':'Isekai Adventure', '⚔ 異世界冒険譚':'⚔ Isekai Adventure', 'はじめる':'Start', '再開する':'Resume', 'つづきから':'Continue',
+    '異世界冒険譚':'Isekai Adventure', '⚔ 異世界冒険譚':'⚔ Isekai Adventure', 'はじめる':'Start', '遊び方':'How to play', 'プライバシーポリシー':'Privacy Policy', '再開する':'Resume', 'つづきから':'Continue',
     '性別を選ぶ':'Choose gender', '🧑 男性':'🧑 Male', '👩 女性':'👩 Female', '男性':'Male', '女性':'Female',
     '🎒 バッグ':'🎒 Bag', 'バッグ':'Bag', '✕ 閉じる (B)':'✕ Close (B)', '金貨':'Gold', 'F キーで宝箱を開ける':'Press F to open the chest',
     'キャラクター作成':'Character Creator', '目の色':'Eye color', '髪の色':'Hair color', '目の形':'Eye shape', '標準':'Standard', 'つり目':'Upturned', 'たれ目':'Droopy', '丸目':'Round', '細目':'Narrow', '大きめ':'Large',
