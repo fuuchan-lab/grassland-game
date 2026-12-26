@@ -32,7 +32,6 @@ rep("if(active) for(const arr of [rabbits, flowers])", `if(active){ let keep = 0
     if(d < 60 && keep < 1){ keep++; continue; }
     if(d > 35){ scene.remove(b.g); b.gone = true; } } }
   if(active) for(const arr of [rabbits, flowers])`);
-rep("const n = q.nest, boar = Math.random() < .5;", "const n = q.nest, boar = Math.random() < .25;");          // クエストで卵を襲うのも、カニを多めに
 
 // ---- 人魚の歌: イルカは降ろさず、乗ったまま引き寄せる ----
 rep("Q.on = true; Q.m = near; if(ride.horse){", "Q.on = true; Q.m = near; if(ride.horse && !ride.horse.dolphin){");
