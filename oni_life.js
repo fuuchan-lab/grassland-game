@@ -1,5 +1,5 @@
 // ===== 鬼（赤鬼）と、村の釣瓶井戸（patch45 が index.html に差し込む）=====
-// 見た目の参考（日本の鬼）: 頭に角が2本（牛の角＝丑寅＝鬼門）、乱れた髪、大きな牙、肌は赤、虎の皮の腰布、突起のついた鉄の金棒
+// 見た目の参考（日本の鬼）: 頭に角が2本（牛の角＝丑寅＝鬼門）、ちぢれた髪、大きな牙、鋭い爪と三本指（絵巻）、肌は赤、猪の毛皮の腰布、突起のついた鉄の金棒
 //   https://ja.wikipedia.org/wiki/%E9%AC%BC  /  https://daily-drops.com/articles/oni-origin
 // 釣瓶井戸の参考: 石や木の井筒（井桁）、両わきの柱と梁・屋根（井戸屋形）、梁に吊るした滑車、綱の両端に付けた木の釣瓶桶（2個で1組）
 //   https://online.bunka.go.jp/heritages/detail/234271  /  https://www.hirahaku.jp/hakubutsukan_archive/minzoku/00000065/24.html
@@ -21,10 +21,11 @@ const _onIronTex = _onCv(256, 256, (c, w, h)=>{                                 
   for(let i=0;i<40;i++){ c.fillStyle = `rgba(${rndS(110,150)|0},${rndS(60,80)|0},30,${rndS(.12,.35)})`; c.beginPath(); c.arc(rndS(0,w), rndS(0,h), rndS(2,12), 0, 6.3); c.fill(); }
   for(let i=0;i<12;i++){ c.fillStyle = `rgba(80,10,10,${rndS(.15,.4)})`; c.beginPath(); c.arc(rndS(0,w), rndS(0,h*.6), rndS(3,10), 0, 6.3); c.fill(); }
 });
-const _onTiger = _onCv(256, 128, (c, w, h)=>{                                                           // 虎の毛皮: 黄に黒の縞、毛並みのざらつき
-  c.fillStyle = '#e0a41e'; c.fillRect(0,0,w,h);
-  for(let i=0;i<14;i++){ const x = i*(w/14) + rndS(-3,3); c.fillStyle = '#16100c'; c.beginPath(); c.moveTo(x,0); c.quadraticCurveTo(x + rndS(-9,9), h*.4, x + rndS(-6,6), h*.75); c.quadraticCurveTo(x + rndS(-3,8), h*.9, x + rndS(0,4), h); c.lineTo(x + rndS(7,12), h); c.quadraticCurveTo(x + rndS(10,16), h*.5, x + rndS(8,12), 0); c.fill(); }
-  for(let i=0;i<1800;i++){ c.strokeStyle = `rgba(${Math.random()<.5?'255,235,170':'60,30,0'},${rndS(.06,.2)})`; c.lineWidth = .8; const x = rndS(0,w), y = rndS(0,h); c.beginPath(); c.moveTo(x,y); c.lineTo(x + rndS(-1,1), y + rndS(3,8)); c.stroke(); }
+const _onBoar = _onCv(256, 128, (c, w, h)=>{                                                            // 猪の毛皮: こげ茶の剛毛、背すじは黒っぽい
+  c.fillStyle = '#5a4230'; c.fillRect(0,0,w,h);
+  for(let i=0;i<4200;i++){ const x = rndS(0,w), y = rndS(-8,h), mane = Math.abs(x - w*.25) < 16 || Math.abs(x - w*.75) < 16, k = Math.random();
+    c.strokeStyle = k < .4 ? `rgba(20,12,8,${rndS(.35,.8)})` : k < .8 ? `rgba(120,92,64,${rndS(.25,.6)})` : `rgba(200,176,140,${rndS(.2,.5)})`; if(mane && k < .8) c.strokeStyle = 'rgba(16,10,6,.8)';
+    c.lineWidth = rndS(.6,1.5); c.beginPath(); c.moveTo(x,y); c.lineTo(x + rndS(-2.5,2.5), y + rndS(6,15)); c.stroke(); }
 });
 const _onHornTex = _onCv(64, 128, (c, w, h)=>{ c.fillStyle = '#d9cdb0'; c.fillRect(0,0,w,h); for(let i=0;i<40;i++){ c.strokeStyle = `rgba(${Math.random()<.5?'90,70,40':'255,250,235'},${rndS(.08,.28)})`; c.lineWidth = rndS(.6,2); const x = rndS(0,w); c.beginPath(); c.moveTo(x,0); c.lineTo(x + rndS(-3,3), h); c.stroke(); } for(let i=0;i<8;i++){ c.fillStyle = 'rgba(70,50,30,.16)'; c.fillRect(0, rndS(0,h), w, rndS(1,3)); } });
 const _onM = {
@@ -37,7 +38,7 @@ const _onM = {
   iron:new THREE.MeshPhongMaterial({color:0xb4b4bc, map:_onIronTex, bumpMap:_onIronTex, bumpScale:.05, shininess:55, specular:0x8a8a90}),
   stud:new THREE.MeshPhongMaterial({color:0xd0d0d8, map:_onIronTex, shininess:80, specular:0xbbbbbb}),
   leather:new THREE.MeshPhongMaterial({color:0x4a3020, shininess:8}),
-  tiger:new THREE.MeshPhongMaterial({map:_onTiger, bumpMap:_onTiger, bumpScale:.03, side:THREE.DoubleSide, color:0xffffff, shininess:4}),
+  boar:new THREE.MeshPhongMaterial({map:_onBoar, bumpMap:_onBoar, bumpScale:.08, side:THREE.DoubleSide, color:0xffffff, shininess:4}),
   tooth:new THREE.MeshPhongMaterial({color:0xf2e8c8, shininess:50, specular:0x777766}),
   nail:new THREE.MeshPhongMaterial({color:0x1a0e0a, shininess:30}),
   rope:new THREE.MeshLambertMaterial({color:0x8a6a3a}),
@@ -46,16 +47,17 @@ const _OS = new THREE.SphereGeometry(1, 20, 14), _OC = new THREE.CylinderGeometr
 function buildOni(){
   // 体型は、鍛え上げたボディビルダー（8頭身ちかい逆三角形・太い首・広い肩・細い腰・長い脚）を参考にする。全高 約2.0（×baseScale）
   const g = new THREE.Group(), body = new THREE.Group(), legRoot = new THREE.Group(); body.position.y = legRoot.position.y = .98; g.add(legRoot); g.add(body);
-  const SK = new Set([_onM.skin, _onM.skinD, _onM.iron, _onM.tiger]);
+  const SK = new Set([_onM.skin, _onM.skinD, _onM.iron, _onM.boar]);
   const M = (geo, mat, x, y, z, par, sx=1, sy=1, sz=1)=>{ const o = new THREE.Mesh(geo, mat); o.position.set(x,y,z); o.scale.set(sx,sy,sz); o.castShadow = SK.has(mat); (par || body).add(o); return o; };
   const tap = (rT, rB, len, mat, par, x, y, z)=> M(new THREE.CylinderGeometry(rT, rB, len, 16), mat, x, y, z, par);
-  // ---- 腰・虎皮の腰布（大きめに作って縮める）----
+  // ---- 腰・猪の毛皮の腰布（大きめに作って縮める）----
   const lc = new THREE.Group(); lc.scale.setScalar(.54); body.add(lc);
   M(_OS,_onM.skin,0,0,0,lc,.34,.2,.27);
-  { const geo = new THREE.CylinderGeometry(.36,.52,.55,30,5,true), p = geo.attributes.position; for(let i=0;i<p.count;i++){ const a = Math.atan2(p.getZ(i), p.getX(i)), y = p.getY(i), f = 1 + Math.sin(a*9)*.035*(.5 - y) + Math.sin(a*17 + 1)*.015; p.setX(i, p.getX(i)*f); p.setZ(i, p.getZ(i)*f); if(y < -.2) p.setY(i, y - Math.abs(Math.sin(a*11))*.05); } geo.computeVertexNormals(); M(geo, _onM.tiger, 0,-.2,0, lc); }
-  for(let k=0;k<26;k++){ const a = k/26*6.283, t = M(new THREE.ConeGeometry(.05,.13,5).rotateX(Math.PI), _onM.tiger, Math.cos(a)*.545, -.52, Math.sin(a)*.545, lc); t.rotation.y = -a; }
+  { const geo = new THREE.CylinderGeometry(.36,.5,.55,40,6,true), p = geo.attributes.position; for(let i=0;i<p.count;i++){ const a = Math.atan2(p.getZ(i), p.getX(i)), y = p.getY(i), f = 1 + Math.sin(a*7)*.05*(.5 - y) + Math.sin(a*19 + 1)*.02; p.setX(i, p.getX(i)*f); p.setZ(i, p.getZ(i)*f); if(y < -.2) p.setY(i, y - Math.abs(Math.sin(a*2.5))*.13 - Math.abs(Math.sin(a*13))*.04); } geo.computeVertexNormals(); M(geo, _onM.boar, 0,-.2,0, lc); }   // 裾は皮の形のまま不ぞろい
+  for(let k=0;k<90;k++){ const a = k*2.39996, v = (k%9)/9, r = .38 + v*.15, t = M(new THREE.ConeGeometry(.016,.13,4).rotateX(Math.PI), _onM.boar, Math.cos(a)*r, .03 - v*.55, Math.sin(a)*r, lc); t.rotation.set(-Math.sin(a)*.22, 0, Math.cos(a)*.22); }   // 逆立つ剛毛
   const belt = M(new THREE.TorusGeometry(.36,.04,8,30), _onM.rope, 0,.1,0, lc); belt.rotation.x = Math.PI/2; belt.scale.set(1,1.2,1);
-  M(_OS,_onM.rope,0,.1,.43,lc,.08,.08,.06); for(const sg of [-1,1]) M(new THREE.CylinderGeometry(.02,.016,.32,6), _onM.rope, sg*.06,-.08,.43, lc).rotation.z = sg*.15;
+  M(_OS,_onM.rope,0,.1,.43,lc,.08,.08,.06); for(const sg of [-1,1]){ const tk = M(new THREE.TorusGeometry(.085,.022,8,14,Math.PI*.8), _onM.tooth, sg*.1,.11,.46, lc); tk.rotation.z = sg > 0 ? -.4 : Math.PI + .4 - Math.PI*.8; }   // 留め具は猪の牙
+  for(const sg of [-1,1]) M(new THREE.CylinderGeometry(.02,.016,.32,6), _onM.rope, sg*.06,-.08,.43, lc).rotation.z = sg*.15;
   // ---- 胴（腰が細く、胸が広い逆三角形）----
   const torso = new THREE.Group(); torso.position.y = .06; body.add(torso);
   M(_OS,_onM.skin,0,.06,.0,torso,.17,.11,.12);                                                           // くびれた腰
@@ -82,23 +84,24 @@ function buildOni(){
     const hb = M(new THREE.BoxGeometry(.15,.022,.05), _onM.hair, sg*.1,.128,.235,head); hb.rotation.set(.1, sg*.18, -sg*.32);
     M(_OS,_onM.skin,sg*.16,-.035,.17,head,.09,.075,.075);
     M(_OS,_onM.skinD,sg*.09,.048,.218,head,.062,.045,.04);
-    M(_OS,_onM.eye,sg*.09,.044,.226,head,.05,.037,.034);
-    M(_OS,_onM.pupil,sg*.09,.044,.26,head,.02,.025,.007);
-    M(_OS,_onM.glint,sg*.082,.056,.266,head,.006,.006,.004);
-    const lid = M(_OS,_onM.skin,sg*.09,.07,.23,head,.052,.022,.04); lid.rotation.z = -sg*.38;
+    M(_OS,_onM.tooth,sg*.095,.046,.228,head,.066,.056,.042);                                             // ぎょろりと飛び出した丸い目
+    M(_OS,_onM.eye,sg*.092,.044,.263,head,.036,.036,.012);
+    M(_OS,_onM.pupil,sg*.09,.044,.273,head,.015,.019,.005);
+    M(_OS,_onM.glint,sg*.081,.056,.278,head,.008,.008,.004);
+    const lid = M(_OS,_onM.skin,sg*.095,.092,.236,head,.068,.022,.046); lid.rotation.z = -sg*.38;
     M(_OS,_onM.skin,sg*.27,-.01,-.01,head,.03,.08,.06);
     const ear = M(new THREE.ConeGeometry(.045,.13,6), _onM.skin, sg*.285,.05,-.02, head); ear.rotation.z = -sg*1.0;
-    M(_OS,_onM.skin,sg*.042,-.082,.258,head,.032,.026,.03);
-    M(_OS,_onM.mouth,sg*.026,-.09,.287,head,.014,.01,.01);
+    M(_OS,_onM.skin,sg*.058,-.07,.262,head,.048,.036,.04);
+    M(_OS,_onM.mouth,sg*.042,-.083,.297,head,.018,.012,.012);
     M(_OS,_onM.skinD,sg*.07,-.075,.235,head,.012,.04,.01).rotation.z = sg*.5;
   }
   M(_OS,_onM.skin,0,-.012,.25,head,.056,.09,.06);
-  M(_OS,_onM.skin,0,-.065,.272,head,.066,.05,.055);
+  M(_OS,_onM.skin,0,-.058,.278,head,.07,.048,.056);
   M(_OS,_onM.skinD,0,.12,.22,head,.03,.03,.02);
-  M(_OS,_onM.mouth,0,-.135,.2,head,.1,.03,.07);
+  M(_OS,_onM.mouth,0,-.14,.212,head,.15,.042,.072);
   M(_OS,_onM.skin,0,-.116,.222,head,.115,.03,.05);
-  for(let k=-3;k<=3;k++){ const a = k*.17; M(new THREE.ConeGeometry(.0125,.045,5).rotateX(Math.PI), _onM.tooth, Math.sin(a)*.085, -.13, .215 + Math.cos(a)*.03, head); }
-  for(const sg of [-1,1]){ const f = M(new THREE.ConeGeometry(.016,.065,6).rotateX(Math.PI), _onM.tooth, sg*.07,-.135,.228,head); f.rotation.z = sg*.1; }
+  for(let k=-4;k<=4;k++){ M(new THREE.BoxGeometry(.024,.03,.014), _onM.tooth, k*.028, -.12 + k*k*.0011, .285 - k*k*.0024, head).rotation.y = k*.1; }
+  for(const sg of [-1,1]){ const f = M(new THREE.ConeGeometry(.016,.065,6).rotateX(Math.PI), _onM.tooth, sg*.095,-.15,.265,head); f.rotation.z = sg*.12; f.scale.set(1.5,1.5,1.5); }
   const jaw = new THREE.Group(); jaw.position.set(0,-.1,.03); head.add(jaw); jaw.rotation.x = .1;
   M(_OS,_onM.skin,0,-.07,.1,jaw,.2,.095,.15);
   M(_OS,_onM.skin,0,-.1,.205,jaw,.07,.05,.05);
@@ -106,12 +109,12 @@ function buildOni(){
   M(_OS,_onM.skin,0,-.04,.228,jaw,.085,.022,.04);
   for(let k=-2;k<=2;k++){ const a = k*.2; M(new THREE.ConeGeometry(.013,.035,5), _onM.tooth, Math.sin(a)*.075, -.03, .17 + Math.cos(a)*.03, jaw); }
   for(const sg of [-1,1]){
-    const t1 = M(new THREE.ConeGeometry(.03,.1,8).translate(0,.05,0), _onM.tooth, sg*.082,-.03,.205,jaw); t1.rotation.set(-.12, 0, sg*.12);
+    const t1 = M(new THREE.ConeGeometry(.03,.1,8).translate(0,.05,0), _onM.tooth, sg*.082,-.03,.205,jaw); t1.rotation.set(.1, 0, -sg*.2); t1.scale.set(1.3,1.6,1.3); t1.position.set(sg*.125,-.04,.22);
     const t2 = M(new THREE.ConeGeometry(.02,.1,8).translate(0,.05,0), _onM.tooth, sg*.092,.062,.2,jaw); t2.rotation.set(-.35, 0, sg*.2);
   }
-  const hornPts = [[0,0,0,.075],[.03,.12,.01,.062],[.085,.23,.04,.048],[.14,.31,.1,.034],[.17,.37,.18,.016]];
+  const hornPts = [[0,0,0,.078],[.11,.04,0,.064],[.2,.12,.01,.049],[.235,.24,.04,.032],[.2,.34,.08,.007]];     // 牛の角: 横へ張り出して上へ曲がる
   for(const sg of [-1,1]){
-    const hg = new THREE.Group(); hg.position.set(sg*.1,.27,.06); head.add(hg);
+    const hg = new THREE.Group(); hg.position.set(sg*.14,.25,.05); head.add(hg);
     for(let i=0;i<hornPts.length-1;i++){
       const a = hornPts[i], b = hornPts[i+1], A = new THREE.Vector3(sg*a[0],a[1],a[2]), B = new THREE.Vector3(sg*b[0],b[1],b[2]), d = B.clone().sub(A), len = d.length();
       const seg = new THREE.Mesh(new THREE.CylinderGeometry(b[3], a[3], len*1.04, 12), _onM.horn); seg.position.copy(A.clone().add(B).multiplyScalar(.5)); seg.quaternion.setFromUnitVectors(_oUp, d.normalize()); seg.castShadow = true; hg.add(seg);
@@ -119,30 +122,27 @@ function buildOni(){
     }
     M(_OS,_onM.skinD,0,-.01,0,hg,.095,.045,.095);
   }
-  for(let i=0;i<46;i++){                                                                                  // 髪: 後ろと横にたっぷり。顔の前（|a|が大きい側）は額の生えぎわまで
-    const a = rndS(-3.1, 3.1), el = rndS(-.1, 1.25), r = .285, bx = Math.sin(a)*Math.cos(el)*r, by = .05 + Math.sin(el)*r*1.05, bz = -Math.cos(a)*Math.cos(el)*r*.95 + .02;
-    if(Math.abs(a) > 2.2 && el < .65) continue;
-    const dir = new THREE.Vector3(bx, by - .02, bz).normalize(), grp = new THREE.Group(); grp.position.set(bx,by,bz); head.add(grp);
-    const p = new THREE.Vector3(), d = dir.clone(), len = rndS(.07,.15) + (Math.abs(a) < 1.0 ? .07 : 0);
-    for(let k=0;k<4;k++){ const rr = (.05 - k*.009)*rndS(.9,1.15); { const hs = M(_OS,_onM.hair,p.x,p.y,p.z,grp,rr*.8,rr*.8,len*.75); hs.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), d.clone().normalize()); } p.addScaledVector(d, len*.5); d.add(new THREE.Vector3(rndS(-.5,.5), rndS(-.3,.3) - (k > 1 ? .35 : 0), rndS(-.5,.5))).normalize(); }
-  }
+  { const curl = new THREE.TorusGeometry(.03,.0145,6,10);                                                  // ちぢれた髪: 小さな巻き毛をびっしり
+    for(let i=0;i<190;i++){ const y = 1 - (i + .5)/190*1.55, rr = Math.sqrt(1 - y*y), a = i*2.39996, x = Math.sin(a)*rr, z = Math.cos(a)*rr;
+      if(z > .05 && y < .62) continue;                                                                  // 顔にはかけない
+      const c = M(curl, _onM.hair, x*.295, .03 + y*.325, z*.25 - .05, head); c.lookAt(x*3, .03 + y*3, z*3 - .05); c.rotateZ(i*1.7); c.rotateX(rndS(-.6,.6)); c.scale.setScalar(rndS(1.15,1.65)); }
+    for(const sg of [-1,1]) for(let k=0;k<7;k++){ const c = M(curl, _onM.hair, sg*(.245 - k*.033), -.07 - k*.03, .1 + k*.03, head); c.rotation.set(rndS(0,3), rndS(0,3), 0); c.scale.setScalar(.8); } }   // もみあげからあごひげ
   { const sc = M(new THREE.BoxGeometry(.012,.11,.01), _onM.skinD, -.115,.0,.255,head); sc.rotation.set(.1,-.3,.35); M(new THREE.BoxGeometry(.012,.03,.008), _onM.pupil, -.115,.0,.258,head).rotation.set(.1,-.3,.35); }
   // ---- 腕（太い上腕・発達した前腕。腕の長さは人と同じ）----
   const arm = (sg)=>{
-    const sh = new THREE.Group(); sh.position.set(sg*.385,.47,0); torso.add(sh);
-    M(_OS,_onM.skin,0,0,0,sh,.135,.125,.125);                                                                // 三角筋（丸く盛り上がる）
-    tap(.068,.052,.36,_onM.skin,sh,0,-.19,0);
-    M(_OS,_onM.skin,0,-.14,.04,sh,.062,.12,.05); M(_OS,_onM.skin,0,-.15,-.045,sh,.055,.12,.045);        // 上腕二頭筋・三頭筋
+    const sh = new THREE.Group(); sh.position.set(sg*.37,.45,0); torso.add(sh);
+    M(_OS,_onM.skin,-sg*.015,-.012,0,sh,.092,.098,.092);                                                    // 肩（こぶにならないよう、腕の太さに合わせる）
+    tap(.086,.058,.37,_onM.skin,sh,0,-.18,0);                                                                 // 上腕: 肩からひじへなめらかに細く
     const el = new THREE.Group(); el.position.y = -.36; sh.add(el);
-    M(_OS,_onM.skin,0,0,0,el,.056,.056,.056);
-    tap(.062,.04,.3,_onM.skin,el,0,-.155,0); M(_OS,_onM.skin,0,-.07,0,el,.068,.1,.062);                  // 前腕
+    M(_OS,_onM.skin,0,0,0,el,.058,.058,.058);
+    tap(.058,.04,.31,_onM.skin,el,0,-.155,0);                                                                  // 前腕
     const cuff = M(new THREE.TorusGeometry(.047,.012,8,16), _onM.iron, 0,-.27,0,el); cuff.rotation.x = Math.PI/2;     // 鉄の腕輪
     const hand = new THREE.Group(); hand.position.y = -.31; el.add(hand);
     M(_OS,_onM.skin,0,-.03,0,hand,.052,.062,.036);
     return {sh, el, hand};
   };
   const aL = arm(1), aR = arm(-1);
-  for(let f=0;f<4;f++){ const fx = -.025 + f*.017, f1 = new THREE.Group(); f1.position.set(fx,-.065,.012); aL.hand.add(f1); f1.rotation.x = -.6; M(_OC,_onM.skin,0,-.018,0,f1,.0085,.036,.0085); const f2 = new THREE.Group(); f2.position.y = -.036; f1.add(f2); f2.rotation.x = -.9; M(_OC,_onM.skin,0,-.015,0,f2,.0075,.03,.0075); M(new THREE.ConeGeometry(.006,.018,5), _onM.nail, 0,-.033,0,f2).rotation.x = Math.PI; }
+  for(let f=0;f<3;f++){ const fx = -.024 + f*.024, f1 = new THREE.Group(); f1.position.set(fx,-.065,.012); aL.hand.add(f1); f1.rotation.x = -.45; M(_OC,_onM.skin,0,-.022,0,f1,.012,.044,.012); const f2 = new THREE.Group(); f2.position.y = -.044; f1.add(f2); f2.rotation.x = -.7; M(_OC,_onM.skin,0,-.018,0,f2,.0105,.036,.0105); M(new THREE.ConeGeometry(.01,.052,6), _onM.tooth, 0,-.06,0,f2).rotation.x = Math.PI; }      // 三本指と鋭い爪
   M(_OS,_onM.skin,.04,-.03,.018,aL.hand,.015,.03,.015).rotation.z = .5;
   for(let r=0;r<4;r++){ const f = M(new THREE.TorusGeometry(.037,.016,8,14), _onM.skin, 0,-.04 + r*.03,0, aR.hand); f.rotation.x = Math.PI/2; f.scale.set(1,1,1.2); }
   M(_OS,_onM.skin,.03,.012,.026,aR.hand,.018,.027,.018);
@@ -156,7 +156,7 @@ function buildOni(){
     tap(.068,.042,.43,_onM.skin,kn,0,-.215,0); M(_OS,_onM.skin,0,-.12,-.04,kn,.066,.12,.06); M(_OS,_onM.skin,sg*.02,-.1,.04,kn,.035,.14,.03);   // ふくらはぎ・すね
     M(_OS,_onM.skin,0,-.43,-.01,kn,.05,.04,.05);
     M(_OS,_onM.skin,0,-.43,.05,kn,.055,.036,.1);
-    for(let k=0;k<3;k++){ M(_OS,_onM.skin,(k-1)*.034,-.43,.125,kn,.022,.022,.032); const c = M(new THREE.ConeGeometry(.009,.03,5), _onM.nail, (k-1)*.034,-.43,.16,kn); c.rotation.x = Math.PI/2; }
+    for(let k=0;k<3;k++){ M(_OS,_onM.skin,(k-1)*.034,-.43,.125,kn,.022,.022,.032); const c = M(new THREE.ConeGeometry(.014,.058,6), _onM.tooth, (k-1)*.034,-.43,.172,kn); c.rotation.x = Math.PI/2; }
     return {hp, kn};
   };
   const legs = [leg(1), leg(-1)];
@@ -186,7 +186,7 @@ const _ONI_SWEEP = {len:1.44, hit:.67, sh:[[0,-.35],[.54,-1.5],[.96,-1.4],[1.44,
 const _oq1 = new THREE.Quaternion(), _oq2 = new THREE.Quaternion(), _oq3 = new THREE.Quaternion(), _oe = new THREE.Euler(), _oUp = new THREE.Vector3(0,1,0);
 const _onBrown = {};
 function makeOni(x, z, v, forceBrown){
-  const {g, body, torso, head, jaw, aL, aR, legs, club} = buildOni(), sc = rndS(1.2,1.32); scene.add(g); g.rotation.order = 'YXZ';
+  const {g, body, torso, head, jaw, aL, aR, legs, club} = buildOni(), sc = rndS(1.2,1.32)*1.2; scene.add(g); g.rotation.order = 'YXZ';
   const o = {g, body, torso, head, jaw, aL, aR, legs, club, name:'赤鬼', kind:'oni', hp:ONI_HP, maxHp:ONI_HP, atk:ONI_ATK, dead:false, deadT:0, x, z, y:heightAt(x,z), h:rndS(0,6.28), baseScale:sc, flash:0, kb:null, barT:0,
     v, hx:x, hz:z, state:'wander', t:0, gph:0, spd:0, att:null, cd:2, scan:0, tgt:null, wx:x, wz:z, wwait:rndS(1,4), eatT:0, provoked:false, gone:false, bite:0};
   if(forceBrown === undefined ? rndS(0,1) < .4 : forceBrown){ o.name = '茶鬼'; o.brown = true; _onBrown.skin || (_onBrown.skin = _onM.skin.clone(), _onBrown.skin.color.setHex(0x8a5a30), _onBrown.skin.specular.setHex(0x332a1e), _onBrown.skinD = _onM.skinD.clone(), _onBrown.skinD.color.setHex(0x4a2c15));      // 茶色の鬼（肌だけ茶色）

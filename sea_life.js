@@ -257,7 +257,7 @@ function buildTurtle(){
     y *= 1 - .08*Math.pow(Math.abs(z), 2);                                                            // 前後のふちはやや低く
     pa.setXYZ(i, x, y, z); }
   sg0.computeVertexNormals();
-  const car = new THREE.Mesh(sg0, shell); car.scale.set(.43,.17,.6); car.position.y = .06; B.add(car);
+  const car = new THREE.Mesh(sg0, shell); car.scale.set(.44,.27,.6); car.position.y = .085; B.add(car);
   const pl = el(B, cream, .36,.06,.52, 0,.04,-.01);                                                  // クリーム色の腹甲
   const N = new THREE.Group(); N.position.set(0,.085,.55); B.add(N); P.N = N;                         // 首と頭（甲羅の前の切れ込みから出る）
   el(N, creamDk, .095,.085,.14, 0,0,.04); el(N, mos, .09,.06,.13, 0,.018,.04);

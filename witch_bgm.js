@@ -109,7 +109,7 @@ function _witchBgm(dt, active){
   _wb.level += ((_wb.on ? 1 : 0) - _wb.level)*Math.min(1, dt*(_wb.on ? 1.1 : .7));
   if(_wb.level < .01 && !_wb.on){ if(_wb.out && _wb.out.gain.value > 0) _wb.out.gain.setValueAtTime(0, _wb.ctx.currentTime); _wb.T = 0; return; }
   if(!_wbInit()) return;
-  const c = _bgm.ctx; _wb.out.gain.setTargetAtTime(_wb.level*1.3, c.currentTime, .06);
+  const c = _bgm.ctx; _wb.out.gain.setTargetAtTime(_wb.level*1.3*(performance.now() < _wlHold ? .5 : 1), c.currentTime, .06);
   if(c.state === 'suspended') return;
   if(!_wb.T){ _wb.T = c.currentTime + .08; _wb.idx = 0; } else if(_wb.T < c.currentTime - .4){ _wb.T = c.currentTime + .08; }
   while(_wb.T < c.currentTime + .6){ _wbSchedule(_wb.idx, _wb.T); _wb.T += _WB_STEP; _wb.idx++; }
@@ -126,7 +126,9 @@ function witchLaugh(kind, vol){
   const play = buf=>{
     if(_wvBuf.src){ try{ _wvBuf.src.stop(); }catch(e){} }
     const src = s.ctx.createBufferSource(), g = s.ctx.createGain();
-    src.buffer = buf; g.gain.value = Math.min(1.6, vol*1.6); src.connect(g); g.connect(s.master); src.start(); _wvBuf.src = src;
+    src.buffer = buf; g.gain.value = Math.min(3.5, vol*3.5);                 // 大きめに。割れないように圧縮をはさむ
+    const lim = _wvBuf.lim || (_wvBuf.lim = s.ctx.createDynamicsCompressor()); if(!_wvBuf.wired){ lim.threshold.value = -8; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = .003; lim.release.value = .15; lim.connect(s.master); _wvBuf.wired = true; }
+    src.connect(g); g.connect(lim); src.start(); _wvBuf.src = src;
     _wlHold = performance.now() + buf.duration*1000;
   };
   if(_wvBuf[key]) return play(_wvBuf[key]);
