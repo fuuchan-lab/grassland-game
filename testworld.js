@@ -127,7 +127,7 @@ function twBuildUI(){
   const PL = p.querySelector('#twP'); TW_PLACES.forEach(([k, n])=>{ const b = document.createElement('button'); b.textContent = n; b.onclick = ()=> twGo(k); PL.appendChild(b); });
   p.querySelectorAll('#twW button').forEach(b=> b.onclick = ()=> twWeapon(b.dataset.w));
   p.querySelectorAll('#twN button').forEach(b=> b.onclick = ()=>{ TW.n = +b.dataset.n; p.querySelectorAll('#twN button').forEach(x=> x.classList.toggle('on', x === b)); });
-  p.querySelector('#twStk').onclick = twStock; p.querySelector('#twBook').onclick = ()=>{ inv.book = false; renderBag(); };
+  p.querySelector('#twStk').onclick = twStock; p.querySelector('#twBook').onclick = ()=>{ inv.book = false; inv.bookM = inv.bookW = 0; renderBag(); };
   p.querySelectorAll('[data-l]').forEach(b=> b.onclick = ()=> witchLaugh(b.dataset.l, 1));
   p.querySelector('#twClr').onclick = twClear; p.querySelector('#twDay').onclick = ()=>{ tod = .5; }; p.querySelector('#twNight').onclick = ()=>{ tod = .85; };
   for(const ev of ['mousedown', 'mouseup', 'click', 'pointerdown', 'contextmenu', 'wheel', 'dblclick']) p.addEventListener(ev, e=> e.stopPropagation());
