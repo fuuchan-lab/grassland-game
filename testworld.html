@@ -9891,6 +9891,14 @@ function takoHold(){
     for(const w of [heldSword, heldKatana]) w.position.set(x, y, z).add(new THREE.Vector3(0, .11*w.scale.y, 0).applyQuaternion(w.quaternion));      // 握りを足の先に合わせる
     if(_hbCam) _hbCam.position.set(x, y, z); }
 }
+const TAKO_LIFE = 20*60;
+function takoRot(dt, active){
+  if(!inv.takoOn && !inv.tako) inv.takoT = 0;                 // 使いかけが残っていなければ、次は新しい足
+  if(!active || !inv.takoOn) return;
+  if(!(inv.takoT > 0)) inv.takoT = TAKO_LIFE;
+  inv.takoT -= dt;
+  if(inv.takoT <= 0){ inv.takoOn = 0; inv.takoT = 0; toast('タコ足は腐って消えた'); renderGear(); if(bagOpen) renderBag(); }
+}
 function takoToggle(){
   if(inv.takoOn){ inv.takoOn = 0; inv.tako++; toast('タコ足を外した'); }
   else if(inv.tako > 0){ inv.tako--; inv.takoOn = 1; toast('タコ足を腕に着けた'); }
@@ -12183,6 +12191,17 @@ function _mapDraw(){
     for(const h of v.houses){ const hx = X(h.x), hz = Z(h.z); c.fillStyle = h.type === 'kawara' ? '#3b4a68' : '#a9824a'; const s = h.type === 'kawara' ? Math.max(3, 8*sc) : Math.max(2, 5*sc); c.fillRect(hx - s, hz - s, s*2, s*2); }
     if(span <= 1600){ c.fillStyle = '#ffe9b0'; c.font = 'bold 13px sans-serif'; c.textAlign = 'center'; c.fillText('村', sx, sz - rr - 4); c.textAlign = 'left'; }
   }
+  // 遺跡
+  if(typeof cellRuin === 'function' && RUINS_ON){
+    const list = START_RUIN ? [RUIN, START_RUIN] : [RUIN];
+    for(let i=i0;i<=i1;i++) for(let j=j0;j<=j1;j++){ const u = cellRuin(i, j); if(u) list.push(u); }
+    for(const u of list){
+      const sx = X(u.x), sz = Z(u.z); if(sx < -20 || sx > W + 20 || sz < -20 || sz > W + 20) continue;
+      const rr = Math.max(6, 12*sc), col = u.temple ? '#d9a8ff' : '#f2f2ea';
+      c.fillStyle = col; c.strokeStyle = '#2a2430'; c.lineWidth = 2; c.beginPath(); c.moveTo(sx, sz - rr); c.lineTo(sx + rr, sz); c.lineTo(sx, sz + rr); c.lineTo(sx - rr, sz); c.closePath(); c.fill(); c.stroke();
+      if(span <= 1600){ const name = u.temple ? '塔の遺跡' : '始まりの遺跡'; c.font = 'bold 12px sans-serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeText(name, sx, sz + rr + 13); c.fillText(name, sx, sz + rr + 13); c.textAlign = 'left'; }
+    }
+  }
   // 自分（向きの矢印）
   const yaw = player.yaw, fx = -Math.sin(yaw), fz = -Math.cos(yaw), cx = W/2, cz = W/2;
   c.save(); c.translate(cx, cz); c.rotate(Math.atan2(fx, -fz)); c.fillStyle = '#ff4a3a'; c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, -13); c.lineTo(9, 10); c.lineTo(0, 5); c.lineTo(-9, 10); c.closePath(); c.fill(); c.stroke(); c.restore();
@@ -14274,7 +14293,7 @@ function killCreature(c){
   else if(c.kind === 'horse'){ burst(centerOf(c), 0x8a5a38, 16, 3.5); Snd.sfx('hit'); mobVoice(c.x, c.z, 'neigh'); for(let i=0;i<3;i++) dropItem('meat', c.x, c.y + .9, c.z, false); }      // 馬: 干し肉を3つ落とす（スコアなし）
   else if(c.kind === 'goblin'){ burst(centerOf(c), 0x6a9a38, 22, 3.5); burst(centerOf(c), 0x8a6a40, 8, 3); Snd.sfx('hit'); mobVoice(c.x, c.z, 'gobDie'); if(Math.random() < .5) dropItem('meat', c.x, c.y + .6, c.z, false); if(c.bow) for(let k=Math.floor(Math.random()*4);k>0;k--) dropItem('arrow', c.x, c.y + .6, c.z, false); }      // ゴブリン: ときどき干し肉を落とす
   else if(c.kind === 'dolphin'){ burst(centerOf(c), 0xdff4ff, 22, 3.5); Snd.sfx('splash'); for(let i=0;i<3;i++) dropItem('fish', c.x, WATER, c.z, true); }      // イルカ: 魚肉を3つ落とす
-  else if(c.kind === 'crab'){ burst(centerOf(c), 0xc83a22, 26, 4); burst(centerOf(c), 0xeadfc8, 10, 3); Snd.sfx('hit'); const n = 2 + Math.floor(Math.random()*2); for(let i=0;i<n;i++) dropItem('meat', c.x, c.y + .8, c.z, false); inv.gold += 50; renderGear(); if(bagOpen) renderBag(); burst(centerOf(c), 0xffd24a, 26, 4.5); Snd.sfx('coin'); popText(new THREE.Vector3(c.x, c.y + 2.4, c.z), '+50 金貨', '#ffd24a'); }      // ジャイアントクラブ: 干し肉と金貨50枚
+  else if(c.kind === 'crab'){ burst(centerOf(c), 0xc83a22, 26, 4); burst(centerOf(c), 0xeadfc8, 10, 3); Snd.sfx('hit'); const n = 4 + Math.floor(Math.random()*3); for(let i=0;i<n;i++) dropItem('meat', c.x, c.y + .8, c.z, false); inv.gold += 50; renderGear(); if(bagOpen) renderBag(); burst(centerOf(c), 0xffd24a, 26, 4.5); Snd.sfx('coin'); popText(new THREE.Vector3(c.x, c.y + 2.4, c.z), '+50 金貨', '#ffd24a'); }      // ジャイアントクラブ: 干し肉と金貨50枚
   else if(c.kind === 'crayfish'){ burst(centerOf(c), 0xc83a22, 14, 3); burst(centerOf(c), 0xdff4ff, 8, 2); Snd.sfx('splash'); dropItem('fish', c.x, WATER, c.z, true); }      // ザリガニ: 魚肉を1つ落とす
   else if(c.kind === 'rabbit'){ burst(centerOf(c), c.v.name === 'white' ? 0xffffff : c.v.name === 'black' ? 0x444448 : 0xa87a50, 14, 3); Snd.sfx('hit'); dropItem('meat', c.x, c.y + .5, c.z, false); }    // ウサギ: 干し肉を1つ落とす
   else { c.baseScale = c.mesh.scale.x; burst(c.mesh.position, 0xbfe8ff, 16, 3); dropItem('fish', c.mesh.position.x, c.mesh.position.y + .2, c.mesh.position.z, true); }    // 鯉: 魚肉を1つ落とす
@@ -14462,7 +14481,7 @@ function updateCombat(dt, t){
   for(let i=horses.length-1;i>=0;i--) if(horses[i].gone) horses.splice(i,1);
   for(let i=rabbits.length-1;i>=0;i--) if(rabbits[i].gone) rabbits.splice(i,1);
   updateSeaAll(dt, t, playing && !bagOpen); updateEnvLife(dt, t); updateSpiders(dt, t, playing && !bagOpen); updateOnis(dt, t, playing && !bagOpen); updateWitches(dt, t, playing && !bagOpen); shoreTick(dt, t); updateBow(dt, t);
-  updateMermaids(dt, t); updateDrops(dt, t); fsUpdate(dt, t); updateTakos(dt, t, playing && !bagOpen); updateManaBits(dt, t); takoWear(t); updateBedSheepAll(dt, t, playing && !bagOpen);
+  updateMermaids(dt, t); updateDrops(dt, t); fsUpdate(dt, t); takoRot(dt, playing && !bagOpen); updateTakos(dt, t, playing && !bagOpen); updateManaBits(dt, t); takoWear(t); updateBedSheepAll(dt, t, playing && !bagOpen);
   for(let i=boars.length-1;i>=0;i--) if(boars[i].gone) boars.splice(i,1);
   for(let i=slimes.length-1;i>=0;i--) if(slimes[i].gone) slimes.splice(i,1);
   for(let i=skeletons.length-1;i>=0;i--) if(skeletons[i].gone) skeletons.splice(i,1);
@@ -14718,7 +14737,7 @@ let skinId = 'male'; try{ skinId = localStorage.getItem('grass_skin') === 'femal
 const skinRigs = {};
 let eyeHex = 'default', bustS = 1, eyeShape = 'std', hairColor = 'default', sailorRibbon = '#c7141f';
 try{ eyeHex = localStorage.getItem('grass_eye') || 'default'; bustS = Math.max(0, Math.min(2.6, +localStorage.getItem('grass_bust'))); if(!(bustS >= 0) || localStorage.getItem('grass_bust') === null) bustS = 1; }catch(e){}
-const GAME_VERSION = '6.8 テスト';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
+const GAME_VERSION = '6.8.1 テスト';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
 let outfitId = 'default', accHP = false, accGL = false;
 const DESIGN_DEFAULT = {
   blazer:{jacket:'#131317', ribbon:'#c7141f', button:'#d9b333', pattern:'check', skirtBase:'#292930', skirtLine:'#454550', skirtAccent:'#611c2b'},
