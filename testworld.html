@@ -4406,6 +4406,7 @@ const RIVER_W = 28;                                                   // 川の�
 let RUIN = null, POND = null;                                         // 遺跡・最初の池の位置（決まったあと、地形に反映）
 const extraPonds = [];
 var START_RUIN = null;                                                   // 出現位置の近くに足した遺跡（保存する）
+var START_AT = null;                                                     // はじめて出現した場所（保存する）
 let RUINS_ON = false;                                                 // 遺跡の位置が決まるまでは、遺跡の判定を無効にしておく
 const nearRuin = (x, z, r)=>{                                          // 遺跡・家のまわり（草木や岩などを置かない）
   for(const u of ruinsNear(x,z)) if(Math.hypot(x-u.x, z-u.z) < r) return true;
@@ -4556,7 +4557,7 @@ function cellRuin(cx, cz){
       let ok = true; for(const p of pondsNear(x,z)) if(pondD(p, x, z) < p.r+30) ok = false;
       for(const v of villagesNear(x,z)) if(Math.hypot(x-v.x, z-v.z) < v.r + 55) ok = false;                  // 集落の近くには遺跡を置かない
       let lo = 1e9, hi = -1e9; for(let a=-1;a<=1;a++) for(let b=-1;b<=1;b++){ const h = heightBase(x+a*13, z+b*13); lo = Math.min(lo,h); hi = Math.max(hi,h); }
-      if(ok && lo > WATER+.4 && hi-lo < 1.6) u = {id:'r'+key, x, z, y:(lo+hi)/2, yaw:R(3)*6.283};
+      if(ok && lo > WATER+.4 && hi-lo < 1.6) u = {id:'r'+key, x, z, y:(lo+hi)/2, yaw:R(3)*6.283, temple:R(4) < .5 && Math.hypot(x-SPAWN.x, z-SPAWN.z) > 150 && !(START_AT && Math.hypot(x-START_AT.x, z-START_AT.z) <= 150)};
     }
   }
   _ruinCache.set(key, u); return u;
@@ -6737,15 +6738,153 @@ const RK = (()=>{                                                      // 全遺
   };
 })();
 const _stoneBoxes = new Map();
+// ===== 遺跡の見た目: 元の型の蔦と、もう一つの型「塔の寺院」（patch102 が index.html に差し込む）=====
+// 塔の寺院の参考: アンコールのタ・プローム（積み石の塔と回廊を、締め殺しイチジクの根が覆い、石が崩れている）
+//   https://www.atlasobscura.com/places/ta-prohm  /  https://www.lonelyplanet.com/cambodia/attractions/ta-prohm/a/poi-sig/500632/1002179
+// 当たり判定・登れる高さ・宝箱の位置は、元の型と同じ（RUIN_COLL と _climbTopBase をそのまま使う）。
+// 形と葉の並びは一度だけ作って全遺跡で使い回す（チャンクを捨てるときに GPU のごみを残さない）。
+let _rv = null;
+// 堂の壁（遺跡のローカル座標の矩形）と屋根
+const TEMPLE_HALL = [[-6.2,-5.6,-8,-.4],[5.6,6.2,-8,-.4],[-6.2,6.2,-8.6,-8]], TEMPLE_ROOF = 4.8;
+const _inHall = (lx, lz)=> Math.abs(lx) < 5.6 && lz < -.4 && lz > -8;
+// 三人称のカメラが堂の外へ出ないようにする
+function templeCam(){
+  if(viewMode === 0) return;
+  for(const u of ruinsNear(player.pos.x, player.pos.z)){ if(!u.temple) continue;
+    const c = Math.cos(u.yaw), s = Math.sin(u.yaw), loc = p=> [(p.x - u.x)*c - (p.z - u.z)*s, (p.x - u.x)*s + (p.z - u.z)*c];
+    const [px, pz] = loc(player.pos); if(!_inHall(px, pz) || player.pos.y - u.y > TEMPLE_ROOF) continue;
+    let [lx, lz] = loc(camera.position); lx = Math.max(-5.3, Math.min(5.3, lx)); lz = Math.max(-7.7, Math.min(-.7, lz));
+    camera.position.set(u.x + lx*c + lz*s, Math.min(camera.position.y, u.y + 4.2), u.z - lx*s + lz*c);
+    if(viewMode !== 1) camera.lookAt(player.pos.x, player.pos.y - .1, player.pos.z);
+  }
+}
+function _ruinArt(){
+  if(_rv) return _rv;
+  const leafShape = new THREE.Shape(); leafShape.moveTo(0,-.5); leafShape.quadraticCurveTo(.55,-.35,.42,.08); leafShape.quadraticCurveTo(.3,.12,.16,.3); leafShape.lineTo(0,.52); leafShape.lineTo(-.16,.3); leafShape.quadraticCurveTo(-.3,.12,-.42,.08); leafShape.quadraticCurveTo(-.55,-.35,0,-.5);
+  const leafGeo = new THREE.ShapeGeometry(leafShape, 4);
+  const V = (x,y,z)=> new THREE.Vector3(x,y,z);
+  const tube = (pts, r, seg)=> new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), seg || Math.max(8, pts.length*5), r, 5, false);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), col = new THREE.Color();
+  // 道すじに沿って葉を並べる。n は面の向き
+  const leaves = (list, pts, n, per, size)=>{
+    const c = new THREE.CatmullRomCurve3(pts), len = c.getLength(), base = new THREE.Quaternion().setFromUnitVectors(V(0,0,1), n);
+    for(let i=0;i<len*per;i++){ const p = c.getPointAt(Math.random()), s = rndS(size*.6, size*1.3);
+      q.setFromEuler(e.set(rndS(-.6,.6), rndS(-.6,.6), rndS(-3.14,3.14))).premultiply(base);
+      p.addScaledVector(n, rndS(.04,.13)); p.x += rndS(-.22,.22); p.y += rndS(-.18,.18);
+      list.push({m:m4.compose(p, q, V(s,s,s)).clone(), c:col.setHSL(rndS(.23,.33), rndS(.45,.7), rndS(.2,.38)).clone()}); }
+  };
+  // 壁の穴（アーチ門・壁龕）の上には這わせない
+  const hole = (x,y)=> (Math.abs(x) < 1.85 && y < 4.95) || (Math.abs(Math.abs(x) - 5.2) < 1.15 && y > .5 && y < 3.7);
+  const top = x=>{ const a = Math.abs(x); return a > 8 ? 2.2 : a > 6.4 ? 3.4 : a > 4 ? 4.8 : 6.4; };
+  const vine = [], ivy = [];
+  const strand = (pts, n, r, per, size)=>{ if(pts.length < 2) return; vine.push(tube(pts, r)); leaves(ivy, pts, n, per, size); };
+  for(const [z, nz, xs] of [[.66, 1, [-9,-7.4,-6.6,-3.6,-2.6,2.2,3.9,6.8,8.6]], [-.46, -1, [-8.4,-4.2,-2.1,3,7.2]]]){
+    for(const x0 of xs){ let x = x0, pts = []; const hang = Math.random() < .6, H = top(x0);      // 天端から垂れる蔦と、足もとから登る蔦
+      const reach = H*rndS(.55,1);
+      for(let k=0;k<=7;k++){ const y = hang ? H + .02 - reach*k/7 : .05 + reach*k/7; x += rndS(-.28,.28); if(hole(x,y)) break; pts.push(V(x, Math.min(y, top(x) + .02), z)); }
+      strand(pts, V(0,0,nz), .035, 16, .26); }
+  }
+  for(const [a, b, y] of [[-9.5,-8,2.2],[-8,-6.4,3.4],[-6.4,-4,4.8],[-4,-.5,6.4],[2.2,4,6.4],[4,6.4,4.8],[8,9.5,2.2]]){      // 天端の茂み
+    const pts = [V(a, y+.02, .3), V((a+b)/2, y+.1, rndS(-.1,.4)), V(b, y+.02, .2)]; strand(pts, V(0,1,0), .04, 14, .3); }
+  for(const sg of [-1,1]){ const pts = [], turns = sg < 0 ? 2.6 : 1.7, H = sg < 0 ? 6 : 4.2;                // 柱に巻きつく蔦
+    for(let k=0;k<=24;k++){ const t = k/24, a = t*turns*6.283 + sg, r = .6 - t*.07; pts.push(V(sg*3.4 + Math.cos(a)*r, .55 + t*H, 1.5 + Math.sin(a)*r)); }
+    vine.push(tube(pts, .045, 90)); for(let k=0;k<22;k+=2){ const p = pts[k], n = V(p.x - sg*3.4, 0, p.z - 1.5).normalize(); leaves(ivy, [p, pts[k+2]], n, 17, .24); } }
+  { const pts = [V(-4.6,7.3,2.08), V(-2.8,7.05,2.1), V(-1.2,7.3,2.1), V(.3,7.1,2.1)]; strand(pts, V(0,0,1), .04, 13, .26);        // 梁をつたって垂れる
+    for(const x of [-3,-1.4,.2]) strand([V(x,7.1,2.1), V(x+rndS(-.2,.2),6.2,2.12), V(x+rndS(-.3,.3),rndS(4.8,5.6),2.1)], V(0,0,1), .02, 12, .2);
+    strand([V(-4.8,7.35,1.95), V(-2.5,8.3,1.98), V(-.2,9.15,1.98)], V(0,0,1), .03, 14, .24); }               // 三角破風の斜面
+
+  // ---- 塔の寺院: 締め殺しの木の根と葉 ----
+  const roots = [], crown = [];
+  const root = (pts, r)=> roots.push(tube(pts, r, 40));
+  const TX = -7.1;
+  root([V(TX,3.3,0), V(TX-.2,4.6,.1), V(TX+.25,5.9,-.1), V(TX,7.3,0)], .42);                                  // 幹
+  for(const [dx, z, r] of [[-2.1,.85,.2],[-.9,.95,.13],[.3,.9,.17],[1.5,.85,.11],[-1.5,-.75,.18],[.9,-.7,.14]]){
+    const s = Math.sign(z); root([V(TX,4.5,z*.2), V(TX+dx*.25,3.6,z*.75), V(TX+dx*.55,2.4,s*.72), V(TX+dx*.8+rndS(-.2,.2),1.1,s*.8), V(TX+dx,.25,z), V(TX+dx*1.25,.02,z*2.1)], r); }
+  for(const [x, y, z] of [[TX-1.8,7.4,.4],[TX+1.6,7.9,-.3],[TX,8.7,.2],[TX-.6,7.7,-1.2],[TX+.5,7.6,1.3]]){
+    root([V(TX,6.6,0), V((TX+x)/2, y-.6, z/2), V(x,y,z)], .14);
+    for(let i=0;i<150;i++){ const p = V(rndS(-1,1), rndS(-.6,.7), rndS(-1,1)); if(p.length() > 1.15) continue; p.multiplyScalar(1.15).add(V(x,y,z)); const s = rndS(.45,.8);
+      q.setFromEuler(e.set(rndS(-1.6,1.6), rndS(-3,3), rndS(-3,3))); crown.push({m:m4.compose(p, q, V(s,s,s)).clone(), c:col.setHSL(rndS(.22,.3), rndS(.45,.65), rndS(.22,.36)).clone()}); } }
+  for(const [x, y] of [[2.3,6.4],[8.7,2.2]]) root([V(x,y+.15,-.3), V(x+.3,y-.4,.7), V(x+.1,y*.5,.74), V(x+.6,.2,.9), V(x+1,.02,1.8)], .1);   // 離れた壁にも伸びる根
+
+  const grime = (base)=>{ const cv = document.createElement('canvas'); cv.width = cv.height = 256; const c = cv.getContext('2d'); c.fillStyle = base; c.fillRect(0,0,256,256);
+    for(let i=0;i<150;i++){ c.fillStyle = `rgba(${Math.random()<.55?'74,108,52':Math.random()<.5?'30,32,28':'215,220,200'},${rndS(.06,.22)})`; c.beginPath(); c.arc(rndS(0,256), rndS(0,256), rndS(3,26), 0, 6.3); c.fill(); }
+    for(let i=0;i<900;i++){ c.fillStyle = `rgba(0,0,0,${rndS(.08,.24)})`; c.fillRect(rndS(0,256), rndS(0,256), 2, 2); }
+    const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; };
+  _rv = {vine, roots, ivy, crown, leafGeo,
+    vineMat:new THREE.MeshLambertMaterial({color:0x4a3a22}), rootMat:new THREE.MeshLambertMaterial({color:0xb7ab93}),
+    leafMat:new THREE.MeshLambertMaterial({color:0xffffff, side:THREE.DoubleSide}),
+    glowGeo:new THREE.PlaneGeometry(5,5).rotateX(-Math.PI/2),
+    stone:new THREE.MeshLambertMaterial({map:grime('#8f917f')}), stoneL:new THREE.MeshLambertMaterial({map:grime('#a5a48d')}),
+    block:new THREE.MeshLambertMaterial({map:grime('#e4e8d4'), color:0xaab39a}), dark:new THREE.MeshLambertMaterial({color:0x2e3128}),
+    box:new THREE.BoxGeometry(1,1,1), oct:new THREE.CylinderGeometry(.5,.5,1,8), bud:new THREE.ConeGeometry(.5,1,8), ball:new THREE.SphereGeometry(.5,12,8)};
+  return _rv;
+}
+function _ruinLeaves(g, list){
+  const A = _rv, m = new THREE.InstancedMesh(A.leafGeo, A.leafMat, list.length);
+  list.forEach((l,i)=>{ m.setMatrixAt(i, l.m); m.setColorAt(i, l.c); }); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; g.add(m);
+}
+function _ruinIvy(g){
+  const A = _ruinArt(); for(const t of A.vine){ const m = new THREE.Mesh(t, A.vineMat); m.receiveShadow = true; g.add(m); }
+  _ruinLeaves(g, A.ivy);
+}
+function _ruinTemple(g){
+  const A = _ruinArt();
+  const put = (geo, mat, x, y, z, sx, sy, sz)=>{ const m = new THREE.Mesh(geo, mat); m.position.set(x,y,z); m.scale.set(sx,sy,sz); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
+  const box = (x, y, z, w, h, d, mat)=> put(A.box, mat || A.stone, x, y, z, w, h, d);
+  // 積み石の壁: 段ごとに石を分けて、少しずつずらす（高さは元の型と同じ階段状）
+  const wall = (x0, x1, H)=>{ const n = Math.round(H/.55), hh = H/n;
+    for(let k=0;k<n;k++){ let x = x0, i = 0; while(x < x1 - .01){ const w = Math.min(x1 - x, ((k + i)%2 ? 1.25 : .9)), j = Math.sin(x*7.3 + k*3.1);
+      box(x + w/2, k*hh + hh/2, .1 + j*.04, w - .04, hh - .03, 1.0 + j*.05, (k + i)%3 ? A.stone : A.stoneL); x += w; i++; } } };
+  for(const sg of [-1,1]){
+    for(const [a, b, H] of [[1.6,4,6.4],[4,6.4,4.8],[6.4,8,3.4],[8,9.5,2.2]]) wall(sg > 0 ? a : -b, sg > 0 ? b : -a, H);
+    box(sg*5.2, 1.95, .62, 2.0, 2.3, .06, A.dark);                                                          // 連子窓（縦の石の格子）
+    for(let k=0;k<5;k++){ put(A.oct, A.stoneL, sg*5.2 - .76 + k*.38, 1.95, .68, .2, 2.3, .2); for(const y of [1.2,1.95,2.7]) put(A.oct, A.stoneL, sg*5.2 - .76 + k*.38, y, .68, .27, .12, .27); }
+    box(sg*5.2, .72, .66, 2.4, .2, .25, A.stoneL); box(sg*5.2, 3.2, .66, 2.4, .2, .25, A.stoneL);
+    box(sg*1.78, 1.8, .66, .36, 3.6, .3, A.stoneL);                                                          // 門の脇柱
+    put(A.oct, A.stoneL, sg*3.4, .45, 1.5, 1.45, .4, 1.45); put(A.oct, A.stone, sg*3.4, 3.35, 1.5, 1.05, 5.5, 1.05);   // 八角の石柱
+    for(const y of [1.2,4.9,5.9]) put(A.oct, A.stoneL, sg*3.4, y, 1.5, 1.22, .18, 1.22);
+    put(A.oct, A.stoneL, sg*3.4, 6.27, 1.5, 1.5, .36, 1.5);
+  }
+  box(0, 4.05, .1, 3.9, .9, 1.25, A.stoneL); box(0, 4.75, .12, 4.4, .35, 1.4);                              // まぐさ石
+  box(0, 5.6, .1, 3.2, 1.6, 1.0);
+  for(let k=0;k<3;k++){ const a = -.55 + k*.55; put(A.ball, A.stoneL, a, 5.15 + (k === 1 ? .3 : 0), .66, .5, .62, .2); }        // まぐさの浮き彫り
+  // 尖塔: 上ほど小さい段を重ね、角に飾り石、頂に蓮のつぼみ
+  const tower = (x, y, w, tiers)=>{ let h = w*.42;
+    for(let k=0;k<tiers;k++){ box(x, y + h/2, 0, w, h, w*.6); box(x, y + h + .09, 0, w*1.14, .18, w*.72, A.stoneL);
+      box(x, y + h*.45, w*.3 + .02, w*.24, h*.6, .06, A.dark);
+      for(const sg of [-1,1]) if(!(k === 1 && sg > 0)) put(A.bud, A.stoneL, x + sg*w*.5, y + h + .42, w*.24, w*.14, .5, w*.14);     // 一か所は欠け落ちている
+      y += h + .18; w *= .76; h *= .84; }
+    put(A.ball, A.stone, x, y + w*.22, 0, w*.95, w*.55, w*.6); put(A.bud, A.stoneL, x, y + w*.75, 0, w*.45, w*.75, w*.45); };
+  tower(0, 6.35, 3.3, 4); tower(-4.9, 4.8, 1.7, 3); tower(5.1, 4.8, 1.7, 3);
+  // ---- 屋内: 門の奥を、側壁・奥壁・屋根で囲った堂にする（当たり判定は TEMPLE_HALL）----
+  const slab = (x, z, w, d)=>{ const n = 8; for(let k=0;k<n;k++){ const hh = 4.5/n, along = w > d, L = along ? w : d; let a = -L/2, i = 0;
+      while(a < L/2 - .01){ const len = Math.min(L/2 - a, (k + i)%2 ? 1.5 : 1.05); box(x + (along ? a + len/2 : 0), k*hh + hh/2, z + (along ? 0 : a + len/2), along ? len - .04 : w, hh - .03, along ? d : len - .04, (k + i)%3 ? A.stone : A.stoneL); a += len; i++; } } };
+  for(const sg of [-1,1]) slab(sg*5.9, -4.2, .6, 7.6);
+  slab(0, -8.3, 12.4, .6);
+  box(0, 4.65, -4.0, 12.8, .3, 9.4);                                                                        // 屋根
+  for(let k=0;k<3;k++) box(0, 4.92 + k*.24, -5.0, 9 - k*2.4, .24, 5.4 - k*1.4, k%2 ? A.stoneL : A.stone);       // 段になった屋根
+  box(0, .03, -4.2, 11.2, .06, 7.6, A.stoneL);                                                              // 床
+  for(const sg of [-1,1]){
+    for(const z of [-2.2,-5.9]){ put(A.oct, A.stoneL, sg*4.4, 2.25, z, .7, 4.5, .7); put(A.oct, A.stone, sg*4.4, .2, z, 1, .4, 1); put(A.oct, A.stone, sg*4.4, 4.3, z, 1, .4, 1); }   // 堂内の柱
+    put(A.oct, A.stone, sg*2.3, .55, -6.6, .35, 1.1, .35); put(A.oct, A.stoneL, sg*2.3, 1.2, -6.6, .8, .22, .8);        // 灯明台と火
+    { const F = makeFire(.75, 1.15, true); F.position.set(sg*2.3, 1.26, -6.6); g.add(F);                              // 灯明の炎と、床を照らす明かり
+      const gl = put(A.glowGeo, A.glowMat || (A.glowMat = new THREE.MeshBasicMaterial({map:glowTex, transparent:true, opacity:.55, blending:THREE.AdditiveBlending, depthWrite:false})), sg*2.3, .09, -6.3, 1, 1, 1); gl.castShadow = false; }
+  }
+  put(A.ball, A.stone, 0, 2.5, -7.9, 2.2, 2.2, .35); put(A.ball, A.stoneL, 0, 2.5, -7.8, 1.3, 1.3, .35); box(0, .9, -7.7, 2.6, 1.2, .6, A.stoneL);   // 奥の祭壇の円盤
+  for(const t of A.roots){ const m = new THREE.Mesh(t, A.rootMat); m.castShadow = m.receiveShadow = true; g.add(m); }
+  _ruinLeaves(g, A.crown);
+}
 function buildRuin(u){
   const g = new THREE.Group(); g.position.set(u.x, u.y, u.z); g.rotation.y = u.yaw;
   const put = (geo, mat, x, y, z)=>{ const m = new THREE.Mesh(geo, mat); m.position.set(x,y,z); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
   put(RK.floorGeo, RK.floorMat, 0, -.6+.02, -.5);                      // 石畳の基壇（足もとの凹凸を隠す）
+  if(u.temple){ put(RK.podGeo, _ruinArt().stoneL, 0, .125, 1.9); put(RK.stepGeo, _ruinArt().stoneL, 0, .09, 4.0); _ruinTemple(g); } else {
   for(const sg of [-1,1]) put(RK.nicheGeo, RK.darkMat, sg*5.2, 1.9, -.5);                  // 壁龕の奥の壁
   put(RK.wallGeo, RK.wallMat, 0, 0, 0);
   put(RK.podGeo, RK.stoneMat, 0, .125, 1.9); put(RK.stepGeo, RK.stoneMat, 0, .09, 4.0);       // 柱の足もとの台・階段
   for(const sg of [-1,1]){ put(RK.baseGeo, RK.stoneMat, sg*3.4, .42, 1.5); put(RK.shaftGeo, RK.stoneMat, sg*3.4, 3.35, 1.5); put(RK.capGeo, RK.stoneMat, sg*3.4, 6.25, 1.5); }
   put(RK.beamGeo, RK.stoneMat, 0, 6.85, .85); put(RK.triGeo, RK.stoneMat, 0, 7.25, 0);            // 梁と三角破風
+    _ruinIvy(g); }
   withChunkRng(Math.round(u.x), Math.round(u.z), 21, ()=>{
     const blocks = [];                                                  // 左右に積み重なった崩れた石材（内側へ階段状に下がる）
     for(const sg of [-1,1]) for(let layer=0; layer<2; layer++){
@@ -6755,12 +6894,12 @@ function buildRuin(u){
       } });
       for(let j=0;j<5;j++) blocks.push({x:sg*rndS(8,15), y:.3, z:rndS(3,8.5), sx:rndS(.8,1.4), sy:rndS(.4,.7), sz:rndS(.8,1.4), ry:rndS(0,3)});   // 散らばった石
     }
-    const bm = new THREE.InstancedMesh(RK.blockGeo, RK.blockMat, blocks.length), m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), e4 = new THREE.Euler(), c4 = new THREE.Color();
+    const bm = new THREE.InstancedMesh(RK.blockGeo, u.temple ? _ruinArt().block : RK.blockMat, blocks.length), m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), e4 = new THREE.Euler(), c4 = new THREE.Color();
     blocks.forEach((b,i)=>{ q4.setFromEuler(e4.set(rndS(-.04,.04), b.ry, rndS(-.04,.04))); bm.setMatrixAt(i, m4.compose(new THREE.Vector3(b.x,b.y,b.z), q4, new THREE.Vector3(b.sx,b.sy,b.sz))); bm.setColorAt(i, c4.setHSL(rndS(.07,.11), rndS(.12,.25), rndS(.42,.58))); });
     _stoneBoxes.set(Math.round(u.x) + ',' + Math.round(u.z), blocks.map(b=>{ const cs = Math.abs(Math.cos(b.ry)), sn = Math.abs(Math.sin(b.ry)), hx = (cs*b.sx + sn*b.sz)/2, hz = (sn*b.sx + cs*b.sz)/2; return [b.x - hx, b.x + hx, b.z - hz, b.z + hz, b.y + b.sy/2]; }));
     bm.castShadow = bm.receiveShadow = true; bm.frustumCulled = false; g.add(bm);
   });
-  const chest = buildChest(); chest.g.position.set(0, 0, -3.9); g.add(chest.g);                 // 宝箱は壁の後ろ（アーチ門の奥）
+  const chest = buildChest({temple:u.temple}); chest.g.position.set(0, 0, -3.9); g.add(chest.g);                 // 宝箱は壁の後ろ（アーチ門の奥）
   const st = ruinState.get(u.id);
   if(st && st.opened){ chest.opened = true; chest.collected = true; chest.openT = 9; chest.lid.rotation.x = -1.9; chest.g.remove(chest.items); chest.glowMesh.material.opacity = .04; }   // 開けた宝箱は、開いたまま
   scene.add(g);
@@ -6806,7 +6945,7 @@ function resolveRuin(p){
     const c = Math.cos(u.yaw), s = Math.sin(u.yaw);
     let lx = dx*c - dz*s, lz = dx*s + dz*c; const R = .45;
     if(Math.abs(lx) > 20 || Math.abs(lz) > 14) continue;
-    for(const r of RUIN_COLL){
+    for(const r of (u.temple ? RUIN_COLL.concat(TEMPLE_HALL) : RUIN_COLL)){
       const x0 = r[0]-R, x1 = r[1]+R, z0 = r[2]-R, z1 = r[3]+R;
       if(lx > x0 && lx < x1 && lz > z0 && lz < z1){
         const a = lx-x0, b = x1-lx, d = lz-z0, e = z1-lz, m = Math.min(a,b,d,e);
@@ -6961,6 +7100,7 @@ function buildChest(opt){
     const sw = buildSword(); sw.scale.setScalar(.7); sw.position.set(-.1,.78,0); sw.rotation.set(Math.PI/2,0,1.2); chest.items.add(sw);
     for(let i=0;i<10;i++){ const mt = buildMeat(); mt.scale.setScalar(1.1); mt.position.set(-.55 + (i%5)*.27, .78 + (i%2)*.03 + (i >= 5 ? .05 : 0), (i >= 5 ? .17 : -.17) + rndS(-.06,.06)); mt.rotation.y = rndS(-.6,.6); chest.items.add(mt); }   // 干し肉5つ
   }
+  if(!opt.cave && !opt.house) (opt.temple ? ['bookM','bookW'] : ['book']).forEach((k, i, a)=>{ const b = buildBook(k); b.scale.setScalar(.8); b.position.set((i - (a.length - 1)/2)*.42 + .04, .85, 0); b.rotation.set(.08, i ? -.2 : .2, 0); chest.items.add(b); });   // 本
   chest.g.add(chest.items);
   if(opt.rich){ for(let i=0;i<30;i++){ const m = new THREE.Mesh(K.coinGeo, K.gold); m.position.set(rndS(-.55,.55), .72+Math.random()*.1, rndS(-.3,.3)); m.rotation.set(rndS(-.5,.5), rndS(0,3), rndS(-.5,.5)); chest.items.add(m); } }
   const glow = new THREE.Mesh(K.glowGeo, K.glow.clone()); glow.position.y = .9; chest.g.add(glow); chest.glowMesh = glow;      // ほのかに光る（ライトを増やさず、光の玉で表現）
@@ -6971,7 +7111,7 @@ const ruinInsts = ()=>{ const out = []; for(const c of chunks.values()) for(cons
 const chestWorldOf = inst => { const u = inst.u, c = Math.cos(u.yaw), s = Math.sin(u.yaw); return {x:u.x + (-3.9)*s, z:u.z + (-3.9)*c}; };
 function allChests(){                                                  // 遺跡の宝箱と、民家の宝箱
   const out = [];
-  for(const inst of ruinInsts()){ const w = chestWorldOf(inst); out.push({chest:inst.chest, id:inst.u.id, x:w.x, z:w.z, y:inst.u.y, house:false}); }
+  for(const inst of ruinInsts()){ const w = chestWorldOf(inst); out.push({chest:inst.chest, id:inst.u.id, temple:!!inst.u.temple, x:w.x, z:w.z, y:inst.u.y, house:false}); }
   for(const c of chunks.values()) for(const hd of (c.houses || [])) if(hd.chest) out.push({chest:hd.chest, id:hd.h.id, x:hd.cwx, z:hd.cwz, y:hd.h.y + .2, house:true});
   for(const o of caveObjs.values()) if(o.chestEntry) out.push(o.chestEntry);
   return out;
@@ -7002,6 +7142,12 @@ function updateRuin(dt, t){
           setTimeout(()=> popText(p, RICH ? '金貨 +200（バッグで確認）' : '金貨 +50（バッグで確認）', '#ffd24a'), 150);
           setTimeout(()=> popText(p.clone().add(new THREE.Vector3(0,-.4,0)), RICH ? '干し肉 ×20' : '干し肉 ×8', '#ffb08a'), 600);
           if(chest.potion) setTimeout(()=> popText(p.clone().add(new THREE.Vector3(0,.4,0)), '回復薬を手に入れた！', '#ff8a96'), 1050);
+        } else if(e.temple){
+          const first = !inv.bookM; inv.bookM = 1; inv.bookW = 1; inv.gold += 50; inv.meat += 20; renderGear(); if(bagOpen) renderBag();
+          if(first) popText(p.clone().add(new THREE.Vector3(0,.4,0)), '本を2冊手に入れた！（B キーのバッグで読める）', '#f0e0b0');
+          else { up.pts += 100; renderScore(); popText(p.clone().add(new THREE.Vector3(0,.4,0)), '同じ本があった　強化ポイント +100', '#f0e0b0'); }
+          setTimeout(()=> popText(p, '金貨 +100（バッグで確認）', '#ffd24a'), 450);
+          setTimeout(()=> popText(p.clone().add(new THREE.Vector3(0,-.4,0)), '干し肉 ×20', '#ffb08a'), 900);
         } else {
           const first = !inv.book; inv.book = true; inv.meat += 10; renderGear(); if(bagOpen) renderBag();
           if(first) popText(p.clone().add(new THREE.Vector3(0,.4,0)), '古い本を手に入れた！（B キーのバッグで読める）', '#f0e0b0');
@@ -7940,6 +8086,50 @@ function updateSticks(){
     }
   }
 }
+// ===== 炎の表現（patch104 が index.html に差し込む。焚き火・燃えている生物・寺院の灯明で使う）=====
+// 参考: 下から上へ流れるノイズで形をゆらし、温度で色を付け（白黄→橙→赤）、面はいつもカメラに向ける。火の粉は粒で足す
+//   https://codepen.io/timseverien/pen/BYJMRJ  /  https://github.com/Housz/ThreeVolumetricFire
+var _fx = null;                                                        // 形と材質は一度だけ作って使い回す
+function _fireArt(){
+  if(_fx) return _fx;
+  const uT = {value:0};
+  const flame = new THREE.ShaderMaterial({uniforms:{uT}, transparent:true, depthWrite:false, side:THREE.DoubleSide,
+    blending:THREE.CustomBlending, blendSrc:THREE.OneFactor, blendDst:THREE.OneMinusSrcAlphaFactor,          // 昼の空の前でも白く飛ばない重ね方
+    vertexShader:`uniform float uT; varying vec2 vUv; varying float vPh;
+      void main(){ vUv = uv; vec3 c = (modelMatrix*vec4(0.,0.,0.,1.)).xyz; vPh = fract(c.x*.37 + c.z*.71 + c.y*.19)*20.;
+        float sx = length(modelMatrix[0].xyz), sy = length(modelMatrix[1].xyz); vec3 v = cameraPosition - c, r = normalize(vec3(v.z, 0., -v.x) + vec3(1e-5,0.,0.));
+        gl_Position = projectionMatrix*viewMatrix*vec4(c + r*position.x*sx + vec3(0., position.y*sy, 0.), 1.); }`,
+    fragmentShader:`uniform float uT; varying vec2 vUv; varying float vPh;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+      float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
+      float fbm(vec2 p){ return .55*n(p) + .3*n(p*2.03) + .15*n(p*4.01); }
+      void main(){ float t = uT + vPh, y = vUv.y, x = vUv.x - .5;
+        float a1 = fbm(vec2(x*4.5, y*3.2 - t*2.4)), a2 = fbm(vec2(x*9. + 7., y*6.5 - t*4.1));
+        x += (a1 - .5)*.42*y + (a2 - .5)*.14*y;
+        float w = .38*sqrt(clamp(y*4.5, 0., 1.))*(1. - y*.8);                                              // しずく形
+        float heat = (1. - abs(x)/max(w, .001))*(1.2 - y) + (a1 - .5)*1.3*(.25 + y) + (a2 - .5)*.7*y;
+        float a = smoothstep(.04, .42, heat)*smoothstep(0., .07, y)*smoothstep(1., .7, y);
+        vec3 col = mix(vec3(.6,.05,0.), vec3(1.,.34,.02), smoothstep(.08,.4,heat));
+        col = mix(col, vec3(1.,.74,.14), smoothstep(.4,.7,heat)); col = mix(col, vec3(1.,.97,.78), smoothstep(.72,1.,heat));
+        gl_FragColor = vec4(col*a*1.12, a*.86); }`});
+  const ember = new THREE.ShaderMaterial({uniforms:{uT}, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+    vertexShader:`uniform float uT; varying float vA;
+      void main(){ float s = position.x, u = fract(uT*(.45 + position.y*.5) + s); vA = (1. - u)*smoothstep(0., .1, u);
+        vec3 p = vec3(sin(s*40. + u*6.)*(.1 + u*.3), u*1.8, cos(s*23. + u*5.)*(.1 + u*.3));
+        vec4 mv = modelViewMatrix*vec4(p, 1.); gl_Position = projectionMatrix*mv; gl_PointSize = clamp(22./-mv.z, 1., 6.); }`,
+    fragmentShader:`varying float vA; void main(){ if(length(gl_PointCoord - .5) > .5) discard; gl_FragColor = vec4(1., .55, .15, vA); }`});
+  const eg = new THREE.BufferGeometry(), p = []; for(let i=0;i<22;i++) p.push(Math.random(), Math.random(), 0); eg.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  _fx = {uT, flame, ember, quad:new THREE.PlaneGeometry(1,1).translate(0,.5,0), eg};
+  return _fx;
+}
+const _fxTick = ()=>{ _fx.uT.value = performance.now()/1000 % 1000; };
+// 幅 w・高さ h の炎（足もとが原点）。sparks で火の粉つき
+function makeFire(w, h, sparks){
+  const A = _fireArt(), g = new THREE.Group();
+  for(const [dx, k] of [[0, 1], [.13, .7], [-.14, .62]]){ const m = new THREE.Mesh(A.quad, A.flame); m.position.set(dx*w, 0, dx*w*.6); m.scale.set(w*k, h*k, 1); m.frustumCulled = false; m.onBeforeRender = _fxTick; g.add(m); }
+  if(sparks){ const s = new THREE.Points(A.eg, A.ember); s.position.y = h*.3; s.frustumCulled = false; s.onBeforeRender = _fxTick; g.add(s); }
+  return g;
+}
 // 焚き火（薪）
 const campLight = new THREE.PointLight(0xffa24a, 0, 34, 2); scene.add(campLight);
 const glowTex = (()=>{ const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d'), g = c.createRadialGradient(64,64,0,64,64,64); g.addColorStop(0,'rgba(255,190,90,.9)'); g.addColorStop(.35,'rgba(255,130,40,.4)'); g.addColorStop(1,'rgba(255,100,20,0)'); c.fillStyle = g; c.fillRect(0,0,128,128); return new THREE.CanvasTexture(cv); })();
@@ -7961,7 +8151,7 @@ function placeFirewood(){
     const a = i/7*Math.PI*2 + .2, m = new THREE.Mesh(new THREE.CylinderGeometry(.075,.085,1.0,8), logMat); m.position.set(Math.cos(a)*.2, .46, Math.sin(a)*.2); m.rotation.set(Math.sin(a)*.5, 0, -Math.cos(a)*.5); m.castShadow = true; logs.add(m);
   }
   const flame = new THREE.Group(); flame.visible = false; g.add(flame); const fl = [];
-  for(let i=0;i<7;i++){ const m = new THREE.Mesh(FLAME_GEO, flameMats[i < 3 ? 0 : i < 6 ? 1 : 2]); const a = i/7*6.283; m.position.set(i<6 ? Math.cos(a)*.14*(i<3?1.4:.8) : 0, .3, i<6 ? Math.sin(a)*.14*(i<3?1.4:.8) : 0); flame.add(m); fl.push({m, ph:Math.random()*6, s:(i<3?1:i<6?.75:.5)}); }
+  for(const [fx, fz, fw, fh] of [[0,0,1.15,1.75],[.22,.14,.7,1.05],[-.2,-.12,.65,.95]]){ const m = makeFire(fw, fh); m.position.set(fx, .14, fz); flame.add(m); }
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(14,14).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({map:glowTex, transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false})); glow.position.y = .08; g.add(glow);
   const em = []; const emG = new THREE.Group(); g.add(emG);
   for(let i=0;i<14;i++){ const m = new THREE.Mesh(new THREE.SphereGeometry(.025,5,4), new THREE.MeshBasicMaterial({color:0xff9a3a, transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false})); emG.add(m); em.push({m, t:Math.random()*2, vx:(Math.random()-.5)*.5, vz:(Math.random()-.5)*.5}); }
@@ -7977,17 +8167,29 @@ function tryIgnite(){
   for(const m of c.logs.children) m.material = logCharMat;
   burst(new THREE.Vector3(c.x, c.y+.6, c.z), 0xffa030, 40, 5); Snd.sfx('ignite'); toast('焚き火に火がついた！ このあたりにモンスターは湧かない');
 }
+var _kg = null;
+function _kagariStand(g){
+  const K = _kg || (_kg = {iron:new THREE.MeshPhongMaterial({color:0x2b2a2e, shininess:40, specular:0x777780}), rod:new THREE.CylinderGeometry(1,1,1,7),
+    ring:new THREE.TorusGeometry(1,.06,6,24).rotateX(Math.PI/2), rim:new THREE.TorusGeometry(1,.09,6,24).rotateX(Math.PI/2)});
+  const V = (x,y,z)=> new THREE.Vector3(x,y,z), Y = V(0,1,0);
+  const bar = (a, b, r)=>{ const d = b.clone().sub(a), m = new THREE.Mesh(K.rod, K.iron); m.position.copy(a).addScaledVector(d, .5); m.scale.set(r, d.length(), r); m.quaternion.setFromUnitVectors(Y, d.normalize()); m.castShadow = true; g.add(m); };
+  const ring = (geo, y, r)=>{ const m = new THREE.Mesh(geo, K.iron); m.position.y = y; m.scale.set(r, r, r); m.castShadow = true; g.add(m); };
+  for(let k=0;k<3;k++){ const a = k*2.094 + .4, c = Math.cos(a), s = Math.sin(a); bar(V(c*.55, 0, s*.55), V(-c*.22, 1.36, -s*.22), .035); }      // 三本の脚
+  ring(K.ring, .93, .12);                                                                                   // 脚の結び目
+  ring(K.ring, 1.32, .25); ring(K.ring, 1.58, .39); ring(K.rim, 1.86, .47);                                    // 籠の輪
+  for(let k=0;k<10;k++){ const a = k/10*6.283, c = Math.cos(a), s = Math.sin(a); bar(V(c*.08, 1.25, s*.08), V(c*.25, 1.32, s*.25), .016); bar(V(c*.25, 1.32, s*.25), V(c*.39, 1.58, s*.39), .016); bar(V(c*.39, 1.58, s*.39), V(c*.49, 1.9, s*.49), .016); }
+}
 function updateCamps(dt, t){
   let best = null, bd = 80;
   for(const c of camps){
     if(!c.lit) continue; c.t += dt;
     const d = Math.hypot(player.pos.x-c.x, player.pos.z-c.z); if(d > 120){ c.g.visible = false; continue; } c.g.visible = true;
     for(const f of c.fl){ const k = f.s*(1 + .22*Math.sin(t*11 + f.ph) + .14*Math.sin(t*23 + f.ph*2.3)); f.m.scale.set(.85 + .2*Math.sin(t*9 + f.ph), 1.05*k*(f.s < .6 ? 1.1 : 1), .85 + .2*Math.cos(t*8 + f.ph)); f.m.rotation.y = t*2 + f.ph; f.m.rotation.z = Math.sin(t*5 + f.ph)*.08; }
-    c.glow.material.opacity = (.55 + .25*(1-DAY)) * (.9 + .1*Math.sin(t*13));
-    for(const e of c.em){ e.t += dt; if(e.t > 1.6){ e.t = 0; e.m.position.set((Math.random()-.5)*.4, .6, (Math.random()-.5)*.4); } const u = e.t/1.6; e.m.position.x += e.vx*dt + Math.sin(t*3 + e.vx*9)*.003; e.m.position.z += e.vz*dt; e.m.position.y += dt*(.6 + u*.8); e.m.material.opacity = Math.max(0, Math.sin(u*Math.PI)); }
+    c.glow.material.opacity = (.55 + .25*(1-DAY)) * (.9 + .1*Math.sin(t*13)) * (c.village ? .42 : 1);
+    for(const e of c.em){ e.t += dt; if(e.t > 1.6){ e.t = 0; e.m.position.set((Math.random()-.5)*.4, c.eh || .6, (Math.random()-.5)*.4); } const u = e.t/1.6; e.m.position.x += e.vx*dt + Math.sin(t*3 + e.vx*9)*.003; e.m.position.z += e.vz*dt; e.m.position.y += dt*(.6 + u*.8); e.m.material.opacity = Math.max(0, Math.sin(u*Math.PI)); }
     if(d < bd){ bd = d; best = c; }
   }
-  if(best){ campLight.position.set(best.x, best.y + 1.2, best.z); campLight.intensity = (.9 + 1.6*(1-DAY))*(1 + .12*Math.sin(t*14) + .08*Math.sin(t*31))*(1 - smooth(50, 80, bd)); }
+  if(best){ campLight.distance = best.village ? 46 : 34; campLight.position.set(best.x, best.y + (best.village ? 2.4 : 1.2), best.z); campLight.intensity = (.9 + 1.6*(1-DAY))*(1 + .12*Math.sin(t*14) + .08*Math.sin(t*31))*(1 - smooth(50, 80, bd)); }
   else campLight.intensity = 0;
 }
 // 火の粒子（火のマナ）: 夜は光の粒子のあいだを赤橙の火がふわふわ舞う。昼は見えないが、舞っている。触れると火のマナ+1
@@ -9902,7 +10104,7 @@ function ignite(c){
   let b = burning.get(c);
   if(!b){
     if(!_flameGeo){ _flameGeo = new THREE.ConeGeometry(.8, 2.8, 6, 1, true).translate(0, .7, 0); _flameMats = [0xff5a10, 0xffa020, 0xffe070].map(col => new THREE.MeshBasicMaterial({color:col, transparent:true, opacity:.6, blending:THREE.AdditiveBlending, depthWrite:false})); }
-    const g = new THREE.Group(); for(let i=0;i<12;i++) g.add(new THREE.Mesh(_flameGeo, _flameMats[i % 3])); scene.add(g);
+    const g = new THREE.Group(); for(let i=0;i<5;i++) g.add(makeFire(1, 1.6, i === 0)); scene.add(g);
     burning.set(c, b = {g, tick:1, ph:Math.random()*6});
   }
   b.left = BURN_SEC;
@@ -9914,7 +10116,7 @@ function updateBurn(dt){
     if(c.dead || c.gone || wet || b.left <= 0){ if(wet && !c.dead) burst(centerOf(c), 0xdfe8f0, 10, 1.6); scene.remove(b.g); burning.delete(c); continue; }
     b.left -= dt; b.tick -= dt; b.ph += dt;
     const p = centerOf(c), r = radiusOf(c); b.g.position.copy(p);
-    b.g.children.forEach((m, i)=>{ const u = (b.ph*1.7 + i*.618) % 1, a = i*2.4 + b.ph*.7, s = (.04 + r*.1)*(1 - u*.7); m.position.set(Math.cos(a)*r*.55, -r*.4 + u*r*1.5, Math.sin(a)*r*.55); m.scale.set(s, s*(1.1 + .25*Math.sin(b.ph*17 + i)), s); });
+    b.g.children.forEach((m, i)=>{ const a = i*1.257, s = (.28 + r*.75)*(i ? .8 : 1.1)*(.9 + .18*Math.sin(b.ph*9 + i*2)); m.position.set(i ? Math.cos(a)*r*.6 : 0, -r*.5 + (i%2)*r*.45, i ? Math.sin(a)*r*.6 : 0); m.scale.setScalar(s); });
     if(b.tick <= 1e-6){ b.tick += 1; c.hp = Math.max(0, +(c.hp - BURN_DMG).toFixed(2)); c.barT = Math.max(c.barT || 0, 2); popText(p, '-' + BURN_DMG, '#ff9a40'); if(c.hp <= 0) killCreature(c); }
   }
 }
@@ -9995,7 +10197,7 @@ function bagExtraSlot(i){
   if(i === 16 && inv.hide > 0) return `${icoImg('hide')}<span class="cnt">${inv.hide}</span>`;
   if(i === 17 && (inv.helm || inv.coat)) return `${icoImg(inv.helm ? 'helmet' : 'coat')}${(inv.helm && inv.helmOn) || (inv.coat && inv.coatOn) ? '<span class="eq">装備中</span>' : ''}`;
   if(i === 15 && inv.camp > 0) return `${icoImg('camp')}<span class="cnt">${inv.camp}</span>`;
-  if(i === 13 && inv.book) return `<img src="${_bookIcon()}" alt="本">`;
+  if(i === 13 && hasBook()) return `<img src="${_bookIcon()}" alt="本">`;
   if(i === 14 && inv.iron > 0) return `<img src="${_ironIcon()}" alt="鉄鉱石"><span class="cnt">${inv.iron}</span>`;
   if(i === 5 && inv.stick > 0) return `${icoImg('stick')}<span class="cnt">${inv.stick}</span>`;
   if(i === 6 && inv.stone > 0) return `${icoImg('stone')}<span class="cnt">${inv.stone}</span>`;
@@ -10012,7 +10214,7 @@ function bagExtraDetail(i){
   if(i === 16 && inv.hide > 0) return `<h3>獣皮 <small style="font-size:13px;opacity:.8">×${inv.hide}</small></h3>`;
   if(i === 17 && (inv.helm || inv.coat)) return armorDetail();
   if(i === 15 && inv.camp > 0) return `<h3>焚き火 <small style="font-size:13px;opacity:.8">×${inv.camp}</small></h3><p class="desc">組んである薪と囲いの石。スロットに入れて持ち、G キーで置く。F キーと火のマナ${FIRE_COST}で火がつく。</p>`;
-  if(i === 13 && inv.book) return _bookDetail();
+  if(i === 13 && hasBook()) return _bookDetail();
   if(i === 14 && inv.iron > 0) return `<h3>鉄鉱石 <small style="font-size:13px;opacity:.8">×${inv.iron}</small></h3><p class="desc">岩を砕くと、ときどき出てくる赤茶けた筋の入った石。鍛冶屋が5個を金貨100枚で買い取ってくれる。</p>`;
   if(i === 5 && inv.stick > 0) return `<h3>木の棒 <small style="font-size:13px;opacity:.8">×${inv.stick}</small></h3><p class="desc">森で拾った枝。薪（5本）や、弓（10本）・矢（4本）の材料になる。</p>`;
   if(i === 6 && inv.stone > 0) return `<h3>石 <small style="font-size:13px;opacity:.8">×${inv.stone}</small></h3><p class="desc">岩を剣で砕いて手に入れた石。矢じりになる（矢1セットに4個）。</p>`;
@@ -10255,12 +10457,12 @@ function buildCaveMesh(c){
 
 // 最深部の宝箱: 回復薬・干し肉15・弓・矢5本
 function caveChestReward(e, p){
-  inv.potion++; inv.meat += 15; inv.arrow += 5;
+  inv.potion++; inv.meat += 15; inv.arrow += 15;
   const first = !inv.bow; inv.bow = true; if(!first){ up.pts += 100; renderScore(); }
   renderGear(); if(bagOpen) renderBag();
   setTimeout(()=> popText(p, '金貨 +50（バッグで確認）', '#ffd24a'), 300);
   setTimeout(()=> popText(p.clone().add(new THREE.Vector3(0,.4,0)), first ? '弓を手に入れた！' : '弓は持っているので 強化ポイント +100', '#e8f1ff'), 700);
-  setTimeout(()=> popText(p.clone().add(new THREE.Vector3(0,-.4,0)), '回復薬 ×1　干し肉 ×15　矢 ×5', '#ffb08a'), 1200);
+  setTimeout(()=> popText(p.clone().add(new THREE.Vector3(0,-.4,0)), '回復薬 ×1　干し肉 ×15　矢 ×15', '#ffb08a'), 1200);
 }
 // 宝箱の中身の見た目
 function caveChestItems(chest){
@@ -11686,7 +11888,8 @@ const radiusOf = c => c.kind === 'bedsheep' ? .5*c.baseScale : c.kind === 'tako'
 const drops = [], HEAL = {meat:4, fish:1}, FOODNAME = {meat:'干し肉', fish:'魚肉', potion:'回復薬', string:'糸', stone:'石', hide:'獣皮'};
 const healOf = type => type === 'potion' ? Math.round(pstat.maxHp*.9) : HEAL[type];                 // 回復薬は最大体力の90%
 function dropItem(type, x, y, z, onWater){
-  const mesh = type === 'tako' ? buildTakoArm() : type === 'meat' ? buildMeat() : type === 'apple' ? buildAppleObj() : type === 'string' ? buildStringMesh() : type === 'stone' ? buildStoneMesh() : type === 'hide' ? buildHideMesh() : buildFish(); mesh.scale.setScalar(1.7); scene.add(mesh);
+  if(type === 'arrow') FOODNAME.arrow = '矢';
+  const mesh = type === 'arrow' ? buildArrowObj() : type === 'tako' ? buildTakoArm() : type === 'meat' ? buildMeat() : type === 'apple' ? buildAppleObj() : type === 'string' ? buildStringMesh() : type === 'stone' ? buildStoneMesh() : type === 'hide' ? buildHideMesh() : buildFish(); mesh.scale.setScalar(1.7); scene.add(mesh);
   drops.push({type, mesh, x:x + rndS(-.7,.7), z:z + rndS(-.7,.7), y, vy:rndS(3,5), air:true, water:!!onWater, t:0, ph:rndS(0,6)});
 }
 function updateDrops(dt, t){
@@ -11696,7 +11899,7 @@ function updateDrops(dt, t){
     if(d.air){ d.vy -= 12*dt; d.y += d.vy*dt; if(d.y <= floorY){ d.y = floorY; d.air = false; } }
     else d.y = floorY;
     d.mesh.position.set(d.x, d.y + (d.air ? 0 : .1 + .05*Math.sin(t*3 + d.ph)), d.z); d.mesh.rotation.y += dt*1.4;
-    const life = d.t > 175 ? Math.max(0, 1 - (d.t-175)/5) : 1; d.mesh.scale.setScalar((d.type === 'apple' ? .13 : 1.7)*life);
+    const life = d.t > 175 ? Math.max(0, 1 - (d.t-175)/5) : 1; d.mesh.scale.setScalar((d.type === 'apple' ? .13 : d.type === 'arrow' ? .8 : 1.7)*life);
     if(playing && !bagOpen && !pstat.dead && Math.hypot(player.pos.x-d.x, player.pos.z-d.z) < 2.4 && Math.abs(player.pos.y - EYE - d.y) < 3.2){
       inv[d.type]++; renderGear(); if(bagOpen) renderBag();
       popText(d.mesh.position.clone().add(new THREE.Vector3(0,.4,0)), `${FOODNAME[d.type]} +1`, d.type === 'meat' ? '#ffb08a' : d.type === 'string' ? '#f4f4ee' : '#ffc6b8'); Snd.sfx('pick');
@@ -11843,9 +12046,12 @@ function _climbTopBase(x, z, pad){
   for(const u of ruinsNear(x, z)){
     const dx = x - u.x, dz = z - u.z; if(dx > 24 || dx < -24 || dz > 24 || dz < -24) continue;
     const c = Math.cos(u.yaw), s = Math.sin(u.yaw), lx = dx*c - dz*s, lz = dx*s + dz*c; if(Math.abs(lx) > 20 || Math.abs(lz) > 14) continue;
-    for(let k=0;k<RUIN_COLL.length;k++){
-      const r = RUIN_COLL[k]; if(!(lx > r[0] - pad && lx < r[1] + pad && lz > r[2] - pad && lz < r[3] + pad)) continue;
-      const a = Math.abs(lx), h = k < 2 ? (a > 8 ? 2.2 : a > 6.4 ? 3.4 : a > 4 ? 4.8 : 6.4) : k < 4 ? 6.45 : (a > 12.3 ? 3.3 : a > 11 ? 2.5 : a > 9.6 ? 1.65 : .85);     // 壁は階段状に低くなる
+    const feet = player.pos.y - EYE - u.y, list = u.temple ? RUIN_COLL.concat(TEMPLE_HALL) : RUIN_COLL;
+    if(u.temple && _inHall(lx, lz) && feet < TEMPLE_ROOF - .45) continue;
+    if(u.temple && feet >= TEMPLE_ROOF - .45 && Math.abs(lx) < 6.4 && lz > -8.7 && lz < .7) up(u.y + TEMPLE_ROOF);
+    for(let k=0;k<list.length;k++){
+      const r = list[k]; if(!(lx > r[0] - pad && lx < r[1] + pad && lz > r[2] - pad && lz < r[3] + pad)) continue;
+      const a = Math.abs(lx), h = k >= RUIN_COLL.length ? TEMPLE_ROOF : k < 2 ? (a > 8 ? 2.2 : a > 6.4 ? 3.4 : a > 4 ? 4.8 : 6.4) : k < 4 ? 6.45 : (a > 12.3 ? 3.3 : a > 11 ? 2.5 : a > 9.6 ? 1.65 : .85);     // 壁は階段状に低くなる
       up(u.y + h);
     }
   }
@@ -12733,15 +12939,15 @@ function _villageFires(v){
     for(let k=0;k<10 && houseDist(x,z) < 5;k++){ x += gx*1.5; z += gz*1.5; }          // 家にかぶらないよう外へずらす
     const y = heightAt(x,z); if(y < WATER + .2) continue;
     const g = new THREE.Group(); g.position.set(x, y, z); scene.add(g);
-    for(let i=0;i<8;i++){ const a = i/8*Math.PI*2, s = new THREE.Mesh(new THREE.DodecahedronGeometry(.16 + Math.random()*.05, 0), stoneMatC); s.position.set(Math.cos(a)*.62, .09, Math.sin(a)*.62); s.rotation.set(Math.random()*3, Math.random()*3, 0); s.scale.y = .7; s.castShadow = true; g.add(s); }
+    _kagariStand(g);
     const logs = new THREE.Group(); g.add(logs);
-    for(let i=0;i<7;i++){ const a = i/7*Math.PI*2 + .2, m = new THREE.Mesh(new THREE.CylinderGeometry(.075,.085,1.0,8), logCharMat); m.position.set(Math.cos(a)*.2, .46, Math.sin(a)*.2); m.rotation.set(Math.sin(a)*.5, 0, -Math.cos(a)*.5); m.castShadow = true; logs.add(m); }
+    for(let i=0;i<7;i++){ const a = i/7*Math.PI*2 + .2, m = new THREE.Mesh(new THREE.CylinderGeometry(.045,.055,.62,7), logCharMat); m.position.set(Math.cos(a)*.14, 1.64, Math.sin(a)*.14); m.rotation.set(Math.sin(a)*.5, 0, -Math.cos(a)*.5); m.castShadow = true; logs.add(m); }
     const flame = new THREE.Group(); g.add(flame); const fl = [];
-    for(let i=0;i<7;i++){ const m = new THREE.Mesh(FLAME_GEO, flameMats[i < 3 ? 0 : i < 6 ? 1 : 2]); const a = i/7*6.283; m.position.set(i<6 ? Math.cos(a)*.14*(i<3?1.4:.8) : 0, .3, i<6 ? Math.sin(a)*.14*(i<3?1.4:.8) : 0); flame.add(m); fl.push({m, ph:Math.random()*6, s:(i<3?1:i<6?.75:.5)}); }
-    const glow = new THREE.Mesh(new THREE.PlaneGeometry(14,14).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({map:glowTex, transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false})); glow.position.y = .08; g.add(glow);
+    for(const [fx, fz, fw, fh] of [[0,0,1.15,1.75],[.22,.14,.7,1.05],[-.2,-.12,.65,.95]]){ const m = makeFire(fw, fh); m.position.set(fx*.8, 1.6, fz*.8); flame.add(m); }
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(19,19).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({map:glowTex, transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false})); glow.position.y = .08; g.add(glow);
     const em = [], emG = new THREE.Group(); g.add(emG);
     for(let i=0;i<14;i++){ const m = new THREE.Mesh(new THREE.SphereGeometry(.025,5,4), new THREE.MeshBasicMaterial({color:0xff9a3a, transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false})); emG.add(m); em.push({m, t:Math.random()*2, vx:(Math.random()-.5)*.5, vz:(Math.random()-.5)*.5}); }
-    camps.push({x, z, y, g, logs, flame, fl, glow, em, lit:true, t:0, village:true});
+    camps.push({x, z, y, g, logs, flame, fl, glow, em, lit:true, t:0, village:true, eh:2.0});
   }
 }
 // ---- 布団と睡眠: 村の家の畳の座敷に布団が敷いてある。近づいて F キーで7時間眠って時刻を進められる（そのあと7時間ぶんは眠れない） ----
@@ -13655,13 +13861,84 @@ const _BOOK = [
   ['三者の約束', '鬼は体を、魔女は心を、巨人は時を取った。互いの取り分には手を出さない。<br><br>昼が平和なのは、人が勝ち取ったからではない。畑を耕し、子を育てる時間が要るからだ。<b>刈り取る者は、まず育てさせる。</b><br><br>それでもわたしは、畑を耕す人々を愚かだとは思わない。腹を満たし、隣人と立ち話をする、その時間だけは、三者にも作れないものだった。'],
   ['最後の頁', '支配は、力だけでは続かない。支配される側が、それを「山」や「夜」や「運」と呼ぶことで続く。名前をつけ直すことが、最初の抵抗だ。<br><br>あなたが剣を持っているなら、忘れないでほしい。鬼を一匹斬っても、夜はまた来る。それでも斬った夜、誰かが朝まで眠れる。<br><br>次の頁は白いままにしておく。<b>あなたが書いてほしい。</b>']];
 let _bookPage = 0;
-function _bookIcon(){ return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><path d="M12 8h36a4 4 0 0 1 4 4v44H16a4 4 0 0 1-4-4z" fill="#6b3a24" stroke="#2e170c" stroke-width="2"/><path d="M16 50h36v6H16a3 3 0 0 1 0-6z" fill="#e8d9ae"/><rect x="19" y="10" width="3" height="40" fill="#43220f"/><circle cx="36" cy="28" r="9" fill="none" stroke="#e3b84a" stroke-width="2.5"/><path d="M36 21l6 11H30z" fill="#e3b84a"/></svg>'); }
+// ===== 塔の寺院の本（patch102 が index.html に差し込む）=====
+const _BOOKS2 = {
+  bookM:{title:'濡れた本『潮の底の歌』', pages:[
+    ['浜で拾った手記', 'これを書くわたしの指は、もう乾くことがない。<br><br>沖で歌を聞いた者は、舵を忘れる。腕が上がらず、ただ聞いていたくなる。漁師たちは耳に蝋を詰めて舟を出すが、帰ってこない者はいつも「少しだけ蝋を外した」者だ。'],
+    ['歌い手の姿', '腰から上は人、下は魚。髪は海藻のように揺れ、目はまばたきをしない。<br><br>彼女たちは溺れた者を笑わない。抱いて、深いところへ連れて行く。苦しくないようにと、歌を止めずに。'],
+    ['永遠の命', '古い漁村にはこう伝わる。<b>人魚の肉を口にした者は、永遠の命を手に入れる。</b><br><br>わたしは一人だけ会ったことがある。曾祖父の代の嵐を、昨日のことのように話す娘だった。夫を三人、子を七人、孫をみな見送ったと言った。'],
+    ['その代わりに', '死なないということは、終われないということだ。傷は塞がる。腹は減る。忘れたいことほど、忘れられない。<br><br>娘は最後に、わたしにこう頼んだ。「<b>食べる前の日に戻る歌</b>があるなら、教えてほしい」<br><br>そんな歌を、わたしは知らない。']]},
+  bookW:{title:'苔むした本『マナの書』', pages:[
+    ['一　マナとは', 'マナは力そのものではない。世界が使い残した<b>息</b>である。<br><br>火は空へ、水は水面へ、行き場をなくした息が粒になって漂う。手を伸ばして触れれば、それはあなたのものになる。'],
+    ['二　火のマナ', '火のマナは夜に姿を見せる。昼も舞ってはいるが、陽にまぎれて見えない。水の上は嫌う。<br><br>五十あれば、組んだ薪に火が起こる。二十五を矢に込めれば、矢は燃えながら飛ぶ。水に入れば、その火は消える。'],
+    ['三　水のマナ', '水のマナは川と海の面に湧き、昼にも青く光る。<br><br>ぷるぷると跳ねる青いもの（村ではスライムと呼ぶ）は、この息を溜めこんだ器だ。割れれば、周りに散る。'],
+    ['四　誰の息か', '火と水があるなら、土と時の息はどこにあるのか。<br><br>わたしはこう考える。それは漂わない。<b>眠るものが吸いつづけている</b>からだ。岩がゆっくり息をする洞窟で、耳を澄ませてみるといい。']]}
+};
+let _bookSel = 'book';
+const hasBook = ()=> !!(inv.book || inv.bookM || inv.bookW);
+
+// ===== 本の3Dモデル（patch105 が index.html に差し込む）: 革の表紙・背の隆起・紙の小口・金具・留め帯 =====
+var _bk = null;
+const _BK_LOOK = {book:{leather:'#5a2f17', gold:'#d9b25a', emblem:'thrones'}, bookM:{leather:'#173a55', gold:'#bfd8e0', emblem:'mermaid'}, bookW:{leather:'#2f4222', gold:'#c9b96a', emblem:'mana'}};
+function _bkTex(w, h, fn){ const cv = document.createElement('canvas'); cv.width = w; cv.height = h; fn(cv.getContext('2d'), w, h); const t = new THREE.CanvasTexture(cv); t.anisotropy = 4; return t; }
+function _bkArt(kind){
+  _bk || (_bk = {mats:{}});
+  if(_bk.mats[kind]) return _bk.mats[kind];
+  const L = _BK_LOOK[kind];
+  const grain = (c, w, h)=>{ c.fillStyle = L.leather; c.fillRect(0,0,w,h);                                   // 革のしぼ・すれ・しみ
+    for(let i=0;i<2600;i++){ c.fillStyle = `rgba(${Math.random()<.5?'0,0,0':'255,230,200'},${rndS(.03,.14)})`; c.beginPath(); c.arc(rndS(0,w), rndS(0,h), rndS(.6,2.2), 0, 6.3); c.fill(); }
+    for(let i=0;i<30;i++){ const x = rndS(0,w), y = rndS(0,h), r = rndS(8,40), g = c.createRadialGradient(x,y,0,x,y,r); g.addColorStop(0, `rgba(${Math.random()<.5?'0,0,0':'200,170,130'},.16)`); g.addColorStop(1,'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(x-r,y-r,r*2,r*2); }
+    if(kind === 'bookW') for(let i=0;i<500;i++){ c.fillStyle = `rgba(110,160,60,${rndS(.15,.6)})`; const e = Math.random() < .5; c.beginPath(); c.arc(e ? rndS(0,w*.28) : rndS(0,w), e ? rndS(0,h) : rndS(h*.8,h), rndS(1,4), 0, 6.3); c.fill(); } };
+  const cover = _bkTex(256, 340, (c, w, h)=>{ grain(c, w, h);
+    c.strokeStyle = L.gold; c.lineWidth = 5; c.strokeRect(20,20,w-40,h-40); c.lineWidth = 2; c.strokeRect(32,32,w-64,h-64);       // 箔押しの枠と紋
+    c.lineWidth = 6; c.fillStyle = L.gold; c.translate(w/2, h/2); c.beginPath(); c.arc(0,0,66,0,6.3); c.stroke();
+    if(L.emblem === 'thrones'){ for(let k=0;k<3;k++){ const a = -1.571 + k*2.094; c.beginPath(); c.arc(Math.cos(a)*30, Math.sin(a)*30, 22, 0, 6.3); c.stroke(); } }
+    else if(L.emblem === 'mermaid'){ c.beginPath(); c.moveTo(-6,-46); c.bezierCurveTo(38,-18,24,18,4,28); c.bezierCurveTo(22,28,34,38,40,52); c.bezierCurveTo(18,44,8,44,0,36); c.bezierCurveTo(-8,44,-20,46,-38,52); c.bezierCurveTo(-30,34,-18,28,-6,28); c.bezierCurveTo(12,8,8,-20,-6,-46); c.fill(); }
+    else { c.beginPath(); c.moveTo(-18,-40); c.bezierCurveTo(-2,-8,6,2,6,14); c.arc(-18,14,24,0,3.1416); c.bezierCurveTo(-42,2,-34,-8,-18,-40); c.fill(); c.beginPath(); c.moveTo(24,-30); c.bezierCurveTo(34,-6,50,2,44,26); c.bezierCurveTo(40,42,12,44,10,24); c.bezierCurveTo(12,14,18,18,20,10); c.bezierCurveTo(16,-6,22,-14,24,-30); c.fill(); } });
+  const spine = _bkTex(128, 128, grain);
+  const paper = _bkTex(128, 64, (c, w, h)=>{ c.fillStyle = kind === 'bookM' ? '#cfc7a8' : '#e4d5ab'; c.fillRect(0,0,w,h);        // 重なった紙の小口
+    for(let y=1;y<h;y+=2){ c.fillStyle = `rgba(110,80,40,${rndS(.12,.5)})`; c.fillRect(0, y + rndS(-.5,.5), w, 1); }
+    for(let i=0;i<24;i++){ c.fillStyle = `rgba(120,85,40,${rndS(.08,.25)})`; c.beginPath(); c.arc(rndS(0,w), rndS(0,h), rndS(3,12), 0, 6.3); c.fill(); } });
+  const P = o=> new THREE.MeshPhongMaterial(o);
+  return _bk.mats[kind] = {cover:P({map:cover, bumpMap:cover, bumpScale:.012, shininess:18, specular:0x332a20}), leather:P({map:spine, bumpMap:spine, bumpScale:.012, shininess:18, specular:0x332a20}),
+    paper:P({map:paper, shininess:4}), metal:P({color:new THREE.Color(L.gold), shininess:80, specular:0xffffff, emissive:0x1a1408})};
+}
+// 平らに置いた本（幅 .46 × 奥行き .62 × 厚さ約 .17。表紙が上、背は -x 側）
+function buildBook(kind){
+  const M = _bkArt(kind), G = _bk.geo || (_bk.geo = {box:new THREE.BoxGeometry(1,1,1), spine:new THREE.CylinderGeometry(1,1,1,16,1,false,Math.PI,Math.PI), band:new THREE.TorusGeometry(1,.14,6,14,Math.PI), stud:new THREE.SphereGeometry(1,10,6,0,6.3,0,1.57)});
+  const g = new THREE.Group();
+  const put = (geo, mat, x, y, z, sx, sy, sz)=>{ const m = new THREE.Mesh(geo, mat); m.position.set(x,y,z); m.scale.set(sx,sy,sz); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
+  put(G.box, [M.leather, M.leather, M.cover, M.leather, M.leather, M.leather], 0, .075, 0, .46, .028, .62);       // 表表紙
+  put(G.box, M.leather, 0, -.075, 0, .46, .028, .62);                                                          // 裏表紙
+  put(G.box, M.paper, -.008, 0, 0, .43, .122, .585);                                                           // 紙の束
+  put(G.spine, M.leather, -.222, 0, 0, .06, .62, .089).rotation.x = Math.PI/2;                                   // 丸い背
+  for(const z of [-.21,-.07,.07,.21]){ const b = put(G.band, M.leather, -.222, 0, z, .062, .09, .07); b.rotation.z = Math.PI/2; }      // 背の綴じ紐の隆起
+  for(const x of [-.19,.2]) for(const z of [-.28,.28]) for(const y of [.092,-.092]){ put(G.box, M.metal, x, y - Math.sign(y)*.002, z, .065, .007, .065); put(G.stud, M.metal, x, y, z, .013, y > 0 ? .012 : -.012, .013); }   // 四隅の金具と鋲
+  put(G.box, M.leather, .15, .094, 0, .17, .012, .075); put(G.box, M.leather, .238, 0, 0, .014, .19, .075); put(G.box, M.metal, .2, .103, 0, .05, .014, .09);   // 留め帯と留め金
+  return g;
+}
+// バッグに出すアイコン: 3Dモデルをそのまま撮って作る（はじめて使うときに一度だけ）
+const _bkIcons = {};
+function _bookIcon(kind){
+  kind = kind || (inv.book ? 'book' : inv.bookM ? 'bookM' : 'bookW');
+  if(_bkIcons[kind]) return _bkIcons[kind];
+  const r = new THREE.WebGLRenderer({alpha:true, antialias:true, preserveDrawingBuffer:true}); r.setSize(160, 160);
+  const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xfff4e0, 0x554433, .85)); const d = new THREE.DirectionalLight(0xffffff, .8); d.position.set(-1, 2, 1.5); sc.add(d);
+  const cam = new THREE.PerspectiveCamera(30, 1, .1, 10); cam.position.set(.55, 1.15, .85); cam.lookAt(0, 0, 0);
+  for(const k of Object.keys(_BK_LOOK)){ const b = buildBook(k); b.rotation.y = .12; sc.add(b); r.render(sc, cam); _bkIcons[k] = r.domElement.toDataURL(); sc.remove(b); }
+  r.dispose(); r.forceContextLoss();
+  return _bkIcons[kind];
+}
 function _ironIcon(){ return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><path d="M10 40L18 20l18-8 17 12 3 20-18 10-20-4z" fill="#55514e" stroke="#26231f" stroke-width="2"/><path d="M18 20l14 10 4-18z" fill="#7a746e"/><path d="M32 30l24 14-18 10z" fill="#433f3c"/><path d="M22 34l8 3-4 8-7-3zM38 22l9 5-6 6zM36 40l7 2-4 6z" fill="#c4713c"/><path d="M24 35l4 2-2 3zM40 25l3 3-3 1z" fill="#f2b477"/></svg>'); }
 function _bookDetail(){
-  const p = _BOOK[_bookPage];
-  return `<h3>古い本『三つの座』 <small style="font-size:13px;opacity:.8">${_bookPage + 1}/${_BOOK.length}</small></h3><div style="max-height:38vh;overflow:auto;line-height:1.85;background:#efe3c2;color:#3a2a18;border-radius:8px;padding:10px 14px;font-family:'Yu Mincho','MS Mincho',serif"><b>${p[0]}</b><br>${p[1]}</div><button id="bookPrev" ${_bookPage > 0 ? '' : 'disabled'}>前の頁</button> <button id="bookNext" ${_bookPage < _BOOK.length - 1 ? '' : 'disabled'}>次の頁</button>`;
+  const all = {book:{title:'古い本『三つの座』', pages:_BOOK}, ..._BOOKS2}, own = Object.keys(all).filter(k=> inv[k]);
+  if(!own.includes(_bookSel)){ _bookSel = own[0] || 'book'; _bookPage = 0; }
+  const B = all[_bookSel], p = B.pages[_bookPage];
+  const tabs = own.length > 1 ? own.map(k=> `<button class="bookTab" data-k="${k}" ${k === _bookSel ? 'disabled' : ''}>${all[k].title.replace(/^.*『|』$/g, '')}</button>`).join(' ') + '<br>' : '';
+  return `${tabs}<h3><img src="${_bookIcon(_bookSel)}" alt="" style="width:58px;height:58px;vertical-align:middle;margin-right:6px">${B.title} <small style="font-size:13px;opacity:.8">${_bookPage + 1}/${B.pages.length}</small></h3><div style="max-height:38vh;overflow:auto;line-height:1.85;background:#efe3c2;color:#3a2a18;border-radius:8px;padding:10px 14px;font-family:'Yu Mincho','MS Mincho',serif"><b>${p[0]}</b><br>${p[1]}</div><button id="bookPrev" ${_bookPage > 0 ? '' : 'disabled'}>前の頁</button> <button id="bookNext" ${_bookPage < B.pages.length - 1 ? '' : 'disabled'}>次の頁</button>`;
 }
 function _bookWire(){
+  for(const t of document.querySelectorAll('.bookTab')) t.onclick = ()=>{ _bookSel = t.dataset.k; _bookPage = 0; renderBag(); };
   const a = document.getElementById('bookPrev'), b = document.getElementById('bookNext');
   if(a) a.onclick = ()=>{ _bookPage--; renderBag(); }; if(b) b.onclick = ()=>{ _bookPage++; renderBag(); };
 }
@@ -13995,7 +14272,7 @@ function killCreature(c){
   else if(c.kind === 'tako'){ burst(centerOf(c), 0xc4705a, 18, 3); burst(centerOf(c), 0xdff4ff, 14, 2.4); Snd.sfx('splash'); for(let i=0, n=2+Math.floor(Math.random()*3); i<n; i++) dropItem('fish', c.x, WATER, c.z, true); dropItem('tako', c.x, WATER, c.z, true); }
   else if(c.kind === 'flower'){ burst(centerOf(c), c.variant.burst, 30, 4); burst(centerOf(c), 0x58b040, 10, 3); Snd.sfx('rustle'); }
   else if(c.kind === 'horse'){ burst(centerOf(c), 0x8a5a38, 16, 3.5); Snd.sfx('hit'); mobVoice(c.x, c.z, 'neigh'); for(let i=0;i<3;i++) dropItem('meat', c.x, c.y + .9, c.z, false); }      // 馬: 干し肉を3つ落とす（スコアなし）
-  else if(c.kind === 'goblin'){ burst(centerOf(c), 0x6a9a38, 22, 3.5); burst(centerOf(c), 0x8a6a40, 8, 3); Snd.sfx('hit'); mobVoice(c.x, c.z, 'gobDie'); if(Math.random() < .5) dropItem('meat', c.x, c.y + .6, c.z, false); }      // ゴブリン: ときどき干し肉を落とす
+  else if(c.kind === 'goblin'){ burst(centerOf(c), 0x6a9a38, 22, 3.5); burst(centerOf(c), 0x8a6a40, 8, 3); Snd.sfx('hit'); mobVoice(c.x, c.z, 'gobDie'); if(Math.random() < .5) dropItem('meat', c.x, c.y + .6, c.z, false); if(c.bow) for(let k=Math.floor(Math.random()*4);k>0;k--) dropItem('arrow', c.x, c.y + .6, c.z, false); }      // ゴブリン: ときどき干し肉を落とす
   else if(c.kind === 'dolphin'){ burst(centerOf(c), 0xdff4ff, 22, 3.5); Snd.sfx('splash'); for(let i=0;i<3;i++) dropItem('fish', c.x, WATER, c.z, true); }      // イルカ: 魚肉を3つ落とす
   else if(c.kind === 'crab'){ burst(centerOf(c), 0xc83a22, 26, 4); burst(centerOf(c), 0xeadfc8, 10, 3); Snd.sfx('hit'); const n = 2 + Math.floor(Math.random()*2); for(let i=0;i<n;i++) dropItem('meat', c.x, c.y + .8, c.z, false); inv.gold += 50; renderGear(); if(bagOpen) renderBag(); burst(centerOf(c), 0xffd24a, 26, 4.5); Snd.sfx('coin'); popText(new THREE.Vector3(c.x, c.y + 2.4, c.z), '+50 金貨', '#ffd24a'); }      // ジャイアントクラブ: 干し肉と金貨50枚
   else if(c.kind === 'crayfish'){ burst(centerOf(c), 0xc83a22, 14, 3); burst(centerOf(c), 0xdff4ff, 8, 2); Snd.sfx('splash'); dropItem('fish', c.x, WATER, c.z, true); }      // ザリガニ: 魚肉を1つ落とす
@@ -14234,6 +14511,8 @@ const START = (()=>{
   return {x:SPAWN.x, z:SPAWN.z, biome:'plain'};
 })();
 const player = {pos:new THREE.Vector3(START.x, 0, START.z), vy:0, onGround:true, yaw:Math.atan2(SPAWN.x - START.x, SPAWN.z - START.z) + Math.PI, pitch:0};   // はじまりの地（遺跡のある方）を向いて開始
+START_AT = SAVE ? (SAVE.start0 || null) : {x:START.x, z:START.z};
+if(START_AT) for(const u of _ruinCache.values()) if(u && Math.hypot(u.x - START_AT.x, u.z - START_AT.z) <= 150) u.temple = false;
 START_RUIN = SAVE ? (SAVE.sruin || null) : (()=>{
   if(ruinsNear(START.x, START.z).some(u=> Math.hypot(u.x - START.x, u.z - START.z) <= 100)) return null;      // もう近くにある
   const make = (x, z, y)=>({x, z, y:Math.max(y, WATER + 1.5), yaw:Math.atan2(START.x - x, START.z - z), id:'start'});
@@ -14439,7 +14718,7 @@ let skinId = 'male'; try{ skinId = localStorage.getItem('grass_skin') === 'femal
 const skinRigs = {};
 let eyeHex = 'default', bustS = 1, eyeShape = 'std', hairColor = 'default', sailorRibbon = '#c7141f';
 try{ eyeHex = localStorage.getItem('grass_eye') || 'default'; bustS = Math.max(0, Math.min(2.6, +localStorage.getItem('grass_bust'))); if(!(bustS >= 0) || localStorage.getItem('grass_bust') === null) bustS = 1; }catch(e){}
-const GAME_VERSION = '6.7 テスト';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
+const GAME_VERSION = '6.8 テスト';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
 let outfitId = 'default', accHP = false, accGL = false;
 const DESIGN_DEFAULT = {
   blazer:{jacket:'#131317', ribbon:'#c7141f', button:'#d9b333', pattern:'check', skirtBase:'#292930', skirtLine:'#454550', skirtAccent:'#611c2b'},
@@ -15306,7 +15585,7 @@ loop();
 // 保存するのは、世界の番号・現在地・向き・時刻・持ち物・体力・スコア・強化ポイント・開けた宝箱。
 function saveGame(){
   const data = {v:2, seed:SEED, x:player.pos.x, y:player.pos.y - EYE, z:player.pos.z, yaw:player.yaw, pitch:player.pitch, tod,
-    inv:JSON.parse(JSON.stringify(inv)), hp:pstat.hp, maxHp:pstat.maxHp, pts:score.pts, up:up.pts, hpN:up.hpN, sruin:START_RUIN, chests:[...ruinState.keys()]};
+    inv:JSON.parse(JSON.stringify(inv)), hp:pstat.hp, maxHp:pstat.maxHp, pts:score.pts, up:up.pts, hpN:up.hpN, sruin:START_RUIN, start0:START_AT, chests:[...ruinState.keys()]};
   try{ localStorage.setItem(SAVE_KEY, JSON.stringify(data)); return true; }catch(e){ return false; }
 }
 function loadGame(){
@@ -15495,7 +15774,7 @@ function twBuildUI(){
   const PL = p.querySelector('#twP'); TW_PLACES.forEach(([k, n])=>{ const b = document.createElement('button'); b.textContent = n; b.onclick = ()=> twGo(k); PL.appendChild(b); });
   p.querySelectorAll('#twW button').forEach(b=> b.onclick = ()=> twWeapon(b.dataset.w));
   p.querySelectorAll('#twN button').forEach(b=> b.onclick = ()=>{ TW.n = +b.dataset.n; p.querySelectorAll('#twN button').forEach(x=> x.classList.toggle('on', x === b)); });
-  p.querySelector('#twStk').onclick = twStock; p.querySelector('#twBook').onclick = ()=>{ inv.book = false; renderBag(); };
+  p.querySelector('#twStk').onclick = twStock; p.querySelector('#twBook').onclick = ()=>{ inv.book = false; inv.bookM = inv.bookW = 0; renderBag(); };
   p.querySelectorAll('[data-l]').forEach(b=> b.onclick = ()=> witchLaugh(b.dataset.l, 1));
   p.querySelector('#twClr').onclick = twClear; p.querySelector('#twDay').onclick = ()=>{ tod = .5; }; p.querySelector('#twNight').onclick = ()=>{ tod = .85; };
   for(const ev of ['mousedown', 'mouseup', 'click', 'pointerdown', 'contextmenu', 'wheel', 'dblclick']) p.addEventListener(ev, e=> e.stopPropagation());
@@ -16694,7 +16973,7 @@ function _pfMerge(root, rec){
   root.updateMatrixWorld(true);
   const groups = new Map();
   root.traverse(m=>{
-    if(!m.isMesh || m.isSkinnedMesh || m.isInstancedMesh || keep.has(m) || !m.visible || Array.isArray(m.material) || m.material.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) return;
+    if(!m.isMesh || m.material.isShaderMaterial || m.isSkinnedMesh || m.isInstancedMesh || keep.has(m) || !m.visible || Array.isArray(m.material) || m.material.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) return;
     const g = m.geometry; if(!g || !g.attributes.position || g.morphAttributes.position || g.drawRange.count !== Infinity || m.matrixWorld.determinant() < 0) return;
     const scope = root;
     const names = Object.keys(g.attributes).filter(n=> n === 'position' || n === 'normal' || n === 'uv' || n === 'color').sort();
@@ -16744,6 +17023,7 @@ function perfRender(){
     if(d > 190 + CHUNK*.75 || (d > CHUNK*1.1 && !S.fr.intersectsSphere(S.sp))) hide(c.group);
   }
   for(const c of scene.children) if(c.isGroup && c.visible && (c.position.x || c.position.z) && Math.hypot(c.position.x - px, c.position.z - pz) > 260) hide(c);
+  templeCam();
   takoHold();
   renderer.render(scene, camera);
   for(const o of hid) o.visible = true; hid.length = 0;
