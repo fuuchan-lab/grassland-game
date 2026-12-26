@@ -26,11 +26,11 @@ function _qLay(q){                                                     // 卵を
   g.position.set(n.x, y, n.z); scene.add(g); q.egg = g;
   q.bar = _qSprite(128, 40, ()=>{}); q.bar.scale.set(1.3, .41, 1); q.bar.position.set(n.x, y + 1.1, n.z); scene.add(q.bar); _qEggBar(q);
   q.state = 'guard'; q.spawnT = 12;
-  const c = q.turtle; if(c && !c.dead){ c.hold = false; c.rest = 0; c.tt = 0; c.q = null; }
+  const c = q.turtle; if(c && !c.dead){ c.crawl = false; c.rest = 0; c.tt = 0; c.q = null; }
 }
 function _qEnd(q){
   for(const o of [q.egg, q.bar, q.mark]) if(o) scene.remove(o);
-  const c = q.turtle; if(c && c.q === q){ c.q = null; c.hold = false; c.tt = 0; c.rest = 0; }
+  const c = q.turtle; if(c && c.q === q){ c.q = null; c.crawl = false; c.tt = 0; c.rest = 0; }
   for(const r of q.raiders) r.c.raidCd = 0;
   const i = QUESTS.indexOf(q); if(i >= 0) QUESTS.splice(i, 1);
 }
@@ -45,7 +45,7 @@ function _qHatch(q){                                                   // 夜明
   const n = 4 + Math.floor(Math.random()*4), p = q.nest;
   for(let i=0;i<n;i++){
     const x = p.x + (Math.random() - .5)*1.6, z = p.z + (Math.random() - .5)*1.6, b = makeSea('turtle', x, z);
-    b.full = b.baseScale; b.baseScale = Q_BABY; b.g.scale.setScalar(Q_BABY); b.baby = {age:0}; b.hold = true; b.spdK = 2.4; b.y = heightAt(x, z) + .02; b.g.position.y = b.y; b.h = Math.atan2(SEA_DIR.x, SEA_DIR.z) + (Math.random() - .5)*.5;
+    b.full = b.baseScale; b.baseScale = Q_BABY; b.g.scale.setScalar(Q_BABY); b.baby = {age:0}; b.crawl = true; b.spdK = 2.4; b.y = heightAt(x, z) + .02; b.g.position.y = b.y; b.h = Math.atan2(SEA_DIR.x, SEA_DIR.z) + (Math.random() - .5)*.5;
   }
   inv.jade = (inv.jade || 0) + 1; addScore(Q_SCORE); burst(new THREE.Vector3(p.x, heightAt(p.x, p.z) + .4, p.z), 0xfff3d0, 24, 3); Snd.sfx('coin');
   toast(`子ガメが${n}匹生まれた！ +${Q_SCORE}　翡翠を手に入れた`); renderGear(); if(bagOpen) renderBag();
@@ -80,7 +80,7 @@ function updateQuest(dt, active){
   let dDay = _q.prevTod === null ? 0 : ((tod - _q.prevTod) % 1 + 1) % 1; if(dDay > .5) dDay = 0; _q.prevTod = tod;
   for(const b of seaMobs){ if(!b.baby || b.dead) continue;                          // 子ガメは海へ向かい、丸一日で大人になる
     b.baby.age += dDay; const k = Math.min(1, b.baby.age); b.baseScale = Q_BABY + (b.full - Q_BABY)*k; b.g.scale.setScalar(b.baseScale);
-    if(b.hold){ if(WATER - heightAt(b.x, b.z) > .6){ b.hold = false; b.tt = 0; } else { b.tx = b.x + SEA_DIR.x*12; b.tz = b.z + SEA_DIR.z*12; b.tt = 3; b.rest = 0; } }
+    if(b.crawl){ if(WATER - heightAt(b.x, b.z) > .6){ b.crawl = false; b.tt = 0; } else { b.tx = b.x + SEA_DIR.x*12; b.tz = b.z + SEA_DIR.z*12; b.tt = 3; b.rest = 0; } }
     if(k >= 1) b.baby = null;
   }
   const inW = tod >= Q_FROM && tod < Q_TO; if(inW && !_q.inW) _q.night++; _q.inW = inW;
@@ -121,7 +121,7 @@ function tryQuest(){
   _q.el.innerHTML = `<div style="color:#ffd27a;font-weight:700;margin-bottom:2px">ウミガメ</div><div>「今夜、この浜で卵を産みたいのです。夜が明けるまで、守ってくれませんか」</div><button id="qYes" style="${btn}">引き受ける</button><button id="qNo" style="${btn}">断る</button>`;
   _q.el.style.display = 'block';
   const close = ()=>{ _q.el.style.display = 'none'; talkOpen = false; bagOpen = false; };
-  document.getElementById('qYes').onclick = ()=>{ close(); if(QUESTS.indexOf(q) < 0 || q.state !== 'ask') return; q.state = 'go'; q.t = 0; scene.remove(q.mark); q.mark = null; q.turtle.hold = true; q.turtle.spdK = 2.5; q.turtle.rest = 0; };
+  document.getElementById('qYes').onclick = ()=>{ close(); if(QUESTS.indexOf(q) < 0 || q.state !== 'ask') return; q.state = 'go'; q.t = 0; scene.remove(q.mark); q.mark = null; q.turtle.crawl = true; q.turtle.spdK = 2.5; q.turtle.rest = 0; };
   document.getElementById('qNo').onclick = ()=>{ close(); _qEnd(q); };
   return true;
 }
