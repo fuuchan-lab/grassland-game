@@ -155,6 +155,12 @@
     if(S.picture && /^https:\/\//.test(S.picture)){ const im = new Image(); im.alt = ''; im.referrerPolicy = 'no-referrer'; im.onload = ()=>{ m.textContent = ''; m.appendChild(im); }; im.src = S.picture; }
     return m;
   }
+  const CLOUDI = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#2f8fd8" d="M19.4 10A7.5 7.5 0 0 0 5.4 8 6 6 0 0 0 6 20h13a5 5 0 0 0 .4-10zM14 13v4h-4v-4H7l5-5 5 5z"/></svg>';
+  function pill(b, icon, label){                                       // Google のボタンと同じ、白い丸型（アイコン＋文字）
+    const x = document.createElement('span'); x.className = 'gtext one'; x.textContent = label; b.type = 'button'; b.className = 'gbtn'; b.textContent = '';
+    if(typeof icon === 'string'){ const m = document.createElement('span'); m.className = 'gmark'; m.innerHTML = icon; icon = m; }
+    b.append(icon, x); return b;
+  }
   function acctButton(){
     const b = document.createElement('button'), x = document.createElement('span'); b.type = 'button'; b.dataset.a = 'acct';
     b.className = 'gbtn' + (navigator.onLine === false ? '' : ' live'); b.title = 'ログアウト';
@@ -185,13 +191,13 @@
     for(const id of ['cloudbar', 'cloudrow']){
       const el = document.getElementById(id); if(!el) continue;
       el.textContent = '';
-      const btn = (a, label)=>{ const b = document.createElement('button'); b.dataset.a = a; b.textContent = label; if(S.busy) b.disabled = true; el.appendChild(b); };
+      const btn = (a, icon, label)=>{ const b = pill(document.createElement('button'), icon, label); b.dataset.a = a; if(S.busy) b.disabled = true; el.appendChild(b); };
       const st = document.createElement('span'); st.className = 'cloudst' + (S.err ? ' err' : '');
       if(S.token){
-        el.appendChild(acctButton()); btn('sync', '☁ 今すぐ保存');
+        el.appendChild(acctButton()); btn('sync', CLOUDI, '今すぐ保存');
         st.textContent = S.msg || (S.last ? '最終保存 ' + hhmm(S.last) : '');
       } else {
-        btn('in', '☁ Google でログインして保存');
+        btn('in', GLOGO, 'Google でログインして保存');
         st.textContent = S.msg || (S.stale ? (S.email || '') + ' ログインの期限が切れました。ボタンでログインし直せます' : 'ログインすると、アバターを Google ドライブに保存して、どの端末でも使えます');
       }
       el.appendChild(st);
@@ -221,7 +227,7 @@
   }
   window.cloudApi = {                                                  // 設定画面から使う（アクセストークンは渡さない）
     info: ()=>({loggedIn:!!S.token, stale:S.stale, email:S.email, name:S.name, busy:S.busy, msg:S.msg, err:S.err}),
-    login: prompt=> login(prompt || ''), logout, askLogout, acctButton, onChange:null,
+    login: prompt=> login(prompt || ''), logout, askLogout, acctButton, pill, onChange:null,
   };
   wire(); restore(); render(); loadGis();
 })();

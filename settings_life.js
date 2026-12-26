@@ -15,8 +15,10 @@
 
   // タイトル画面に「⚙ 設定」ボタンを足す
   const open = document.createElement('button'); open.id = 'setbtn'; open.textContent = '⚙ 設定';
-  const bar = document.getElementById('cloudbar'); if(bar) bar.after(open);
-  for(const el of [open, panel]) for(const ev of ['click', 'pointerdown', 'mousedown', 'keydown']) el.addEventListener(ev, e=> e.stopPropagation());
+  if(window.cloudApi) cloudApi.pill(open, '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#5b6675" fill-rule="evenodd" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.7 7.7 0 0 0-1.7-1L15 3.2h-4l-.4 2.7a7.7 7.7 0 0 0-1.7 1l-2.5-1-2 3.5L6.5 11a7.6 7.6 0 0 0 0 2l-2.100 1.6 2 3.5 2.5-1c.5.4 1.100.7 1.7 1l.4 2.7h4l.4-2.7c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>', '設定');
+  const bar = document.getElementById('cloudbar'); const line = document.createElement('div'); line.id = 'cloudline';   // Google・保存・設定のボタンを横に並べる（保存の状態は、その下の行）
+  if(bar){ bar.before(line); line.append(bar, open); }
+  for(const el of [line, open, panel]) for(const ev of ['click', 'pointerdown', 'mousedown', 'keydown']) el.addEventListener(ev, e=> e.stopPropagation());
 
   const acct = document.getElementById('setacct');
   const btn = (label, fn)=>{ const b = document.createElement('button'); b.textContent = label; b.addEventListener('click', e=>{ e.stopPropagation(); fn(); }); return b; };
