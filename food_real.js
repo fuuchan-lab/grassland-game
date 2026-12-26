@@ -44,16 +44,17 @@ function _meatStrip(L, W, seed){                                           // �
   const P = (u, v, side)=>{
     const end = Math.min(1, Math.min(u, 1 - u)*9 + .45), w = W*end*(1 + .28*n(u*.9, v > 0 ? 1.7 : 4.1)*Math.abs(v));
     const x = (u - .5)*L + .012*Math.sin(v*5 + seed)*(Math.abs(u - .5) > .42 ? 1 : .15), z = v*w + .018*Math.sin(u*5.5 + seed);
-    const wr = .0045*Math.sin(v*9 + 3*n(u, .3)) + .003*n(u*3, v*2), th = .011*(1 - Math.pow(Math.abs(v), 4)*.75)*(1 + .35*n(u*2, v));
+    const wr = .0045*Math.sin(v*9 + 3*n(u, .3)) + .003*n(u*3, v*2), th = .023*(1 - Math.pow(Math.abs(v), 4)*.6)*(1 + .35*n(u*2, v));
     const tw = (u - .5)*1.1 + .25*Math.sin(u*7 + seed), y = wr + side*th + .012*Math.sin(u*8 + seed*1.7) + v*w*Math.sin(tw)*.55;
     return [x, y, z];
   };
   return _foodSlab(36, 10, (u, v)=> P(u, v, 1), (u, v)=> P(u, v, -1));
 }
-function buildMeat(){                                                      // 干し肉: ねじれた薄い切れ端を2枚重ねたもの
-  if(!_meatGeo) _meatGeo = [_meatStrip(.38, .055, 1.3), _meatStrip(.31, .042, 4.6)];
+function buildMeat(){                                                      // 干し肉: ねじれた厚めの一切れ
+  if(!_meatGeo) _meatGeo = _meatStrip(.44, .1, 1.3);
   const g = new THREE.Group();
-  _meatGeo.forEach((S, i)=>{ const s = new THREE.Group(); for(const k in S) s.add(new THREE.Mesh(S[k], meatMat)); if(i){ s.position.set(.015, .032, .018); s.rotation.set(.12, .5, .05); } g.add(s); });
+  for(const k in _meatGeo) g.add(new THREE.Mesh(_meatGeo[k], meatMat));
+  g.scale.setScalar(1.35);
   const wrap = new THREE.Group(); wrap.add(g); wrap.userData.food = 'meat'; return wrap;
 }
 function buildFish(){                                                      // 魚肉: 皮つきの切り身
