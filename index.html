@@ -8416,7 +8416,7 @@ function updateSkeleton(s, dt, t){
   }
   s.t += dt; s.atkCd -= dt; s.flash = Math.max(0, s.flash - dt);
   const P = s.P, dxp = player.pos.x-s.x, dzp = player.pos.z-s.z, dp = Math.hypot(dxp,dzp);
-  s.y = heightAt(s.x, s.z);
+  s.y = _birdH(s, s.x, s.z);
   if(s.state === 'rise'){                                              // 地面から這い出る
     const u = Math.min(1, s.t/1.8);
     s.g.position.set(s.x, s.y - 1.9*Math.pow(1-u,2), s.z);
@@ -8684,7 +8684,7 @@ function updateRabbit(r, dt, t){
   }
   for(const tr of trees){ const dx = r.x-tr.x; if(dx > 2.5 || dx < -2.5) continue; const dz = r.z-tr.z, d = Math.hypot(dx,dz), m = tr.r + .3; if(d < m && d > 1e-3){ r.x = tr.x + dx/d*m; r.z = tr.z + dz/d*m; } }
   const q = {x:r.x, z:r.z}; resolveRuin(q); r.x = q.x; r.z = q.z;
-  r.y = heightAt(r.x, r.z);
+  r.y = _birdH(r, r.x, r.z);
   let dh = (r.hopU >= 0 ? r.hopAng : r.h) - r.g.rotation.y; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); r.g.rotation.y += dh*Math.min(1, dt*(r.state === 'flee' ? 14 : 7));
   // 姿勢・耳・脚
   P.body.rotation.x += ((r.hopU >= 0 ? pitch : -stand*.95) - P.body.rotation.x)*Math.min(1, dt*14);                   // 立ち上がるときは上体を起こす
@@ -9515,7 +9515,7 @@ function updateCray(s, dt, t){
   const mx = Math.sin(s.h)*vel*dt, mz = Math.cos(s.h)*vel*dt;
   if(Math.abs(vel) > 1e-4){ if(crayOK(s.x+mx, s.z+mz)){ s.x += mx; s.z += mz; } else { s.v = 0; s.h += rndS(-1.6,1.6); s.tt = 0; } }
   if(s.kb){ s.kb.t -= dt; const nx = s.x + s.kb.x*dt, nz = s.z + s.kb.z*dt; if(crayOK(nx,nz)){ s.x = nx; s.z = nz; } if(s.kb.t <= 0) s.kb = null; }
-  s.y = heightAt(s.x, s.z);
+  s.y = _birdH(s, s.x, s.z);
   // 姿勢
   s.threat += ((mode === 'threat' ? 1 : 0) - s.threat)*Math.min(1, dt*6);
   s.moving += ((walk > 0 ? 1 : 0) - s.moving)*Math.min(1, dt*6); s.gph += dt*walk*28;
@@ -18523,17 +18523,29 @@ function _installLashes(rig, D, pos, geo){
   const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({color:0x120a08, side:THREE.DoubleSide})); m.name = 'lashes'; m.frustumCulled = false; rig.by.head.add(m); rig.lashMesh = m;
   for(const name of ['setBlink', 'setHurt', 'setEyeShape']){ const f = rig[name]; if(f) rig[name] = a=>{ f(a); put(); }; }
 }
+const _vrmDecC = new WeakMap(), _vrmTxC = new Map();
+function _vrmDecode(G){                                            // 頂点の元データは最初の1回だけデコードし、あとは同じ中身のコピーを渡す（呼び出し側が書き換えるため）
+  let c = _vrmDecC.get(G);
+  if(!c){
+    const dec = s => { const bin = atob(s), u = new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i] = bin.charCodeAt(i); return u; };
+    const pb = dec(G.p), ub = dec(G.u), nb = dec(G.n), sib = dec(G.si), swb = dec(G.sw), ib = dec(G.i), dp = new DataView(pb.buffer), du = new DataView(ub.buffer), di = new DataView(ib.buffer), nv = G.nv;
+    const pos = new Float32Array(nv*3), uv = new Float32Array(nv*2), nor = new Float32Array(nv*3), sw = new Float32Array(nv*4), si = new Uint16Array(nv*4), idx = new Uint16Array(G.nf*3);
+    for(let i=0;i<nv*3;i++){ pos[i] = dp.getInt16(i*2, true)/1e4; nor[i] = (nb[i] > 127 ? nb[i]-256 : nb[i])/127; }
+    for(let i=0;i<nv*2;i++) uv[i] = du.getUint16(i*2, true)/65535;
+    for(let i=0;i<nv*4;i++){ si[i] = sib[i]; sw[i] = swb[i]/255; }
+    for(let i=0;i<G.nf*3;i++) idx[i] = di.getUint16(i*2, true);
+    _vrmDecC.set(G, c = {pos, uv, nor, sw, si, idx});
+  }
+  return {pos:c.pos.slice(), uv:c.uv.slice(), nor:c.nor.slice(), sw:c.sw.slice(), si:c.si.slice(), idx:c.idx.slice()};
+}
+function _vrmTex(ld, src){                                         // 同じ画像は1つのテクスチャを共有する（読み込み・GPUへの送信を1回に）
+  let tx = _vrmTxC.get(src); if(!tx){ tx = ld.load(src); tx.anisotropy = 4; _vrmTxC.set(src, tx); } return tx;
+}
 function buildPlayerRig(D){
   const dec = s => { const bin = atob(s), u = new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i] = bin.charCodeAt(i); return u; };
   const root = new THREE.Group(), by = {}, bones = [];
   for(const d of D.bones){ const b = new THREE.Bone(); b.name = d.n; b.position.set(d.o[0], d.o[1], d.o[2]); by[d.n] = b; bones.push(b); (d.p ? by[d.p] : root).add(b); }
-  const pb = dec(D.p), ub = dec(D.u), nb = dec(D.n), sib = dec(D.si), swb = dec(D.sw), ib = dec(D.i);
-  const dp = new DataView(pb.buffer), du = new DataView(ub.buffer), di = new DataView(ib.buffer), nv = D.nv;
-  const pos = new Float32Array(nv*3), uv = new Float32Array(nv*2), nor = new Float32Array(nv*3), sw = new Float32Array(nv*4), si = new Uint16Array(nv*4), idx = new Uint16Array(D.nf*3);
-  for(let i=0;i<nv*3;i++){ pos[i] = dp.getInt16(i*2, true)/1e4; nor[i] = (nb[i] > 127 ? nb[i]-256 : nb[i])/127; }
-  for(let i=0;i<nv*2;i++) uv[i] = du.getUint16(i*2, true)/65535;
-  for(let i=0;i<nv*4;i++){ si[i] = sib[i]; sw[i] = swb[i]/255; }
-  for(let i=0;i<D.nf*3;i++) idx[i] = di.getUint16(i*2, true);
+  const nv = D.nv, {pos, uv, nor, sw, si, idx} = _vrmDecode(D);
   if(D.nb) slimWaist(pos, si, sw, nv, D.bones.map(b=>b.n));
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos,3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor,3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv,2));
@@ -18542,7 +18554,7 @@ function buildPlayerRig(D){
   let hairTop = -9; D.mats.forEach((m, mi)=>{ if(!/_Hair_00_HAIR/.test(m.n)) return; const g = D.groups[mi]; for(let q=g[0]; q<g[0]+g[1]; q++) hairTop = Math.max(hairTop, pos[idx[q]*3+1]); });
   const ld = new THREE.TextureLoader();
   const mats = D.mats.map(m=>{
-    const tx = ld.load(PLAYER_VRM_TEX[m.t]); tx.anisotropy = 4;
+    const tx = _vrmTex(ld, PLAYER_VRM_TEX[m.t]);
     const o = {map:tx, emissive:0xffffff, emissiveMap:tx, emissiveIntensity:.22, skinning:true, side:THREE.DoubleSide};
     if(m.a) o.alphaTest = .5;
     if(m.k === 'skin') o.color = new THREE.Color(1, .84, .70);                       // 肌: 日本人らしい黄みのある肌色
@@ -18578,19 +18590,14 @@ function buildPlayerRig(D){
   // 衣装・装飾: 同じ骨格を共有する別メッシュ
   rig.pieces = {};
   const mkPiece = (G, waist)=>{
-    const pb = dec(G.p), ub = dec(G.u), nb = dec(G.n), sib = dec(G.si), swb = dec(G.sw), ib = dec(G.i), dp = new DataView(pb.buffer), du = new DataView(ub.buffer), di = new DataView(ib.buffer), nv = G.nv;
-    const pos = new Float32Array(nv*3), uv = new Float32Array(nv*2), nor = new Float32Array(nv*3), sw = new Float32Array(nv*4), si = new Uint16Array(nv*4), idx = new Uint16Array(G.nf*3);
-    for(let i=0;i<nv*3;i++){ pos[i] = dp.getInt16(i*2, true)/1e4; nor[i] = (nb[i] > 127 ? nb[i]-256 : nb[i])/127; }
-    for(let i=0;i<nv*2;i++) uv[i] = du.getUint16(i*2, true)/65535;
-    for(let i=0;i<nv*4;i++){ si[i] = sib[i]; sw[i] = swb[i]/255; }
-    for(let i=0;i<G.nf*3;i++) idx[i] = di.getUint16(i*2, true);
+    const nv = G.nv, {pos, uv, nor, sw, si, idx} = _vrmDecode(G);
     if(D.nb) slimWaist(pos, si, sw, nv, D.bones.map(b=>b.n));
     if(waist) sailorWaist(pos, si, sw, nv, D.bones.map(b=>b.n));
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos,3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor,3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv,2));
     geo.setAttribute('skinIndex', new THREE.BufferAttribute(si,4)); geo.setAttribute('skinWeight', new THREE.BufferAttribute(sw,4)); geo.setIndex(new THREE.BufferAttribute(idx,1));
     G.groups.forEach((gr,i)=> geo.addGroup(gr[0], gr[1], i));
-    const mm = G.mn.map(nm=>{ const tx = ld.load(PLAYER_VRM_TEX[D.omats[nm].t]); tx.anisotropy = 4; return new THREE.MeshLambertMaterial({map:tx, emissive:0xffffff, emissiveMap:tx, emissiveIntensity:.22, skinning:true, side:THREE.DoubleSide}); });
+    const mm = G.mn.map(nm=>{ const tx = _vrmTex(ld, PLAYER_VRM_TEX[D.omats[nm].t]); return new THREE.MeshLambertMaterial({map:tx, emissive:0xffffff, emissiveMap:tx, emissiveIntensity:.22, skinning:true, side:THREE.DoubleSide}); });
     const pm = new THREE.SkinnedMesh(geo, mm); pm.frustumCulled = false; pm.visible = false; root.add(pm); pm.bind(skel, pm.matrixWorld);
     const piece = {mesh:pm, setBust:null, mats:{}}; G.mn.forEach((nm,i)=>{ piece.mats[nm] = mm[i]; });
     if(G.nb){
@@ -18625,7 +18632,7 @@ let skinId = 'male'; try{ skinId = localStorage.getItem('grass_skin') === 'femal
 const skinRigs = {};
 let eyeHex = 'default', bustS = 1, eyeShape = 'std', hairColor = 'default', sailorRibbon = '#c7141f';
 try{ eyeHex = localStorage.getItem('grass_eye') || 'default'; bustS = Math.max(0, Math.min(2.6, +localStorage.getItem('grass_bust'))); if(!(bustS >= 0) || localStorage.getItem('grass_bust') === null) bustS = 1; }catch(e){}
-const GAME_VERSION = '8.6';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
+const GAME_VERSION = '8.9';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
 // ---------- Google ログイン＋Google ドライブへの保存（アバター・デザイン・ハイスコア）----------
 // LeadLog と同じ方式（Google Identity Services のトークン方式、スコープは drive.file）。
 // ログインすると、そのアカウントのドライブの「異世界冒険譚」フォルダーに isekai-save.json を作り、
@@ -19891,6 +19898,10 @@ function wings(b, dt, ph, amp, open){                                  // open: 
   const a = Math.sin(ph)*amp*b.open;
   b.wr.rotation.set(0, (1-b.open)*1.45, a + (1-b.open)*.05); b.wl.rotation.set(0, -(1-b.open)*1.45, -a - (1-b.open)*.05);
 }
+function _birdH(b, x, z){                                           // 鳥の足もとの高さ。同じ場所・同じ洞窟状態なら前の結果を使う
+  if(b._hx === x && b._hz === z && b._hc === self._ctd && b._hy === self._py) return b._hh;
+  b._hx = x; b._hz = z; b._hc = self._ctd; b._hy = self._py; return b._hh = heightAt(x, z);
+}
 function updateBirds(dt, t){
   for(const b of birds){
     if(Math.hypot(b.pos.x-player.pos.x, b.pos.z-player.pos.z) > 230){ recycleBird(b); continue; }     // 遠く離れた鳥は、プレイヤーの行く先へ移る
@@ -19931,7 +19942,7 @@ function updateBirds(dt, t){
         if(Math.random() < dt*.4) b.walkYaw += rndS(-1.4,1.4);
         const sp = Math.sin(t*.6 + b.ph) > -.2 ? .9 : 0, nx = b.pos.x + Math.sin(b.walkYaw)*sp*dt, nz = b.pos.z + Math.cos(b.walkYaw)*sp*dt, ny = heightAt(nx,nz);
         if(ny > WATER+.3 && Math.abs(nx) < HALF-8 && Math.abs(nz) < HALF-8 && !nearRuin(nx,nz,13)){ b.pos.x = nx; b.pos.z = nz; } else b.walkYaw += 2.2;
-        b.pos.y = heightAt(b.pos.x,b.pos.z) + b.legH*b.sc;
+        b.pos.y = _birdH(b, b.pos.x, b.pos.z) + b.legH*b.sc;
         let dh = b.walkYaw - b.yaw; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); b.yaw += dh*Math.min(1,dt*4);
         b.pitch += (.0 - b.pitch)*Math.min(1,dt*5);
         const feed = Math.sin(t*.9 + b.ph) > .5;                                                         // ときどき地面をついばむ
@@ -19952,7 +19963,7 @@ function updateBirds(dt, t){
         if(steer(b, b.tgt, 6, dt)){ b.state = 'walk'; b.timer = rndS(10,25); b.walkYaw = b.yaw; b.callT = rndS(1,4); }
       }
     }
-    { const fl = Math.max(heightAt(b.pos.x, b.pos.z), WATER);
+    { const fl = Math.max(_birdH(b, b.pos.x, b.pos.z), WATER);
       if(b.state === 'walk' && fl === WATER){ b.state = 'fly'; b.timer = rndS(8,16); b.tgt.set(b.pos.x + rndS(-40,40), WATER + rndS(10,18), b.pos.z + rndS(-40,40)); }
       if(b.state === 'fly') b.tgt.y = Math.max(b.tgt.y, WATER + 4);
       if(b.state !== 'cling' && b.pos.y < fl + b.legH*b.sc) b.pos.y = fl + b.legH*b.sc; }
