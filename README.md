@@ -8,6 +8,7 @@ Three.js (r128) で作った、1ファイル完結の3Dブラウザゲームで�
 ## 公開
 公開先は https://reimei.doitmyself.net/ （GitHub Pages、`gh-pages` ブランチ）。`gh-pages` には `index.html` `testworld.html` `CNAME` `.nojekyll` を置きます。
 - `CNAME`（中身は `reimei.doitmyself.net`）を消すと、独自ドメインが外れます。公開のたびに必ず残してください。
+- ドメインを変えるときは、旧ドメインに `move/` の引っ越しページを置く（端末内のセーブが新しいドメインへ移る。手順は `move/README.md`）。
 - ゲーム紹介・遊び方・プライバシーポリシー・利用規約は https://www.doitmyself.net/reimei/ （WordPress とは別の独立した HTML。元ファイルは `site/`、バリューサーバーの `reimei` フォルダーに置く。タイトル画面からリンク、patch121）。扱う情報や接続先、権限を変えたら、内容と最終更新日も直します。
 
 ## ビルド（index.html の作り方）
