@@ -25,6 +25,35 @@
 })();
 </script>
 <title>レイメイ紡験譚</title>
+<script>
+(function(){                                                          // 新しい版の確認
+  if(location.protocol.indexOf('http') !== 0) return;
+  if(/[?&]v=/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);   // 読み直しに使った印を消す
+  var started = false, busy = false;
+  setInterval(function(){ try{ if(playing) started = true; }catch(e){} }, 500);
+  function newer(a, b){ a = String(a).split('.'); b = String(b).split('.'); for(var i = 0; i < Math.max(a.length, b.length); i++){ var d = (+a[i] || 0) - (+b[i] || 0); if(d) return d > 0; } return false; }
+  function go(v){ try{ sessionStorage.setItem('grass_upd', v); }catch(e){} location.replace(location.pathname + '?v=' + encodeURIComponent(v) + location.hash); }
+  function banner(v){
+    if(document.getElementById('updbtn')) return;
+    var en = false; try{ en = localStorage.getItem('grass_lang') === 'en'; }catch(e){}
+    var b = document.createElement('button'); b.id = 'updbtn'; b.type = 'button';
+    b.textContent = en ? 'New version v' + v + ' — tap to update (unsaved progress is lost)' : '新しい版 v' + v + ' があります。押すと更新（セーブしていない分は消えます）';
+    b.style.cssText = 'position:fixed;left:50%;top:calc(8px + env(safe-area-inset-top));transform:translateX(-50%);z-index:1001;max-width:92vw;padding:8px 14px;border:0;border-radius:20px;background:#ffd27a;color:#241800;font-size:13px;font-weight:700;cursor:pointer';
+    ['click','mousedown','mouseup','pointerdown','pointerup','touchstart','touchend','keydown'].forEach(function(n){ b.addEventListener(n, function(e){ e.stopPropagation(); }); });
+    b.addEventListener('click', function(){ go(v); });
+    document.body.appendChild(b);
+  }
+  function check(){
+    if(busy || document.visibilityState === 'hidden') return; busy = true;
+    fetch('version.json?t=' + Date.now(), {cache:'no-store'}).then(function(r){ return r.ok ? r.json() : null; }).then(function(j){
+      busy = false; if(!j || !j.version || !document.body || !newer(j.version, GAME_VERSION)) return;
+      var tried = null; try{ tried = sessionStorage.getItem('grass_upd'); }catch(e){}
+      if(!started && tried !== j.version) go(j.version); else banner(j.version);     // 読み直しても古いままのとき（配信の遅れ）は繰り返さない
+    }).catch(function(){ busy = false; });
+  }
+  addEventListener('load', check); addEventListener('pageshow', check); document.addEventListener('visibilitychange', check); setInterval(check, 30*60*1000);
+})();
+</script>
 <meta name="description" content="紡げ、あなたの物語　紡げ、この世界の謎。異世界を旅する3Dブラウザゲーム。剣を一本持って、果てのない草原へ。村、竹林、海、洞窟をめぐり、夜には鬼が出る。インストール不要、無料で遊べる3Dブラウザゲームです。">
 <link rel="canonical" href="https://reimei.doitmyself.net/">
 <link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAJQklEQVR4AaxXaZBcVRX+3n3769d7Zyaz9CwsCUwCDAwTlABWSUWWKIVabCoo/kCEgoikLDQ/1FIsKZcSTCFqECSMJauQsiyKSJFA2EKUkJAJFZJJZp9M90y/3l/3637Pc9+kh2FILKrI1Nw+79x7zvm+c869/W4zLPi79cY/NK275S8P3X37o7vuuetxa8P6v3k/unvA20DDl+sHFumfbP2Hdw1YPCaPzTEWQGKewB3f/NPXo1Fjv6nL31ElsU/0vDCcOoSaC4+GUHcBx12kf7J1wXXDmiz28dgcg2M1SPgE1t385+uCpvo4c4XYHJgHj8BQJ+mDkzxJulBHLBTUHr/zpge/xkmw9VR2UxYfZK4L1OpYLCWBzBbMmyEDibY4lrTH0bG8DV1nJtHa1YRTe5KILwl+zH9hPF2R5tdNXXtg3Q2/a2YChNuZh5hAmTLXgywwMMq8obt2DaInwIyGEF4SgURBuFx+YQ/OvaIP/Wv7sOrK87DsvG70rDoNXctaseLcbmgSB/NAGc/HqxRsv408vuh6cUMybmOKwPp9sDogUJllTomTqc3piqZCNVSAyHWt7sFnbr4MPWv70dzTAT1qQouYiFJFkis7cNYlPfjSrWvw2S+ei9Zk3I+36qJllJRAJODrHNzHo/gE1c+ISS/PHH6ZPVRyNpXJA+p1cHCvaKNp5SnoufZzCHctRbXiwBpNY/bAGKxDE8gcnEBuLI1yscI5wiWiwXgQV9/xBdzwvcuw+vKVuO67lyIc1v24Am1mH4/iy57QyyRPaGE1DyJVgFHmpq4iEg5gaXsCbqGE1ovPQei0dpRnChje8hbKr7wLZ+9B5P57CIPP7cTQS3sxumM/pnYMonR4CoV0nu9dCIwh2dOGfMbGs7//NwrTBfD4czjH8Fy3hQmUuchZESORei8LVG2nBms4jXjfmZBiYaTe3I/K63ug2zYGXzuAPVsHsZ9keiiNw+8M472X38drT7+NF/+4DUdeGYSTzsJ2gRIlFVhiwi1VwY7FF3zpzutMIkPeF4kbB1QY1G9eBSURhRQJwnpzEK20mBmexdjecbhFh5w90NScXOBfpwRmayIm6zJkuCgXqsilKHOan7evY87vmGQiZS9R35qTURiKjBKVyhrNQGlJwN4/imY6IqPvjsG2SuB2DXt2zK+hqwEN7RcsR8/V/Ti1JYCC42H7pu14ZsMzvh/v/fH8WaMCmaEZlI7mKMMqpLAJFMoIZCzY1PsabUyZZ0p7hduLPCOuH5N6UEfnmnOw/Oo+tBkexvMOhiZLyH8wBZF8GNmdyJ+JtPFkMpAoI0asJXqW6eh5tKEMVUF+3EJjfS6IS+X3aLg0D2imjuSaXpx+ZS/adGAkW8fuCRtD9/8LdarmwvjH82cKZWJoEqIJE0vaInRcDKBSg1qiY0VHi6+LRI47yyRVsm/oRlhHx1VU8rW9aCfwIcvBu2MlVDdugUObmNv/P3++zmShDE104OazsCcnUbHStNuzRASopqbB13WxAhllqKKNhm7ERbR8+Xwq/UoC9/BBxsGe0RKw8QkIFGex/UI9oDho6EynoEIpA6mag+yVYDACqWQh1YpQCJSvq0IZXCrHpJGQ0XzNJei49Cwkqef7Z2vYO5qDvvExqJkpBNQCQnoJGiv5fov9Jbfoz/P4TBMr0KUqNKkCg6TObBgCkeBkZJqn9Ugkj/5rXUTjLswmHfFrLkXy4hXoMFzsTTvYd8RC5+aNaDNHkOzKoLM7OydPsdDamkEiWoAu2358jsdxfDyKzwKqA12pIqA4dAxJcl20odYL87rCimDYjVXfEhH7xhq0rV7pl313qoaDI2mcveXXaI7NoLnDRkuXg2YaLV11LO2sooVGc7KEtvYCwsEyFuOxBjiXBpHgMqhUfFINXXVV+qqNIj/xDlaEXkaHVsF/pqs4PJLC+S/8Eol4HrH2OuIdDLEuEYlu2ZfxTgmxJJBodxFbWkFTSxnhUGmeBI/PeOYcdKEMUDsW6nxdrmp4dvMUxne/BHtwE1JjY7jwxZ8hFqsgvBQItykIJVWEu0yYSRPBziBCXTrCHRpCrSIiLQLCCQexRAUmJdCIP1cB1fEzbpTHWKQLQhFPvv8Gdo5MYPvzMygc2obLawMI054w4kCgWYHRokOmOwPUEKCGASUEQQ9DiZkI0JqxRIKZEGBGagjH7Hk85oPSZgiotfme6w2dpCiWMfDeLozRMe1piuOKrtPh7LFhpfYhcFYT9KhMIBoEzQRkGg0CWoRIBP3BjADUuAYtwmBEPARMB6bhwKD4TJeduZ6QwnvyEV2vInpRBMt6O9HbHMdt/WfAVKnXchAKnXl3egKSKRG4DogaoARoEKjKwUNzz7JBxHSI9JKTyVYhVQ+4oG86vFmfAVM1F4rqoiFToo1Xq1n8ozyDgeIEMtUjiKwIY7w7gPuzU3isOI2dlTzZh6ApEigDgEmApMInIXMSBK7S4OCSBjAZEBUcLFTw9NgsfvDBKNYeHsLPZybBBE0A0xh2VIu4a2oc1w8P48dHp7BxJo2H0wV8e+sk7n39ALYVi3g+l8VfMxmsH5rCJdsP4JZtB7Fp1wj2TVoAGP0TEQ7GKyFqOJzK4u9vvIfvP/EqVv/mBVzz5Dv41Z4JvJYpkf3cP3sqa+W+cuAQ7qEN9jbdgOamP/zM1YQPlUVPu47m8cCOIVy/aRv6fvIYrrrvEdz424dx2T0/xfl3bsBVv3gI9z73CrbuG0HOdhZ5AxGJuWyrla9OVWv+oktX80q5ilLeRoHe/0WrjIWjRK9lh15UvvGijyrdrA6nLOw+MoaJWQsV5+OAC104Tr1QLTFD9I4UZkuYGc8iPWIhe7SAwkwJJcv+CHiRyHC7zGQO00dmkR61MEvPBSqnQxfVhcGP91wngja9YbOpPKbpdsVxvLqbY9Wyc1+Z7ut1+hl2PMcTzbn0aq5RNUpZG5nJPFIUdGbcgkWXmvxsEXxk6T6QIZKpkQxmxrLITRdRoSsdPNClFTg1pq9jA4+89fQF3bFn8Sn/PApap98V1XIN5VzFHxW6jPKWeXTlWxy+vzv+FMdmfGHL5l1fvXBZYrMonXjDcbuTMTgGx/rn5rev5fF8AvzhuUd33vT5MyJnL2sLDUeCiiOKJ4cMj81jRUNqbXl7aIRjcCw+z8f/AAAA//8uBh/CAAAABklEQVQDAGzOZBfe4bP7AAAAAElFTkSuQmCC">
@@ -333,6 +362,7 @@
 <script>
 (function(){                                                          // 更新履歴の画面（新しい版が上）
   var HISTORY = [
+    ['1.7','2026-12-27','ホーム画面に追加して使っていても、新しい版に更新されるように','Home screen app now updates itself to new versions'],
     ['1.6','2026-12-27','サブタイトルの区切りを空きに。狭い画面ではそこで改行','Subtitle now breaks neatly on narrow screens'],
     ['1.5','2026-12-27','英語表示で、村人の会話や本などもすべて英語に','English mode now covers villager chat, books and all other text'],
     ['1.4','2026-12-27','更新履歴を見られるようにした','Added this version history'],
@@ -18734,7 +18764,7 @@ let skinId = 'male'; try{ skinId = localStorage.getItem('grass_skin') === 'femal
 const skinRigs = {};
 let eyeHex = 'default', bustS = 1, eyeShape = 'std', hairColor = 'default', sailorRibbon = '#c7141f';
 try{ eyeHex = localStorage.getItem('grass_eye') || 'default'; bustS = Math.max(0, Math.min(2.6, +localStorage.getItem('grass_bust'))); if(!(bustS >= 0) || localStorage.getItem('grass_bust') === null) bustS = 1; }catch(e){}
-const GAME_VERSION = '1.6';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
+const GAME_VERSION = '1.7';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
 // ---------- Google ログイン＋Google ドライブへの保存（アバター・デザイン・ハイスコア）----------
 // LeadLog と同じ方式（Google Identity Services のトークン方式、スコープは drive.file）。
 // ログインすると、そのアカウントのドライブの「レイメイ紡験譚」フォルダーに isekai-save.json を作り、
