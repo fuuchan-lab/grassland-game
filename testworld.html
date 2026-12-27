@@ -18,7 +18,7 @@
     var keys = KEYS.filter(function(k){ return typeof data[k] === 'string'; });
     var mine = ['grass_avatar','grass_avatar_slots','grass_designs','grass_save'].some(function(k){ var v = localStorage.getItem(k); return v !== null && v !== data[k]; });
     if(mine && localStorage.getItem('grass_moved') === m[1]) return;           // 同じ内容は受け取り済み（このあと遊んだ分を戻さない）
-    if(mine && !confirm('前のアドレスのセーブが届きました。\n\nOK：前のアドレスのセーブに置き換える\nキャンセル：このアドレスのセーブをそのまま使う')){ localStorage.setItem('grass_moved', m[1]); return; }
+    if(mine && !confirm((localStorage.getItem('grass_lang') || data.grass_lang) === 'en' ? 'A save from the old address has arrived.\n\nOK: replace with the old save\nCancel: keep the save at this address' : '前のアドレスのセーブが届きました。\n\nOK：前のアドレスのセーブに置き換える\nキャンセル：このアドレスのセーブをそのまま使う')){ localStorage.setItem('grass_moved', m[1]); return; }
     keys.forEach(function(k){ var v = data[k]; if(k === 'grass_best') v = String(Math.max(+v || 0, +localStorage.getItem(k) || 0)); localStorage.setItem(k, v); });
     localStorage.setItem('grass_moved', m[1]);
   }catch(e){ console.warn('[move]', e); }
@@ -156,6 +156,10 @@
   #gdlg button:focus-visible{outline:3px solid #ffd27a;outline-offset:2px}
   #gdlg button:disabled{opacity:.5}
   #privlink{margin:4px 0 8px;font-size:12px}
+  #histbox{position:fixed;inset:0;z-index:1000;background:#000a;display:flex;align-items:center;justify-content:center;padding:16px}
+  #histbox>div{background:#1d1a4a;color:#fff;border-radius:12px;max-width:480px;width:100%;max-height:100%;overflow-y:auto;padding:16px 20px;font-size:14px;line-height:1.6;text-align:left;touch-action:pan-y}
+  #histbox h2{margin:0 0 8px;font-size:18px}#histbox h3{margin:12px 0 2px;font-size:15px;color:#ffd27a}#histbox h3 small{color:#ccc;font-weight:normal}#histbox p{margin:0}
+  #histbox button{display:block;margin:16px auto 0;padding:8px 28px;font-size:14px;border-radius:8px;border:0;cursor:pointer}
   #privlink a{color:#fff;opacity:.85;text-shadow:0 1px 4px #0008}
   #touch{display:none;position:fixed;inset:0;z-index:15;pointer-events:none;-webkit-user-select:none;user-select:none;touch-action:none}
   #touch *{-webkit-tap-highlight-color:transparent}
@@ -326,6 +330,39 @@
   <div id="ddone">← キャラクター作成に戻る</div>
   <div class="cvhint">右側をドラッグで回転 ／ 色の変更はすぐ反映・自動保存されます</div></div></div>
 <div id="gamever"></div>
+<script>
+(function(){                                                          // 更新履歴の画面（新しい版が上）
+  var HISTORY = [
+    ['1.5','2026-12-27','英語表示で、村人の会話や本などもすべて英語に','English mode now covers villager chat, books and all other text'],
+    ['1.4','2026-12-27','更新履歴を見られるようにした','Added this version history'],
+    ['1.3','2026-12-27','画面の外の草花などを描かないようにして軽くした','Lighter drawing: plants outside the view are skipped'],
+    ['1.2','2026-12-27','アドレスが変わっても、端末のセーブを引き継げるようにした','Saves on your device carry over when the address changes'],
+    ['1.1','2026-12-27','アドレスを reimei.doitmyself.net に変更','Moved to reimei.doitmyself.net'],
+    ['1.0','2026-12-27','スマホで視点が勝手に回る不具合を修正。版の番号を1.0から数え直し','Fixed the view turning by itself on phones; version numbers restart at 1.0'],
+    ['9.1','2026-12-27','題名を「レイメイ紡験譚」に変更','Renamed to Reimei Chronicle'],
+    ['8.6–9.0','2026-12-27','アプリのアイコンを追加。起動と動きを軽くした','App icon added; faster startup and play'],
+    ['8.0–8.5','2026-12-27','軽量化。ワールドのQRコードを追加。イルカが岩を突き抜けないように修正','Optimizations, world QR code, dolphins no longer pass through rocks']
+  ];
+  function close(){ var b = document.getElementById('histbox'); if(b) b.remove(); }
+  function open(){
+    close(); var en = false; try{ en = localStorage.getItem('grass_lang') === 'en'; }catch(e){}
+    var box = document.createElement('div'); box.id = 'histbox';
+    box.innerHTML = '<div role="dialog"><h2>' + (en ? 'Version history' : '更新履歴') + '</h2>' +
+      HISTORY.map(function(h){ return '<h3>v' + h[0] + ' <small>' + h[1] + '</small></h3><p>' + h[en ? 3 : 2] + '</p>'; }).join('') +
+      '<button type="button">' + (en ? 'Close' : '閉じる') + '</button></div>';
+    ['click','mousedown','mouseup','pointerdown','pointerup','touchstart','touchend','keydown','wheel'].forEach(function(n){ box.addEventListener(n, function(e){ e.stopPropagation(); }); });
+    box.addEventListener('click', function(e){ if(e.target === box || e.target.tagName === 'BUTTON') close(); });
+    document.body.appendChild(box); box.querySelector('button').focus();
+  }
+  // タイトル画面はどこを押してもゲームが始まるので、ここで先に受け取って外へ伝えない
+  ['click','mousedown','pointerdown','touchstart','keydown'].forEach(function(n){ window.addEventListener(n, function(e){
+    if(n === 'keydown' && e.key === 'Escape' && document.getElementById('histbox')){ e.stopPropagation(); close(); return; }
+    var id = e.target && e.target.id; if(id !== 'histlink') return;
+    if(n === 'keydown' && e.key !== 'Enter') return;
+    e.stopPropagation(); if(n === 'click' || n === 'keydown'){ e.preventDefault(); open(); }
+  }, true); });
+})();
+</script>
 <div id="overlay"><div class="card">
   <p class="sub">REIMEI CHRONICLE</p>
   <h1>🧪 テストワールド</h1>
@@ -336,7 +373,7 @@
   <div id="avsum"></div>
   <div id="cloudbar" class="cloud"></div>
   <div class="seedrow"><canvas id="seedqr" width="1" height="1"></canvas><div class="seed" id="seed"></div></div>
-  <div id="privlink"><a href="https://www.doitmyself.net/reimei/guide.html" target="_blank" rel="noopener" onclick="event.stopPropagation()" onpointerdown="event.stopPropagation()" onmousedown="event.stopPropagation()" onkeydown="event.stopPropagation()">遊び方</a>　<a href="https://www.doitmyself.net/reimei/privacy.html" target="_blank" rel="noopener" onclick="event.stopPropagation()" onpointerdown="event.stopPropagation()" onmousedown="event.stopPropagation()" onkeydown="event.stopPropagation()">プライバシーポリシー</a>　<a href="https://www.doitmyself.net/reimei/terms.html" target="_blank" rel="noopener" onclick="event.stopPropagation()" onpointerdown="event.stopPropagation()" onmousedown="event.stopPropagation()" onkeydown="event.stopPropagation()">利用規約</a></div>
+  <div id="privlink"><a href="https://www.doitmyself.net/reimei/guide.html" target="_blank" rel="noopener" onclick="event.stopPropagation()" onpointerdown="event.stopPropagation()" onmousedown="event.stopPropagation()" onkeydown="event.stopPropagation()">遊び方</a>　<a href="#" id="histlink">更新履歴</a>　<a href="https://www.doitmyself.net/reimei/privacy.html" target="_blank" rel="noopener" onclick="event.stopPropagation()" onpointerdown="event.stopPropagation()" onmousedown="event.stopPropagation()" onkeydown="event.stopPropagation()">プライバシーポリシー</a>　<a href="https://www.doitmyself.net/reimei/terms.html" target="_blank" rel="noopener" onclick="event.stopPropagation()" onpointerdown="event.stopPropagation()" onmousedown="event.stopPropagation()" onkeydown="event.stopPropagation()">利用規約</a></div>
   <div class="keys">
     <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>移動</span>
     <span><kbd>Shift</kbd>ダッシュ</span>
@@ -7321,6 +7358,32 @@ const _frus = new THREE.Frustum(), _pm = new THREE.Matrix4();
 let _ucKey = '', _ucDone = false; const _ucOff = [];
 for(let dz=-VIEW_R; dz<=VIEW_R; dz++) for(let dx=-VIEW_R; dx<=VIEW_R; dx++) _ucOff.push({dx, dz, d:dx*dx+dz*dz});
 _ucOff.sort((a,b)=> a.d - b.d);                                       // 近いチャンクから
+// 株のまとまりを囲む球。株の位置は instanceMatrix の版が変わったときだけ数え直す。風のゆれの分は余裕を足す
+const _ciV = new THREE.Vector3(), _ciM = new THREE.Matrix4(), _ciS = new THREE.Sphere();
+function _ciSphere(o){
+  const u = o.userData, g = o.geometry, a = o.instanceMatrix, n = a.array.length/16;
+  if(u.ciVer === a.version && u.ciGeo === g) return u.ci;
+  if(!g.boundingSphere) g.computeBoundingSphere();
+  const bs = g.boundingSphere, box = new THREE.Box3(), list = [];
+  for(let i = 0; i < n; i++){
+    _ciM.fromArray(a.array, i*16); const e = _ciM.elements;
+    if(!e[0] && !e[1] && !e[2] && !e[4] && !e[5] && !e[6]) continue;       // 大きさ0（未使用・刈り取った株）は数えない
+    const p = bs.center.clone().applyMatrix4(_ciM); box.expandByPoint(p); list.push(p, bs.radius*_ciM.getMaxScaleOnAxis());
+  }
+  const s = u.ci || (u.ci = new THREE.Sphere()); box.getCenter(s.center); let r = 0;
+  for(let i = 0; i < list.length; i += 2) r = Math.max(r, s.center.distanceTo(list[i]) + list[i+1]);
+  s.radius = list.length ? r + 3 : 0; u.ciVer = a.version; u.ciGeo = g; return s;
+}
+const _ciTest = THREE.Frustum.prototype.intersectsObject;
+THREE.Frustum.prototype.intersectsObject = function(o){
+  if(o.userData.ciOn) return this.intersectsSphere(_ciS.copy(_ciSphere(o)).applyMatrix4(o.matrixWorld));
+  return _ciTest.call(this, o);
+};
+function _ciMark(o){
+  if(o.isInstancedMesh){ o.userData.ciOn = true; o.frustumCulled = true; }
+  for(const c of o.children) _ciMark(c);
+  o.userData.ciSeen = true;
+}
 function updateChunks(px, pz, budget){
   const pcx = Math.floor(px/CHUNK), pcz = Math.floor(pz/CHUNK);
   let made = 0;
@@ -7349,6 +7412,7 @@ function updateChunks(px, pz, budget){
   const sph = new THREE.Sphere(new THREE.Vector3(), CHUNK*1.35);
   for(const c of chunks.values()){
     sph.center.copy(c.center); const dc = Math.hypot(c.center.x-px, c.center.z-pz); c.group.visible = dc < CHUNK*1.2 || (dc - CHUNK*.75 < scene.fog.far && _frus.intersectsSphere(sph));
+    for(const o of c.group.children) if(!o.userData.ciSeen) _ciMark(o);
     const near = dc < CHUNK*1.9;
     if(c.shNear !== near){ c.shNear = near; for(const o of c.group.children){ if(o.userData.cast === undefined) o.userData.cast = o.castShadow; o.castShadow = near && o.userData.cast; } }
   }
@@ -9923,6 +9987,7 @@ function burst(pos, color, n, speed){
     particles.push({m, v:new THREE.Vector3(rndS(-1,1), rndS(.3,1.4), rndS(-1,1)).multiplyScalar(speed), life:rndS(.5,.9), t:0});
   }
 }
+function _mt(s){ return window.I18N && I18N.lang === 'en' ? I18N.tr(s) : s; }
 function popText(pos, text, color){
   text = String(text).replace(/^-(\d+(?:\.\d+)?)$/, (_, n)=> '-' + Number(n).toFixed(1));      // ダメージは小数第1位まで
   const v = pos.clone().project(camera); if(v.z > 1) return;
@@ -13358,7 +13423,7 @@ function _mapDraw(){
     const sx = X(v.x), sz = Z(v.z), rr = Math.max(7, v.r*sc);
     c.fillStyle = 'rgba(255,214,120,.16)'; c.strokeStyle = 'rgba(255,214,120,.8)'; c.lineWidth = 1.5; c.beginPath(); c.arc(sx, sz, rr, 0, 6.283); c.fill(); c.stroke();
     for(const h of v.houses){ const hx = X(h.x), hz = Z(h.z); c.fillStyle = h.type === 'kawara' ? '#3b4a68' : '#a9824a'; const s = h.type === 'kawara' ? Math.max(3, 8*sc) : Math.max(2, 5*sc); c.fillRect(hx - s, hz - s, s*2, s*2); }
-    if(span <= 1600){ c.fillStyle = '#ffe9b0'; c.font = 'bold 13px sans-serif'; c.textAlign = 'center'; c.fillText('村', sx, sz - rr - 4); c.textAlign = 'left'; }
+    if(span <= 1600){ c.fillStyle = '#ffe9b0'; c.font = 'bold 13px sans-serif'; c.textAlign = 'center'; c.fillText(_mt('村'), sx, sz - rr - 4); c.textAlign = 'left'; }
   }
   // 遺跡
   if(typeof cellRuin === 'function' && RUINS_ON){
@@ -13368,7 +13433,7 @@ function _mapDraw(){
       const sx = X(u.x), sz = Z(u.z); if(sx < -20 || sx > W + 20 || sz < -20 || sz > W + 20) continue;
       const rr = Math.max(6, 12*sc), col = u.temple ? '#d9a8ff' : '#f2f2ea';
       c.fillStyle = col; c.strokeStyle = '#2a2430'; c.lineWidth = 2; c.beginPath(); c.moveTo(sx, sz - rr); c.lineTo(sx + rr, sz); c.lineTo(sx, sz + rr); c.lineTo(sx - rr, sz); c.closePath(); c.fill(); c.stroke();
-      if(span <= 1600){ const name = u.temple ? '塔の遺跡' : '始まりの遺跡'; c.font = 'bold 12px sans-serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeText(name, sx, sz + rr + 13); c.fillText(name, sx, sz + rr + 13); c.textAlign = 'left'; }
+      if(span <= 1600){ const name = _mt(u.temple ? '塔の遺跡' : '始まりの遺跡'); c.font = 'bold 12px sans-serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeText(name, sx, sz + rr + 13); c.fillText(name, sx, sz + rr + 13); c.textAlign = 'left'; }
     }
   }
   // 竹林
@@ -13377,12 +13442,12 @@ function _mapDraw(){
     for(let i=i0;i<=i1;i++) for(let j=j0;j<=j1;j++){ const g = cellBamboo(i, j); if(g) seen.add(g); }
     const s = bambooStart(); if(s) seen.add(s);
     c.font = 'bold 12px sans-serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = '#1e2a12'; c.fillStyle = '#e4ffb0';
-    for(const g of seen){ const sx = X(g.x), sz = Z(g.z); if(sx < -20 || sx > W + 20 || sz < -20 || sz > W + 20) continue; c.strokeText('竹林', sx, sz + 4); c.fillText('竹林', sx, sz + 4); }
+    for(const g of seen){ const sx = X(g.x), sz = Z(g.z); if(sx < -20 || sx > W + 20 || sz < -20 || sz > W + 20) continue; c.strokeText(_mt('竹林'), sx, sz + 4); c.fillText(_mt('竹林'), sx, sz + 4); }
     c.textAlign = 'left';
   }
   if(inv.cq && inv.cq.q && inv.cq.q.type === 'goblin'){
     const q = inv.cq.q, sx = X(q.ex), sz = Z(q.ez);
-    c.fillStyle = '#ffd24a'; c.strokeStyle = '#2a2000'; c.lineWidth = 3; c.font = 'bold 13px sans-serif'; c.textAlign = 'center'; c.strokeText('！依頼の洞窟', sx, sz); c.fillText('！依頼の洞窟', sx, sz); c.textAlign = 'left';
+    c.fillStyle = '#ffd24a'; c.strokeStyle = '#2a2000'; c.lineWidth = 3; c.font = 'bold 13px sans-serif'; c.textAlign = 'center'; c.strokeText(_mt('！依頼の洞窟'), sx, sz); c.fillText(_mt('！依頼の洞窟'), sx, sz); c.textAlign = 'left';
   }
   // 自分（向きの矢印）
   const yaw = player.yaw, fx = -Math.sin(yaw), fz = -Math.cos(yaw), cx = W/2, cz = W/2;
@@ -14271,7 +14336,7 @@ function _qMark(){
 }
 function _qEggBar(q){
   const u = q.bar.userData, c = u.cv.getContext('2d'); c.clearRect(0, 0, 128, 40);
-  c.font = 'bold 20px sans-serif'; c.textAlign = 'center'; c.lineWidth = 4; c.strokeStyle = '#000'; c.strokeText('卵', 64, 18); c.fillStyle = '#fff'; c.fillText('卵', 64, 18);
+  c.font = 'bold 20px sans-serif'; c.textAlign = 'center'; c.lineWidth = 4; c.strokeStyle = '#000'; c.strokeText(_mt('卵'), 64, 18); c.fillStyle = '#fff'; c.fillText(_mt('卵'), 64, 18);
   c.fillStyle = 'rgba(0,0,0,.65)'; c.fillRect(8, 24, 112, 12); c.fillStyle = q.hp > 4 ? '#6ee06e' : '#ff6a4a'; c.fillRect(10, 26, 108*Math.max(0, q.hp)/Q_EGG_HP, 8); u.t.needsUpdate = true;
 }
 function _qLay(q){                                                     // 卵を産む
@@ -18668,7 +18733,7 @@ let skinId = 'male'; try{ skinId = localStorage.getItem('grass_skin') === 'femal
 const skinRigs = {};
 let eyeHex = 'default', bustS = 1, eyeShape = 'std', hairColor = 'default', sailorRibbon = '#c7141f';
 try{ eyeHex = localStorage.getItem('grass_eye') || 'default'; bustS = Math.max(0, Math.min(2.6, +localStorage.getItem('grass_bust'))); if(!(bustS >= 0) || localStorage.getItem('grass_bust') === null) bustS = 1; }catch(e){}
-const GAME_VERSION = '1.2 テスト';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
+const GAME_VERSION = '1.5 テスト';   // 更新のたびに 0.1 ずつ上げる（1.0 → 1.1 → 1.2 …）
 // ---------- Google ログイン＋Google ドライブへの保存（アバター・デザイン・ハイスコア）----------
 // LeadLog と同じ方式（Google Identity Services のトークン方式、スコープは drive.file）。
 // ログインすると、そのアカウントのドライブの「レイメイ紡験譚」フォルダーに isekai-save.json を作り、
@@ -18917,7 +18982,7 @@ const GAME_VERSION = '1.2 テスト';   // 更新のたびに 0.1 ずつ上げ�
   const LANG_KEY = 'grass_lang';
   // 文字列まるごとが一致したときだけ使う（短い語が、別の語の一部を壊さないように）
   const EXACT = {
-    'レイメイ紡験譚':'Reimei Chronicle', '⚔ レイメイ紡験譚':'⚔ Reimei Chronicle', '紡げ、あなたの物語、紡げ、この世界の謎':'Spin your story. Unravel the mystery of this world.', 'はじめる':'Start', '遊び方':'How to play', 'プライバシーポリシー':'Privacy Policy', '利用規約':'Terms', '再開する':'Resume', 'つづきから':'Continue',
+    'レイメイ紡験譚':'Reimei Chronicle', '⚔ レイメイ紡験譚':'⚔ Reimei Chronicle', '紡げ、あなたの物語、紡げ、この世界の謎':'Spin your story. Unravel the mystery of this world.', 'はじめる':'Start', '遊び方':'How to play', '更新履歴':'Version history', 'プライバシーポリシー':'Privacy Policy', '利用規約':'Terms', '再開する':'Resume', 'つづきから':'Continue',
     '性別を選ぶ':'Choose gender', '🧑 男性':'🧑 Male', '👩 女性':'👩 Female', '男性':'Male', '女性':'Female',
     '🎒 バッグ':'🎒 Bag', 'バッグ':'Bag', '✕ 閉じる (B)':'✕ Close (B)', '金貨':'Gold', 'F キーで宝箱を開ける':'Press F to open the chest',
     'キャラクター作成':'Character Creator', '目の色':'Eye color', '髪の色':'Hair color', '目の形':'Eye shape', '標準':'Standard', 'つり目':'Upturned', 'たれ目':'Droopy', '丸目':'Round', '細目':'Narrow', '大きめ':'Large',
@@ -18992,9 +19057,55 @@ const GAME_VERSION = '1.2 テスト';   // 更新のたびに 0.1 ずつ上げ�
     ['アカウントを切り替える','Switch account'], ['でログイン中','(logged in)'], ['ログインしていません。ログインすると、アバターとセーブを Google ドライブに保存できます。','Not logged in. Log in to save your avatar and progress to Google Drive.'],
     ['縦画面のスマホ用','Portrait smartphone'], ['横画面のPC用','Landscape PC'], ['アバターは自動で保存され、バージョンが変わっても引き継がれます','The avatar is saved automatically and carries over between versions'], ['右側をドラッグで回転 ／ 変更はすぐ反映・自動保存されます','Drag the right side to rotate / changes apply and save automatically'], ['右側をドラッグで回転 ／ 色の変更はすぐ反映・自動保存されます','Drag the right side to rotate / color changes apply and save automatically'],
     ['初期色は男性が青、女性が赤。「初期化」で元にもどります','Default colors: blue for men, red for women. "Reset" restores them'], ['スマホは、画面の左下の円をなぞると歩き、右側をなぞると見回します','On a phone: slide the circle at the lower left to walk, drag the right side to look around'],
-    ['この設定は、この端末に保存されます','This setting is saved on this device'], ['日本語・English を切り替えます。辞書にない文章（村人の会話など）は日本語のままです','Switches between 日本語 and English. Text not in the dictionary (villager chat etc.) stays Japanese'],
+    ['この設定は、この端末に保存されます','This setting is saved on this device'], ['日本語・English を切り替えます','Switches between 日本語 and English'],
   ];
+  Object.assign(EXACT, {"。":".","矢がない（バッグで 棒4本と石4個から作れる）":"No arrows (craft from 4 sticks and 4 stones in the bag)","地面テクスチャを読み込めなかったため、単色で表示します":"Could not load the ground texture, so a plain color is shown","卵 +1":"Egg +1","竹の中から":"From inside the bamboo: ","金貨 +200（バッグで確認）":"Gold +200 (check your bag)","金貨 +50（バッグで確認）":"Gold +50 (check your bag)","本を2冊手に入れた！（B キーのバッグで読める）":"You got 2 books! (Read them in the bag: B)","同じ本があった　強化ポイント +100":"You already had that book. Upgrade points +100","金貨 +100（バッグで確認）":"Gold +100 (check your bag)","古い本を手に入れた！（B キーのバッグで読める）":"You got an old book! (Read it in the bag: B)","⬆ 強化できます（B）":"⬆ Upgrade available (B)","G キーでイルカから降りる":"Press G to get off the dolphin","G キーで魚肉をあげる（ときどきなつく）":"Press G to give fish meat (it may grow fond of you)","魚肉をあげるとイルカがなつくかも":"Give it fish meat and the dolphin may grow fond of you","G キーでフライングレイに乗る":"Press G to ride the flying ray","G キーでニンジンをあげる（なつくと乗れる）":"Press G to give a carrot (ride it once it is tame)","ニンジンがないと蹴られる（G キー）":"Without a carrot you get kicked (G)","馬に蹴られた！  ニンジン（1〜5個）をあげるとなつく":"The horse kicked you!  Give it 1–5 carrots to tame it","本（バッグで焚き火を作れる）":"Book (you can build a campfire from the bag)","を倒した！ +":"You defeated it! +","🔥 火矢":"🔥 Fire arrows","翡翠":"Jade","組んである薪と囲いの石。スロットに入れて持ち、G キーで置く。F キーと火のマナ":"Stacked firewood ringed with stones. Put it in a slot, hold it, and press G to place it. Press F with Fire Mana","で火がつく。":"to light it.","鉄鉱石":"Iron ore","岩を砕くと、ときどき出てくる赤茶けた筋の入った石。鍛冶屋が5個を金貨100枚で買い取ってくれる。":"A stone with reddish-brown veins, sometimes found when you break rocks. The blacksmith buys 5 for 100 gold.","森で拾った枝。薪（5本）や、弓（10本）・矢（4本）の材料になる。":"Branches gathered in the forest. Used for firewood (5), bows (10) and arrows (4).","岩を剣で砕いて手に入れた石。矢じりになる（矢1セットに4個）。":"Stones from rocks broken with your sword. They become arrowheads (4 per set of arrows).","木の棒と糸で作った弓。長押しで引き絞るほど、矢は遠くへ強く飛ぶ（攻撃力5〜15・飛距離 最大100m・5秒で最大）。":"A bow made of sticks and string. The longer you draw, the farther and harder the arrow flies (attack 5–15, range up to 100 m, full draw in 5 s).","左クリック長押しで引き絞り、離すと発射。T キーかバッグで剣と持ちかえ。":"Hold left click to draw, release to shoot. Switch with the sword using T or the bag.","弓につがえて射る。当たると消える。":"Nock it on the bow and shoot. It disappears when it hits.","リンゴの木からもいだ実。ふっくらと丸く、赤く色づいた皮はつやがある。かじるとみずみずしい。":"A fruit picked from an apple tree. Plump and round, with glossy red skin. Juicy when you bite it.","スロットに入れて持ち、番号キーをもう一度押すと食べる":"Put it in a slot to hold it, then press the number key again to eat","村の畑で育ったニンジン。あまくて、かじるとぽりぽり音がする。":"A carrot grown in the village field. Sweet and crunchy.","村の畑でもいだトウモロコシ。粒がぎっしり詰まっていて、ほんのり甘い。":"Corn picked from the village field. Packed with kernels and gently sweet.","鍛冶屋が打った日本刀。ゆるやかに反った刃は、剣よりも軽く、すばやく振れる。":"A Japanese sword forged by the blacksmith. Its gently curved blade is lighter than a sword and swings fast.","攻撃の速さ":"Attack speed","剣より速い":"Faster than the sword","秒。剣は":"s. Sword: ","使わない":"Do not use","使う":"Use","火矢を1本作った":"Made 1 fire arrow","矢を5本作った":"Made 5 arrows","弓は持っているので 強化ポイント +100":"You already have a bow, so upgrade points +100","リンゴ +1":"Apple +1","🗺 地図":"🗺 Map","閉じる (M)":"Close (M)","塔の遺跡":"Tower ruins","始まりの遺跡":"Ruins of the Beginning","！依頼の洞窟":"! Quest cave","m（ホイール・＋－で拡大縮小）":"m (wheel or +/- to zoom)","今年のニンジン、甘えよなあ":"These carrots are sweet this year, eh","今年のニンジン、甘いわよねえ":"The carrots are so sweet this year","うちのもよ、まるまる太りやがって":"Mine too, fat as can be","うちのもね、まるまる太っちゃって":"Ours too, so nice and plump","んじゃ、今夜は煮物だな":"Well then, stew tonight","じゃあ、今夜は煮物にしようかしら":"Then maybe I'll make a stew tonight","なあ、ゆうべの足音、聞いたか？":"Hey, did you hear those footsteps last night?","ねえ、ゆうべの足音、聞いた？":"Say, did you hear the footsteps last night?","鬼だろ。うちは戸をがっちり閉めといたぜ":"The oni, no doubt. I barred my door tight","鬼でしょう。うちは戸をしっかり閉めといたわ":"It must have been the oni. We shut our door firmly","いやあ、朝になってほっとしたよ":"Phew, what a relief when morning came","川にね、ちっこい魚がうじゃうじゃいたよ":"The river was swarming with tiny fish","へえ、網でも持ってくか":"Huh, guess I'll bring a net","あら、網持っていこうかしら":"Oh, maybe I'll take a net","子どもら、きっと大喜びだよ":"The kids will love it","鍛冶屋、朝っからカンカンやってんなあ":"The smith's been clanging away since dawn","鍛冶屋さん、朝から精が出るわねえ":"The blacksmith is hard at work so early","いい刀打ってるらしいぜ":"I hear he's forging a fine katana","いい刀を打ってるらしいわよ":"I hear they're forging a fine katana","金貨がいくらあっても足りないねえ":"No amount of gold is ever enough","井戸の水、ひゃっこくてうめえぞ":"The well water's ice cold and tasty","井戸の水、冷たくておいしいわよ":"The well water is so cool and delicious","汗かいた後のは、たまんないね":"Nothing better after working up a sweat","おい、旅のやつ、見かけたか？":"Oi, seen that traveler?","ねえ、旅の人、見かけた？":"Say, have you seen the traveler?","ああ、剣持った若えのだろ":"Ah, the young one with the sword","ああ、剣を持った若い子でしょ":"Oh, that young person with the sword","モンスター、追っ払ってくれるといいんだけどねえ":"Sure hope they chase off the monsters","森のほうでよ、なんか光ってんの見ちまったんだ":"Out by the forest, I saw something glowing","森のほうでね、何か光ってるの見ちゃったのよ":"I saw something shining over by the forest","そりゃ魔女じゃねえのか":"Ain't that the witch?","それ、魔女じゃないの？":"Isn't that the witch?","うわ、おっかねえ。近寄らんとこ":"Yikes, scary. I'm staying away","やだ、こわい。近寄らないでおきましょ":"Oh no, how frightening. Let's keep away","笑い声がしたら、すぐ逃げろよ":"If you hear laughing, run right away","笑い声がしたら、すぐ逃げるのよ":"If you hear laughter, run at once","あいたた、腰が痛くてかなわん":"Ouch, my back is killing me","あいたた、腰が痛くって":"Ouch, ouch, my poor back","焚き火であっためるといいぞ":"Warm it by the campfire","焚き火で温めるといいわよ":"You should warm it by the fire","草っぱらでヒツジが寝てたよ":"Saw a sheep sleeping in the grass","あの帽子かぶったやつか？":"The one wearing that hat?","あの帽子かぶった子？":"The little one with the hat?","トウモロコシやると、ついてくんだとよ":"Give it corn and it follows you, they say","トウモロコシあげると、ついてくるんですって":"They say it follows you if you give it corn","明日は晴れそうだねえ":"Looks like it'll be sunny tomorrow","おっ、洗濯日和だな":"Oh, a good day for laundry","あら、洗濯日和ね":"My, a good day for laundry","海の深いとこには行くんじゃねえぞ":"Don't you go out into the deep sea","海の深いところには行っちゃだめよ":"You mustn't go out into deep water","タコの足した魚が出るんだろ？":"There's them fish with octopus legs, right?","タコの足の魚が出るんでしょう？":"There are fish with octopus legs, aren't there?","そうそう、あいつは足が長いからねえ":"Yep, long legs on that one","隣んち、屋根ふき替えたんだな":"Next door put a new roof on, eh","お隣さん、屋根をふき替えたのね":"The neighbors re-thatched their roof","立派な茅葺きになったもんだ":"That's a fine thatched roof now","立派な茅葺きになったわねえ":"What a lovely thatched roof it is now","あー、腹へった":"Ahh, I'm starving","はー、おなかすいた":"Oh, I'm so hungry","さっき食ったばっかだろ":"You just ate","さっき食べたばかりじゃないの":"Didn't you just eat?","トウモロコシは別腹なんだよ":"There's always room for corn","トウモロコシは別腹なの":"I always have room for corn","F キーで眠る（7時間）":"Press F to sleep (7 hours)","F キーで話す（ウミガメ）":"Press F to talk (sea turtle)","「今夜、この浜で卵を産みたいのです。夜が明けるまで、守ってくれませんか」":"\"Tonight I wish to lay my eggs on this beach. Will you guard me until dawn?\"","引き受ける":"Accept","断る":"Decline","+25 金貨":"+25 gold","ニンジン +1":"Carrot +1","トウモロコシ +1":"Corn +1","「よう来なすった。ここは平和な村じゃが、夜になると鬼が出る。家の中におるのが一番じゃ」":"\"Welcome, welcome. This is a peaceful village, but oni come out at night. You're safest indoors.\"","「畑のニンジンもトウモロコシも、好きに食べてかまわんよ。体力がつくぞ」":"\"Help yourself to the carrots and corn in the fields. They'll build your strength.\"","「鍛冶屋の刀は、そりゃあ見事なもんじゃ。金貨があるなら、一度見てくるとええ」":"\"The smith's katana is a splendid piece of work. If you have gold, go and see it.\"","「鬼は大きな金棒を振り回す。まともに受けたら、ひとたまりもないぞ」":"\"The oni swing great iron clubs. Take one head-on and you won't stand a chance.\"","「村の焚き火は、魔除けになっておる。火のそばなら、モンスターも寄りつかん」":"\"The village fire wards off evil. No monster comes near it.\"","「わしはこの村の長を、もう四十年も務めておる。腰は曲がったが、目はまだ確かじゃ」":"\"I've been chief of this village for forty years. My back is bent, but my eyes are still good.\"","「鬼の背丈は大人の倍ほどもある。じゃが、図体が大きいぶん、横なぎの前にはふところがあくそうじゃ」":"\"An oni stands twice as tall as a grown man. But being so big, they say it leaves itself open before a sideways swing.\"","「旅の人かい。この辺りは草原が広い。迷ったら、焚き火の明かりを目印にするとええ」":"\"A traveler, are you? The grasslands are wide here. If you get lost, head for the light of the fire.\"","「井戸の水は冷たくてうまい。……落ちんように気をつけなされよ」":"\"The well water is cold and good. ...Mind you don't fall in.\"","「夜、外に出ておる村人がおったら、声をかけてやっておくれ。たまに家に入りそびれる者がおるでな」":"\"If you see a villager out at night, call to them. Now and then someone misses their chance to get indoors.\"","「森の奥には、骸骨や蜘蛛が棲んでおる。刀や剣がなければ、近づかんことじゃ」":"\"Skeletons and spiders dwell deep in the forest. Without a katana or a sword, stay away.\"","「イノシシの肉は干しておくと日持ちする。旅には干し肉が一番じゃ」":"\"Boar meat keeps well if you dry it. Nothing beats dried meat on a journey.\"","「リンゴの木は、ごくまれにしか生えておらん。見つけたら、運がええぞ」":"\"Apple trees grow very rarely. If you find one, you're in luck.\"","「川や海の水には、不思議な粒がただよっておる。触れると力になるそうじゃ」":"\"Strange particles drift on the river and sea. They say touching them gives you power.\"","「馬を見つけたら、乗ってみるとええ。広い草原も、あっという間じゃ」":"\"If you find a horse, try riding it. You'll cross the grasslands in no time.\"","「昔は、この村にも鬼など出んかった。いつからじゃろうなあ……夜が長くなったのは」":"\"In the old days no oni came to this village. Since when, I wonder... have the nights grown so long?\"","「腹が減っては戦はできん。ニンジンを一本かじっていきなされ」":"\"You can't fight on an empty stomach. Have a carrot before you go.\"","「鍛冶屋は無口じゃが、腕はたしかじゃ。刀が欲しければ、金貨を二百枚持っていくがええ」":"\"The smith says little, but his skill is sure. If you want a katana, bring two hundred gold.\"","「遺跡の宝箱には、古い本が眠っておるという。……読んだ者は、みな口をつぐむそうじゃ」":"\"They say old books sleep in the treasure chests of the ruins. ...Those who read them all fall silent.\"","「若いもんはええのう。わしも昔は、猪を素手で追い払ったもんじゃ……と言いたいところじゃが、嘘じゃ」":"\"Ah, to be young. I once chased off a boar with my bare hands... I'd like to say, but that's a lie.\"","「村人たちを、どうか守ってやっておくれ。鬼を追い払ってくれたら、この村は恩を忘れんぞ」":"\"Please protect the villagers. Drive off the oni, and this village will never forget it.\"","「夜明けは、ええもんじゃ。鬼どもも、朝日には勝てんでな」":"\"Daybreak is a fine thing. Even the oni can't beat the morning sun.\"","「焚き火の薪が足らんときは、森で木の棒を拾うとええ。五本で一つ置けるそうじゃ」":"\"When you're short of firewood, gather sticks in the forest. Five of them make one fire, they say.\"","「畑の作物は、とってもしばらくすればまた実る。遠慮せんでええ」":"\"The crops grow back a while after you pick them. Don't hold back.\"","F キーで話す（":"Press F to talk (","鍛冶屋":"Blacksmith","農民":"Farmer","村長":"Chief","F キーで収穫（":"Press F to harvest (","この本を拾った者へ":"To whoever finds this book","わたしは、この遺跡に残って書きつづけた者だ。名は記さない。名は、書けばいずれ「彼女」に拾われる。":"I am one who stayed in these ruins and kept writing. I leave no name. A written name is sooner or later picked up by \"her\".","あなたはきっと、夜に鬼が出るのを「そういうもの」だと思っているだろう。かつてのわたしも、そうだった。だが、この世界は自然にこうなったのではない。":"You surely think that oni coming at night is simply \"the way things are\". I once thought so too. But this world did not become like this by itself. ","三者に分けて治められている":"It is divided among three, who rule it","一　鬼 ― 体を治める者":"I. The Oni: rulers of the body","鬼は夜を受け持つ。彼らは村を滅ぼさない。滅ぼせるのに、滅ぼさない。":"The oni take charge of the night. They do not destroy the villages. They could, and they do not.","戸を叩き、ひとりを喰い、朝が来れば去る。残された者は「今夜を越せた」と胸をなでおろす。恐れは、ほどよく与えられるかぎり、感謝に似る。焚き火を囲んで夜を耐えることを覚えた民は、夜の外へ出ようとは考えなくなる。":"They knock on doors, devour one person, and leave when morning comes. Those left behind press their chests in relief: \"We made it through the night.\" Fear, given in the right measure, resembles gratitude. People who have learned to endure the night around a fire stop thinking of going out into it.","鬼の金棒は刑罰ではない。":"The oni's iron club is not a punishment. It is a ","柵":"fence","である。":".","二　魔女 ― 心を治める者":"II. The Witch: ruler of the heart","魔女は言葉と記憶を受け持つ。彼女は嘘をつかない。ただ、忘れさせる。":"The witch takes charge of words and memory. She does not lie. She only makes you forget.","村の老人に尋ねてみるといい。「昔は鬼など出なかった。いつからだろう」と首をかしげ、そこで話が終わるはずだ。問いは、いつも同じ場所で途切れる。笑い声を聞いた夜のあとには、ことに。":"Ask the old folk of the village. They will tilt their heads, \"There were no oni in the old days. Since when, I wonder,\" and there the talk will end. The question always breaks off at the same place. Especially after a night when laughter was heard.","彼女が奪うのは答えではない。":"What she steals is not the answer. It is ","問いつづける力":"the strength to keep asking","三　巨人 ― 地と時を治める者":"III. The Giants: rulers of land and time","巨人を見た者はいない。正しくは、見えていると気づいた者がいない。":"No one has seen a giant. Rather, no one has noticed that they are seeing one.","北の稜線を思い出してほしい。あれは肩の形をしていないか。洞窟の奥で、岩がゆっくりと息をしてはいなかったか。彼らは眠りながら治める。寝返りひとつで川は道を変え、国は土に沈む。この遺跡は、前の王国が沈み残した":"Recall the northern ridgeline. Is it not shaped like a shoulder? Deep in the caves, was the rock not slowly breathing? They rule while they sleep. One turn in their sleep and a river changes course, a country sinks into the earth. These ruins are the ","指先":"fingertip","だ。":"that the previous kingdom left above ground.","三者の約束":"The pact of the three","鬼は体を、魔女は心を、巨人は時を取った。互いの取り分には手を出さない。":"The oni took the body, the witch the heart, the giants time. None touches another's share.","昼が平和なのは、人が勝ち取ったからではない。畑を耕し、子を育てる時間が要るからだ。":"The days are peaceful not because people won peace. It is because time is needed to till fields and raise children. ","刈り取る者は、まず育てさせる。":"Those who reap first let things grow.","それでもわたしは、畑を耕す人々を愚かだとは思わない。腹を満たし、隣人と立ち話をする、その時間だけは、三者にも作れないものだった。":"Even so, I do not think the people who till the fields are foolish. The time they spend filling their bellies and chatting with neighbors was something not even the three could make.","最後の頁":"The last page","支配は、力だけでは続かない。支配される側が、それを「山」や「夜」や「運」と呼ぶことで続く。名前をつけ直すことが、最初の抵抗だ。":"Rule does not last by force alone. It lasts because the ruled call it \"the mountain\", \"the night\" or \"luck\". Giving it its true name again is the first resistance.","あなたが剣を持っているなら、忘れないでほしい。鬼を一匹斬っても、夜はまた来る。それでも斬った夜、誰かが朝まで眠れる。":"If you carry a sword, do not forget: cut down one oni and night still comes again. Even so, on the night you cut it down, someone can sleep until morning.","次の頁は白いままにしておく。":"I leave the next page blank. ","あなたが書いてほしい。":"I want you to write it.","濡れた本『潮の底の歌』":"Soaked book: \"Song of the Tide Floor\"","浜で拾った手記":"Notes found on the beach","これを書くわたしの指は、もう乾くことがない。":"The fingers that write this will never be dry again.","沖で歌を聞いた者は、舵を忘れる。腕が上がらず、ただ聞いていたくなる。漁師たちは耳に蝋を詰めて舟を出すが、帰ってこない者はいつも「少しだけ蝋を外した」者だ。":"Whoever hears the song offshore forgets the rudder. The arms will not rise; one only wants to keep listening. Fishermen put wax in their ears before setting out, but those who never return are always the ones who \"took the wax out just a little\".","歌い手の姿":"The singers","腰から上は人、下は魚。髪は海藻のように揺れ、目はまばたきをしない。":"Human above the waist, fish below. Their hair sways like seaweed and their eyes never blink.","彼女たちは溺れた者を笑わない。抱いて、深いところへ連れて行く。苦しくないようにと、歌を止めずに。":"They do not laugh at the drowned. They hold them and take them down to the deep, never stopping their song, so that it will not hurt.","永遠の命":"Eternal life","古い漁村にはこう伝わる。":"The old fishing villages tell it so: ","人魚の肉を口にした者は、永遠の命を手に入れる。":"Whoever tastes the flesh of a mermaid gains eternal life.","わたしは一人だけ会ったことがある。曾祖父の代の嵐を、昨日のことのように話す娘だった。夫を三人、子を七人、孫をみな見送ったと言った。":"I have met only one. A girl who spoke of a storm in my great-grandfather's time as if it were yesterday. She said she had seen off three husbands, seven children and all her grandchildren.","その代わりに":"The price","死なないということは、終われないということだ。傷は塞がる。腹は減る。忘れたいことほど、忘れられない。":"Not dying means never being able to end. Wounds close. The belly grows empty. The more you want to forget something, the less you can.","娘は最後に、わたしにこう頼んだ。「":"At the last, the girl asked me: \"If there is ","食べる前の日に戻る歌":"a song that takes you back to the day before you ate it","があるなら、教えてほしい」":", please teach it to me.\"","そんな歌を、わたしは知らない。":"I know no such song.","苔むした本『マナの書』":"Mossy book: \"The Book of Mana\"","一　マナとは":"I. What mana is","マナは力そのものではない。世界が使い残した":"Mana is not power itself. It is the ","息":"breath","火は空へ、水は水面へ、行き場をなくした息が粒になって漂う。手を伸ばして触れれば、それはあなたのものになる。":"the world has left unused. Fire's rises to the sky and water's to the surface; breath with nowhere to go drifts as particles. Reach out and touch it, and it becomes yours.","二　火のマナ":"II. Fire mana","火のマナは夜に姿を見せる。昼も舞ってはいるが、陽にまぎれて見えない。水の上は嫌う。":"Fire mana shows itself at night. It dances by day too, but the sunlight hides it. It dislikes being over water.","五十あれば、組んだ薪に火が起こる。二十五を矢に込めれば、矢は燃えながら飛ぶ。水に入れば、その火は消える。":"With fifty, stacked firewood catches fire. Put twenty-five into an arrow and it flies burning. In water, that fire goes out.","三　水のマナ":"III. Water mana","水のマナは川と海の面に湧き、昼にも青く光る。":"Water mana wells up on the surface of rivers and seas and glows blue even by day.","ぷるぷると跳ねる青いもの（村ではスライムと呼ぶ）は、この息を溜めこんだ器だ。割れれば、周りに散る。":"The jiggling, bouncing blue things (the village calls them slimes) are vessels that have stored up this breath. Break one and it scatters around.","四　誰の息か":"IV. Whose breath?","火と水があるなら、土と時の息はどこにあるのか。":"If there are fire and water, where is the breath of earth and of time?","わたしはこう考える。それは漂わない。":"This is what I think. It does not drift, because ","眠るものが吸いつづけている":"that which sleeps keeps breathing it in","からだ。岩がゆっくり息をする洞窟で、耳を澄ませてみるといい。":". In a cave where the rock slowly breathes, listen closely.","古い本『三つの座』":"Old book: \"The Three Seats\"","「しょうがないな。金貨":"\"Oh, all right. Gold ","「悪いが、まけられないね」":"\"Sorry, I can't go any lower\"","リンゴ10個 → 金貨50枚":"10 apples → 50 gold","「まいどあり。またいつでも来とくれ」":"\"Thanks for your business. Come again anytime\"","所持金貨":"Your gold","刀（購入ずみ）":"Katana (owned)","やめる":"Never mind","「いい刀だ。大事に使ってくれ。切れ味と振りの速さは、剣とは違うぞ」":"\"That's a fine katana. Take good care of it. Its edge and swing speed are nothing like a sword's\"","「いい鉄だ。約束の金貨百枚だ。また持ってきてくれ」":"\"Good iron. Here's the hundred gold I promised. Bring me more\"","ゴブリンの洞窟攻略":"Clear the goblin cave","「村の近くの洞窟に、ゴブリンが住みついてしもうた。奥の宝箱を開けてきてくれんか。それが攻略の証じゃ」":"\"Goblins have settled in a cave near the village. Would you open the chest at the far end? That will be proof you've cleared it\"","300ポイント・リンゴ30個":"300 points · 30 apples","魔女の討伐":"Slay the witch","「この辺りに魔女が現れて、村の者が怯えておる。討ち取ってくれんか」":"\"A witch has appeared around here and the villagers are frightened. Will you strike her down?\"","400ポイント・回復薬のレシピ":"400 points · potion recipe","カニの群れ討伐":"Crab swarm hunt","「浜からジャイアントクラブの群れが押し寄せてくる。15匹、すべて退治してくれ」":"\"A swarm of giant crabs is pushing in from the beach. Exterminate all 15\"","人食い熊の討伐":"Hunt the man-eating bear","「人を食う大熊が出た。並の熊とは比べものにならん。覚悟のある者だけ引き受けてくれ」":"\"A huge man-eating bear has appeared. It is nothing like an ordinary bear. Take this on only if you're ready\"","500ポイント・鎧":"500 points · armor","受けている依頼:":"Current quest: ","報酬":"Reward","依頼を取り下げる":"Abandon the quest","報酬:":"Reward: ","「そうか、無理はせんでくれ」":"\"I see. Don't push yourself\"","回復薬を作る":"Craft a potion","「よう来たな。刀の調子はどうだ」":"\"Good to see you. How's the katana?\"","「やあ、旅の人。畑のことなら任せとくれ。品物の取り替えもやってるよ」":"\"Hey there, traveler. Leave the fields to me. I trade goods too\"","やられてしまった。":"You were defeated.","次は新しい世界で挑戦しよう。":"Try again in a new world.","🏆 ハイスコア更新！":"🏆 New high score!","+50 金貨":"+50 gold","友":"Friend","異世界冒険譚":"Reimei Chronicle","不明":"Unknown","・ヘッドホン":" · Headphones","・眼鏡":" · Glasses","アバターファイルを読み込めませんでした":"Could not read the avatar file","VOICEVOX:後鬼":"VOICEVOX: Goki","（まだ保存したデザインはありません）":"(No saved designs yet)","適用":"Apply","名前変更":"Rename","削除":"Delete","新しい名前":"New name","デザイン":"Design","スタジオ":"Studio","取り込める種類（ブレザー・パーカー・ワンピース）がありませんでした":"No importable types (blazer, hoodie, dress)","読み込めませんでした（スタジオで書き出したJSONを選んでください）":"Could not read it (choose a JSON exported from the studio)","スロットに入れて持ち、番号キーをもう一度押すと使う":"Put it in a slot to hold it, then press the number key again to use","イノシシの肉を干して保存がきくようにしたもの。かたいが、かむほど味が出る。":"Boar meat dried so it keeps. Tough, but the more you chew, the more flavor.","鯉の身を切り分けたもの。すぐに食べられる。":"Cut pieces of carp. Ready to eat.","集落の家に置かれていた、赤い薬のびん。薬草を煮詰めたもので、飲むと傷がみるみるふさがる。":"A small bottle of red medicine left in a village house. Made from boiled-down herbs; drink it and wounds close before your eyes.","飲むと最大体力の90%（いまは":"Drinking restores 90% of max HP (now ","）を回復":")","タランチュラの巣から取れた、細くて丈夫な白い糸。":"Thin, strong white string taken from a tarantula web.","空きスロット":"Empty slot","持ち物はまだ何もない。":"You have nothing yet.","遺跡の宝箱や集落の家を探そう。":"Look for treasure chests in ruins and houses in villages.","🌊 海":"🌊 Sea","外している":"Not worn","防具":"Armor pieces","当たった部位を覆っている防具だけが効く。":"Only the armor covering the part that was hit takes effect.","前の頁":"Previous page","次の頁":"Next page","食べる":"Eat","メモ":"Memo"});
   const RX = [
+    [/^(.+)を倒した！ \+(\d+)$/, (m, a, n)=> 'Defeated ' + tr(a) + '! +' + n],
+    [/^(.+)を倒した$/, (m, a)=> 'Defeated ' + tr(a)],
+    [/^鉄鉱石を手に入れた！（(\d+)個）$/, 'Got iron ore! ($1)'],
+    [/^石 (\d+)個$/, 'Stones: $1'],
+    [/^(.+)がなついた！\s*G キーで乗れる$/, (m, a)=> tr(a) + ' is tame now!  Press G to ride'],
+    [/^(.+)は魚肉を食べた…\s*まだなついていない$/, (m, a)=> tr(a) + ' ate the fish meat… not tame yet'],
+    [/^ベッドヒツジ\s*(\d+)分$/, 'Bed sheep  $1 min'],
+    [/^\+300 金貨\s*回復薬 \+1$/, '+300 gold  Potion +1'],
+    [/^回復薬を飲んだ\s*体力 \+([\d.]+)$/, 'Drank a potion  HP +$1'],
+    [/^(.+)を食べた\s*体力 \+([\d.]+)$/, (m, a, n)=> 'Ate ' + tr(a) + '  HP +' + n],
+    [/^(.+)を釣った！ 金貨\+(\d+)$/, (m, a, n)=> 'Caught: ' + tr(a) + '! Gold +' + n],
+    [/^F キーで話す（(.+)）$/, (m, a)=> 'Press F to talk (' + tr(a) + ')'],
+    [/^F キーで収穫（(.+)）$/, (m, a)=> 'Press F to harvest (' + tr(a) + ')'],
+    [/^F キーで着火（火のマナ (\d+)）$/, 'Press F to light (Fire Mana $1)'],
+    [/^着火には火のマナ (\d+) が必要（いま (\d+)）$/, 'Lighting needs $1 Fire Mana (you have $2)'],
+    [/^組んである薪と囲いの石。スロットに入れて持ち、G キーで置く。F キーと火のマナ(\d+)で火がつく。$/, 'Stacked firewood ringed with stones. Put it in a slot, hold it, and press G to place it. Press F to light it ($1 Fire Mana).'],
+    [/^値下げ交渉（残り(\d+)回）$/, 'Haggle ($1 left)'],
+    [/^「しょうがないな。金貨(\d+)枚でいいよ」$/, '"Oh, all right. $1 gold will do"'],
+    [/^金貨(\d+)枚 → ニンジン15本$/, '$1 gold → 15 carrots'],
+    [/^金貨(\d+)枚 → 干し肉10個$/, '$1 gold → 10 dried meat'],
+    [/^刀を買う（金貨(\d+)枚）$/, 'Buy the katana ($1 gold)'],
+    [/^鉄鉱石5個を売る → 金貨100枚（所持 (\d+)個）$/, 'Sell 5 iron ore → 100 gold (you have $1)'],
+    [/^枚$/, 'gold'],
+    [/^（残り(\d+)匹）$/, '($1 left)'],
+    [/^（残り(\d+)匹）\s*報酬 (.+)$/, (m, n, a)=> '(' + n + ' left)  Reward: ' + tr(a)],
+    [/^報酬:? (.+)$/, (m, a)=> 'Reward: ' + tr(a)],
+    [/^(.+)を引き受ける$/, (m, a)=> 'Accept: ' + tr(a)],
+    [/^リンゴ(\d+)個＋水のマナ(\d+)（リンゴ(\d+)・水のマナ(\d+)・所持 (\d+)）$/, '$1 apples + $2 Water Mana (apples $3 · Water Mana $4 · owned $5)'],
+    [/^「いらっしゃい。ここは鍛冶場だ。刀が欲しいなら、金貨(\d+)枚で打ってやろう」$/, '"Welcome. This is the forge. If you want a katana, I\'ll make you one for $1 gold"'],
+    [/^弓（攻撃力5〜15・矢 (\d+)(?:・火矢 (\d+))?）$/, (m, a, b)=> 'Bow (Attack 5–15 · Arrows ' + a + (b ? ' · Fire arrows ' + b : '') + ')'],
+    [/^(刀|剣)（攻撃力(\d+)・(攻撃と必殺技が速い|リーチ長)）$/, (m, k, n, x)=> (k === '刀' ? 'Katana' : 'Sword') + ' (Attack ' + n + ' · ' + (x === 'リーチ長' ? 'long reach' : 'fast attacks and special') + ')'],
+    [/^木の棒(\d+)本＋糸(\d+)個（棒(\d+)・糸(\d+)）(　作成済み)?$/, (m, a, b, c, d, x)=> a + ' sticks + ' + b + ' string (sticks ' + c + ' · string ' + d + ')' + (x ? '  crafted' : '')],
+    [/^素朴な釣り竿＋木の棒(\d+)本＋糸(\d+)個(.*)$/, (m, a, b, x)=> 'Simple rod + ' + a + ' sticks + ' + b + ' string' + tr(x)],
+    [/^木の棒(\d+)本＋石(\d+)個で (\d+)本（棒(\d+)・石(\d+)）$/, '$1 sticks + $2 stones make $3 (sticks $4 · stones $5)'],
+    [/^矢(\d+)本＋火のマナ(\d+)（矢(\d+)・火のマナ(\d+)・所持 (\d+)）$/, '$1 arrow + $2 Fire Mana (arrows $3 · Fire Mana $4 · owned $5)'],
+    [/^木の棒(\d+)本（棒(\d+)・所持 (\d+)）持って G で置く$/, '$1 sticks (sticks $2 · owned $3). Hold it and press G to place'],
+    [/^(.+)を作る$/, (m, a)=> 'Craft ' + tr(a)],
+    [/^獣皮(\d+)枚（所持 (\d+)）(頭|胴)へのダメージ20%減(　作成済み)?$/, (m, a, b, c, x)=> a + ' hides (you have ' + b + ') -20% damage to the ' + (c === '頭' ? 'head' : 'body') + (x ? '  crafted' : '')],
+    [/^(.+)（(頭|胴)を20%減）耐久 (\d+)\/(\d+)\s*(外している)?$/, (m, a, c, d, e, x)=> tr(a) + ' (-20% ' + (c === '頭' ? 'head' : 'body') + ') Durability ' + d + '/' + e + (x ? '  Not worn' : '')],
+    [/^鎧（頭・胴・腕を55%減）耐久 (\d+)\/(\d+)\s*(外している)?$/, (m, d, e, x)=> 'Armor (-55% head, body, arms) Durability ' + d + '/' + e + (x ? '  Not worn' : '')],
+    [/^強化ポイント (\d+)。武器の攻撃力 ＋1 に (\d+) ポイント。今後増える武器にも同じポイントを使えます。$/, 'Upgrade points $1. Weapon attack +1 costs $2 points. The same points work for weapons added later.'],
+    [/^＋(\d+) に (\d+) ポイント$/, '+$1 for $2 pts'],
+    [/^(\d+)件を取り込みました(?:（対応していない種類 (\d+)件は除外）)?。「(.*)」を適用中です。$/, (m, a, b, n)=> 'Imported ' + a + (b ? ' (' + b + ' unsupported skipped)' : '') + '. Now using "' + n + '".'],
+    [/^「(.*)」を削除しますか？$/, 'Delete "$1"?'],
+
     [/木の棒(\d+)本/g, '$1 sticks'], [/糸(\d+)個/g, '$1 string'], [/石(\d+)個/g, '$1 stones'], [/獣皮(\d+)枚/g, '$1 hides'], [/矢(\d+)本/g, '$1 arrow(s)'], [/(\d+)本/g, '$1'], [/＋/g, '+'],
     [/（棒(\d+)・糸(\d+)）/g, '(sticks $1 · string $2)'], [/（棒(\d+)・石(\d+)）/g, '(sticks $1 · stones $2)'], [/（棒(\d+)・所持 (\d+)）/g, '(sticks $1 · owned $2)'], [/（所持 (\d+)）/g, '(owned $1)'], [/（矢(\d+)・火のマナ(\d+)・所持 (\d+)）/g, '(arrows $1 · fire mana $2 · owned $3)'],
     [/(\d+) stonesで (\d+)/g, '$1 stones → $2'], [/(\d+)時間/g, '$1 h'], [/(\d+)分/g, '$1 min'], [/(\d+)匹/g, '$1'], [/(\d+)個/g, '$1'], [/(\d+)枚/g, '$1'],
@@ -19070,6 +19181,7 @@ const GAME_VERSION = '1.2 テスト';   // 更新のたびに 0.1 ずつ上げ�
   const _confirm = window.confirm.bind(window), _alert = window.alert.bind(window);
   window.confirm = s=> _confirm(lang === 'en' ? tr(String(s)) : s);
   window.alert = s=> _alert(lang === 'en' ? tr(String(s)) : s);
+  const _prompt = window.prompt.bind(window); window.prompt = (s, d)=> _prompt(lang === 'en' ? tr(String(s)) : s, d);
   window.I18N = {get lang(){ return lang; }, set, tr, onChange:null};
   document.documentElement.lang = lang; observe();
   if(lang === 'en') walk(document.body);
@@ -19210,7 +19322,7 @@ const GAME_VERSION = '1.2 テスト';   // 更新のたびに 0.1 ずつ上げ�
     <h2>⚙ 設定</h2>
     <section><h3>アカウント</h3><div id="setacct"></div></section>
     <section><h3>言語</h3><div class="sbtns" id="setlang"><button data-l="ja">日本語</button><button data-l="en">English</button></div>
-      <p class="snote">日本語・English を切り替えます。辞書にない文章（村人の会話など）は日本語のままです</p></section>
+      <p class="snote">日本語・English を切り替えます</p></section>
     <section><h3>画面</h3><div class="sbtns" id="setui"><button data-u="pc">🖥 横画面のPC用</button><button data-u="phone">📱 縦画面のスマホ用</button></div>
       <p class="snote">スマホは、画面の左下の円をなぞると歩き、右側をなぞると見回します</p><p class="snote">この設定は、この端末に保存されます</p></section>
     <button id="setclose">閉じる</button>
