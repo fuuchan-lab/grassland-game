@@ -1,4 +1,4 @@
-# 異世界冒険譚（grassland-game）
+# ストレンジ・バース（grassland-game）
 
 Three.js (r128) で作った、1ファイル完結の3Dブラウザゲームです。
 

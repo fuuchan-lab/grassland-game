@@ -56,3 +56,5 @@ footer a{margin-right:20px}
 @media(max-width:640px){.nav{position:static;gap:0 16px;font-size:13px}.hero{background-position:46% center}.scene{background-position:52% center}.book [id],.book h2{scroll-margin-top:12px}}
 .nav b{display:flex;align-items:center;gap:10px}
 .nav b img{width:36px;height:36px;flex:none}
+/* 題名「ストレンジ・バース」は語の途中で折り返さない */
+.hero h1{font-size:clamp(36px,6vw,76px);white-space:nowrap}
