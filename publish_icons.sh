@@ -1,0 +1,4 @@
+#!/bin/sh
+# 公開先（gh-pages のチェックアウト）の直下に、ホーム画面用のアイコンと manifest を置く。使い方: sh publish_icons.sh <gh-pagesのフォルダ>
+set -e; D="$1"; [ -d "$D" ] || { echo "使い方: sh publish_icons.sh <gh-pagesのフォルダ>"; exit 1; }
+for f in manifest.webmanifest icon-192.png icon-512.png icon-maskable-192.png icon-maskable-512.png apple-touch-icon.png favicon.ico favicon-32.png favicon-16.png icon.svg; do cp "$(dirname "$0")/icons/$f" "$D/$f"; done
