@@ -1,13 +1,13 @@
 // ---------- Google ログイン＋Google ドライブへの保存（アバター・デザイン・ハイスコア）----------
 // LeadLog と同じ方式（Google Identity Services のトークン方式、スコープは drive.file）。
-// ログインすると、そのアカウントのドライブの「異世界冒険譚」フォルダーに isekai-save.json を作り、
+// ログインすると、そのアカウントのドライブの「レイメイ紡験譚」フォルダーに isekai-save.json を作り、
 // アバターなどが変わるたびに自動で上書きする。別の端末で同じアカウントにログインすれば、同じキャラクターになる。
 // ログインしなくても、これまでどおり端末（localStorage）に保存される。
 (function(){
-  const CLIENT_ID = '863708069436-8tecsivi7koq5hpurr1g5ha1tk7bmmq2.apps.googleusercontent.com';   // 公開されるID（秘密ではない）。「異世界冒険譚 Web」専用の OAuth クライアント。「承認済みの JavaScript 生成元」に https://grassland.doitmyself.net が必要
+  const CLIENT_ID = '863708069436-8tecsivi7koq5hpurr1g5ha1tk7bmmq2.apps.googleusercontent.com';   // 公開されるID（秘密ではない）。「レイメイ紡験譚 Web」専用の OAuth クライアント。「承認済みの JavaScript 生成元」に https://grassland.doitmyself.net が必要
   const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
   const SCOPE = DRIVE_SCOPE + ' https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email';
-  const FOLDER = '異世界冒険譚', FILE = 'isekai-save.json';
+  const FOLDER = 'レイメイ紡験譚', OLD_FOLDER = '異世界冒険譚', FILE = 'isekai-save.json';   // OLD_FOLDER: 改名前のフォルダー。中のセーブを引き継ぐ
   const SAVE_KEYS = ['grass_avatar', 'grass_avatar_slots', 'grass_designs', 'grass_skin', 'grass_eye', 'grass_bust', 'grass_best', 'grass_save'];   // ← ゲームの保存キー（変更しない）。grass_save は F5 のセーブ（つづきから）
   const SESS = 'grass_cloud_sess', TS = 'grass_cloud_ts', DIRTY = 'grass_cloud_dirty', ACCT = 'grass_cloud_acct';
   const S = {token:null, exp:0, email:null, name:null, picture:null, folder:null, fileId:null, busy:false, msg:'', err:false, last:0, stale:false};
@@ -42,12 +42,19 @@
     return r;
   }
   const q = s=> encodeURIComponent(s);
-  async function ensureFolder(){
+  async function findFolder(name){
+    const r = await (await api('https://www.googleapis.com/drive/v3/files?fields=files(id)&q=' + q("name='" + name + "' and mimeType='application/vnd.google-apps.folder' and trashed=false"))).json();
+    return (r.files && r.files[0]) ? r.files[0].id : null;
+  }
+  async function ensureFolder(){                                       // 新しい名前で探し、なければ改名前のフォルダーを名前を変えて使う。どちらもないときだけ作る
     if(S.folder) return S.folder;
-    const r = await (await api('https://www.googleapis.com/drive/v3/files?fields=files(id)&q=' + q("name='" + FOLDER + "' and mimeType='application/vnd.google-apps.folder' and trashed=false"))).json();
-    if(r.files && r.files[0]) return (S.folder = r.files[0].id);
-    const c = await (await api('https://www.googleapis.com/drive/v3/files?fields=id', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({name:FOLDER, mimeType:'application/vnd.google-apps.folder'})})).json();
-    return (S.folder = c.id);
+    let id = await findFolder(FOLDER);
+    if(!id && (id = await findFolder(OLD_FOLDER))){
+      try{ await api('https://www.googleapis.com/drive/v3/files/' + id, {method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify({name:FOLDER})}); }
+      catch(e){ if(e.message === 'auth') throw e; console.warn('[cloud] rename', e); }   // 名前を変えられなくても、古いフォルダーをそのまま使う（次の機会にまた試す）
+    }
+    if(!id) id = (await (await api('https://www.googleapis.com/drive/v3/files?fields=id', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({name:FOLDER, mimeType:'application/vnd.google-apps.folder'})})).json()).id;
+    return (S.folder = id);
   }
   async function findFile(folder){
     const r = await (await api('https://www.googleapis.com/drive/v3/files?fields=files(id)&q=' + q("name='" + FILE + "' and '" + folder + "' in parents and trashed=false"))).json();
