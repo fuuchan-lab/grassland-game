@@ -53,7 +53,7 @@ python3 site_src/build.py      （Windows は  py site_src/build.py）
 
 - 最後に出る「変わったファイル」だけを上げればよい。アップロードはブラウザ側の Claude が行う。
 - 日本語の文章を直したら、`pages/en/` の同じ所も直す。プライバシーポリシーと利用規約の英文は `pages/en/` が元で、日本語ページの下にも自動で入る。
-- 見出しに新しい漢字を使うときは `pip install fonttools brotli` をしておくと、見出しの書体も自動で作り直される。書体は Zen Antique（SIL OFL 1.1、`site_src/theme/font/`）。
+- 見出しに新しい漢字を使うときは `pip install fonttools brotli` をしておくと、見出しの書体も自動で作り直される。日本語の見出しは筆文字の Yuji Syuku、英字は Zen Antique（どちらも SIL OFL 1.1、`site_src/theme/font/`）。書体を替えるときは `heading-source.woff2` を差し替えて作り直す。
 - モチーフ: 黎明・冒険・日本・和の心・魂。考え方は `theme.css` の先頭に書いてある。
 
 ## 高速化の記録（v7.7〜v1.3）と測り方

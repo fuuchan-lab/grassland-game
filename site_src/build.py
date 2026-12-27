@@ -7,9 +7,10 @@
   図鑑     … site_src/zukan.json (日英が並んでいる)、絵は site/img/zukan/
 site/ の html と site/theme/ は生成物なので、直接直さない。最後に「変わったファイル」を表示するので、それだけをサーバーに上げる。
 
-見出しの書体(theme/reimei.woff2)は、見出しに使う字だけを抜き出したもの。新しい字を使ったときは
+見出しの書体(theme/reimei.woff2)は、見出しに使う字だけを抜き出したもの。新しい字を使ったときや、
+theme/font/heading-source.woff2 を別の書体に差し替えたときは、
 fonttools と brotli があれば自動で作り直す(pip install fonttools brotli)。なければ、その字だけ端末の明朝体になる。"""
-import html, json, re, sys
+import hashlib, html, json, re, sys
 from pathlib import Path
 SRC = Path(__file__).resolve().parent; OUT = SRC.parent / 'site'
 C = json.loads((SRC/'site.json').read_text('utf-8')); BASE = C['base']
@@ -88,13 +89,15 @@ use = set('レイメイ紡験譚黎明紡げ、あなたの物語この世界の
 for t in pages.values():
     for m in re.findall(r'<(h1|h2|h3|time|dt|strong)\b[^>]*>(.*?)</\1>|class="(?:brand|seal|tate wa|wa)"[^>]*>(.*?)</', t, re.S): use |= set(html.unescape(re.sub('<.*?>', '', m[1] + m[2])))
 use = ''.join(sorted(c for c in use if c >= ' ')); lst = SRC/'theme/font/glyphs.txt'
-if not (OUT/'theme/reimei.woff2').exists() or set(use) - set(lst.read_text('utf-8') if lst.exists() else ''):
+stamp = hashlib.sha256((SRC/'theme/font/heading-source.woff2').read_bytes()).hexdigest()[:12] + '\n'   # 書体を差し替えたことも分かるように
+old = lst.read_text('utf-8') if lst.exists() else ''
+if not (OUT/'theme/reimei.woff2').exists() or not old.startswith(stamp) or set(use) - set(old[len(stamp):]):
     try:
         import brotli
         from fontTools import subset
         from fontTools.ttLib import TTFont
-        o = subset.Options(flavor='woff2', layout_features=['*']); o.flavor = 'woff2'; f = subset.load_font(str(SRC/'theme/font/ZenAntique-source.woff2'), o)
+        o = subset.Options(flavor='woff2', layout_features=['*']); o.flavor = 'woff2'; f = subset.load_font(str(SRC/'theme/font/heading-source.woff2'), o)
         s = subset.Subsetter(o); s.populate(text=use); s.subset(f); tmp = SRC/'theme/font/tmp.woff2'; subset.save_font(f, str(tmp), o); write(OUT/'theme/reimei.woff2', tmp.read_bytes()); tmp.unlink()
-        lst.write_text(use, 'utf-8')
-    except ImportError: print('注意: 見出しに新しい字があります。pip install fonttools brotli のあと、もう一度実行してください:', ''.join(sorted(set(use) - set(lst.read_text('utf-8') if lst.exists() else ''))))
+        lst.write_text(stamp + use, 'utf-8')
+    except ImportError: print('注意: 見出しに新しい字があります。pip install fonttools brotli のあと、もう一度実行してください:', ''.join(sorted(set(use) - set(old[len(stamp):]))))
 print('変わったファイル:' if changed else '変わったファイルはありません'); print('\n'.join('  site/' + c for c in changed))

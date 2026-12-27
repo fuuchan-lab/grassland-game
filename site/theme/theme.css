@@ -2,7 +2,7 @@
    モチーフ
      黎明 … どのページも上は夜空で、一番下のフッターで夜明けの地平線に着く
      魂   … ゲームの『マナの書』の「世界が使い残した息」。火の息と水の息が漂い(theme.js)、目次では今の場所を灯が示す
-     和   … 場面の境目は、絵巻物の「すやり霞」(kasumi.svg)。題名は縦書き、朱印は「黎明」
+     和   … 日本語の見出しは筆文字(Yuji Syuku)。場面の境目は、絵巻物の「すやり霞」(kasumi.svg)。題名は縦書き、朱印は「黎明」
      冒険 … フッターの旅人が、剣を持って鳥居へ向かう(layout.html の svg)
    色や字の大きさを変えるときは、まず下の :root だけを直す。 */
 @font-face{font-family:"Reimei";src:url(reimei.woff2) format("woff2");font-display:swap}
@@ -63,7 +63,7 @@ h1,h2,h3{font-family:var(--display);font-weight:400;line-height:1.35;text-wrap:b
 .scene:nth-of-type(even)::after{background-position:calc(50% + 620px) 0}
 .hero::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(to left,rgba(23,18,47,.72),transparent 46%),linear-gradient(to top right,rgba(23,18,47,.9),transparent 52%)}
 .hero .tate{position:absolute;right:var(--side);top:7%;font-size:clamp(44px,min(15.5vh,9.2vw),148px);font-family:var(--display);line-height:1.12;color:#fff3df;text-shadow:0 4px 34px rgba(23,18,47,.85)}
-.hero .tate span{display:block;white-space:nowrap}
+.hero .tate span{display:block;white-space:nowrap;-webkit-text-stroke:.012em #fff3df}
 .tate{writing-mode:vertical-rl;letter-spacing:.02em}
 /* 朱印 */
 .seal{position:absolute;right:calc(var(--side) + clamp(104px,min(36vh,21.4vw),344px));top:8%;writing-mode:vertical-rl;padding:.32em .2em;font:400 clamp(19px,min(4vh,2.5vw),36px)/1 var(--display);letter-spacing:.04em;color:#fff3df;background:var(--shu);border-radius:5px;box-shadow:inset 0 0 0 2px var(--shu),inset 0 0 0 3.5px rgba(255,243,223,.8)}
