@@ -1,0 +1,196 @@
+/* レイメイ紡験譚 紹介サイトのテーマ。全ページがこの1枚を読む。
+   モチーフ
+     黎明 … どのページも上は夜空で、一番下のフッターで夜明けの地平線に着く
+     魂   … ゲームの『マナの書』の「世界が使い残した息」。火の息と水の息が漂い(theme.js)、目次では今の場所を灯が示す
+     和   … 場面の境目は、絵巻物の「すやり霞」(kasumi.svg)。題名は縦書き、朱印は「黎明」
+     冒険 … フッターの旅人が、剣を持って鳥居へ向かう(layout.html の svg)
+   色や字の大きさを変えるときは、まず下の :root だけを直す。 */
+@font-face{font-family:"Reimei";src:url(reimei.woff2) format("woff2");font-display:swap}
+@font-face{font-family:"Reimei Latin";src:url(reimei-latin.woff2) format("woff2");font-display:swap;unicode-range:U+0020-007E,U+00A0-00FF,U+2013-201D}
+:root{
+  --night:#17122f;      /* 夜空(ページの上) */
+  --violet:#2b2150;     /* 夜明け前(フッターの空の上) */
+  --plum:#5b3a64;       /* 地平線に近い空 */
+  --shu:#c8402f;        /* 朱印・鳥居 */
+  --ember:#f0915a;      /* 朝焼け・強調 */
+  --gold:#ffd9a0;       /* 見出し・日の光 */
+  --moon:#eee9f6;       /* 本文 */
+  --haze:#b9aed0;       /* 補足の文字 */
+  --line:rgba(238,233,246,.16);
+  --glass:rgba(255,255,255,.1); --glass-line:rgba(255,255,255,.3);  /* 半透明の丸ボタン */
+  --leaf:linear-gradient(#8fd14b,#4f9a25);                          /* ゲームの「はじめる」と同じ緑 */
+  --side:clamp(18px,5vw,80px);
+  --display:"Reimei Latin","Reimei","Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;
+  --text:"Hiragino Sans","Yu Gothic Medium","Yu Gothic","Noto Sans JP",system-ui,sans-serif;
+}
+.fire{--soul:255,140,60;--core:255,214,150}   /* 火の息 */
+.water{--soul:60,150,255;--core:190,232,255}  /* 水の息(図鑑) */
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;background:var(--night)}
+body{margin:0;font:17px/1.95 var(--text);color:var(--moon);background:var(--night)}
+html:lang(en) body{line-height:1.75}
+img{display:block;max-width:100%;height:auto}
+a{color:var(--gold);text-underline-offset:.25em}
+:focus-visible{outline:3px solid var(--gold);outline-offset:3px;border-radius:4px}
+h1,h2,h3{font-family:var(--display);font-weight:400;line-height:1.35;text-wrap:balance;margin:0;color:var(--gold)}
+:lang(ja) :is(h1,h2,h3){word-break:auto-phrase}
+.skip{position:absolute;left:-999px}.skip:focus{left:12px;top:12px;z-index:20;background:var(--night);padding:8px 16px}
+
+/* 上のバー */
+.nav{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:8px 24px;padding:10px var(--side);font-size:14px;line-height:1.5;background:rgba(23,18,47,.82);backdrop-filter:blur(12px)}
+.brand{display:flex;align-items:center;gap:10px;margin-right:auto;font:400 20px/1.2 var(--display);color:var(--gold);text-decoration:none;white-space:nowrap}
+.brand img{width:36px;height:36px;flex:none}
+.links{display:flex;flex-wrap:wrap;gap:2px 22px}
+.links a{color:var(--moon);text-decoration:none;padding:6px 0;box-shadow:inset 0 0 var(--ember);transition:box-shadow .2s}
+.links a:hover,.links [aria-current]{box-shadow:inset 0 -2px var(--ember)}
+.go,.lang,.chips a,.chips button{border:1px solid var(--glass-line);border-radius:999px;background:var(--glass);color:var(--moon);text-decoration:none;white-space:nowrap}
+.go{padding:6px 18px}
+.go:hover,.lang a:hover,.chips a:hover,.chips button:hover{background:rgba(255,255,255,.2)}
+.lang{display:inline-flex;padding:2px;font-size:13px}
+.lang>*{padding:4px 12px;border-radius:999px;font-weight:400;color:inherit;text-decoration:none}
+.lang b{background:rgba(255,255,255,.24)}
+.play{display:inline-block;padding:13px 40px;border-radius:999px;background:var(--leaf);color:#fff;font-weight:700;font-size:19px;letter-spacing:.1em;text-decoration:none;text-shadow:0 1px 3px rgba(0,0,0,.5);box-shadow:0 8px 26px rgba(0,0,0,.4)}
+.play:hover{filter:brightness(1.1)}
+.sub{display:inline-block;margin-left:22px;padding:12px 0;color:var(--moon)}
+
+/* 紹介ページ: 表紙 */
+.hero{position:relative;height:calc(100vh - 60px);height:calc(100svh - 60px);min-height:560px;isolation:isolate}
+.hero>img,.scene>img,.head>img{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover}
+.hero>img{object-position:40% 60%}
+/* すやり霞: 絵の下の端にかける */
+.hero::after,.scene::after,.head::after,.block::after{content:"";position:absolute;left:0;right:0;bottom:-95px;height:200px;z-index:1;background:url(kasumi.svg) 50% 0/1600px 200px repeat-x;pointer-events:none}
+.scene:nth-of-type(2){z-index:7}.scene:nth-of-type(3){z-index:6}.scene:nth-of-type(4){z-index:5}.scene:nth-of-type(5){z-index:4}.scene:nth-of-type(6){z-index:3}.scene:nth-of-type(7){z-index:2}.scene:nth-of-type(8){z-index:1}  /* 霞を次の絵の上に重ねる */
+.scene:nth-of-type(even)::after{background-position:calc(50% + 620px) 0}
+.hero::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(to left,rgba(23,18,47,.72),transparent 46%),linear-gradient(to top right,rgba(23,18,47,.9),transparent 52%)}
+.hero .tate{position:absolute;right:var(--side);top:7%;font-size:clamp(44px,min(15.5vh,9.2vw),148px);font-family:var(--display);line-height:1.12;color:#fff3df;text-shadow:0 4px 34px rgba(23,18,47,.85)}
+.hero .tate span{display:block;white-space:nowrap}
+.tate{writing-mode:vertical-rl;letter-spacing:.02em}
+/* 朱印 */
+.seal{position:absolute;right:calc(var(--side) + clamp(104px,min(36vh,21.4vw),344px));top:8%;writing-mode:vertical-rl;padding:.32em .2em;font:400 clamp(19px,min(4vh,2.5vw),36px)/1 var(--display);letter-spacing:.04em;color:#fff3df;background:var(--shu);border-radius:5px;box-shadow:inset 0 0 0 2px var(--shu),inset 0 0 0 3.5px rgba(255,243,223,.8)}
+.hero-copy{position:absolute;z-index:2;left:var(--side);bottom:13%;max-width:34em}
+.hero p{margin:0 0 24px;text-shadow:0 1px 10px var(--night)}
+.hero strong{display:block;font:400 clamp(21px,2.3vw,31px)/1.6 var(--display);color:var(--gold);margin-bottom:6px}
+.hero strong+br{display:none}
+.sparks{position:absolute;inset:0;z-index:-1;width:100%;height:100%;pointer-events:none}
+
+/* 英語版: 縦書きの題字はそのまま、英語の題は左下に。和名・漢字を添える(.wa) */
+.hero-copy h1{font-size:clamp(40px,5.2vw,76px);line-height:1.1;color:#fff3df;text-shadow:0 3px 24px var(--night)}
+.hero .mean{margin:6px 0 16px}
+.head .wa{position:absolute;right:var(--side);bottom:112px;white-space:nowrap;font:400 clamp(20px,2.1vw,26px)/1.2 var(--display);letter-spacing:.08em;color:var(--gold);text-shadow:0 2px 14px var(--night)}
+.scene time .wa{margin-right:.45em;font-size:1.7em;vertical-align:-.12em;color:var(--gold)}
+.card h3 .wa{margin-left:.35em;font-size:.68em;color:var(--haze);white-space:nowrap}
+
+/* 紹介ページ: 一日の場面。霞をはさんで、次の時間へつなぐ */
+.scene{position:relative;min-height:88vh;display:flex;align-items:flex-end;isolation:isolate}
+.scene::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(120% 95% at 0 100%,rgba(23,18,47,.94) 22%,rgba(23,18,47,.62) 46%,transparent 74%)}
+.scene>div{padding:0 var(--side) 130px;max-width:calc(30em + var(--side))}
+.scene time{display:block;padding-left:0;font:400 clamp(22px,2.4vw,32px)/1.3 var(--display);color:#fff3df;text-shadow:0 1px 12px var(--night)}
+.scene h2{font-size:clamp(32px,4.6vw,62px);margin:2px 0 12px;text-shadow:0 2px 20px var(--night)}
+.scene p{margin:0;text-shadow:0 1px 10px var(--night)}
+.scene .play{margin-top:24px}
+.story main{padding-bottom:90px}
+.block{position:relative;z-index:8;padding:150px max(var(--side),50% - 600px) 170px}
+.block h2{font-size:clamp(30px,4vw,50px);margin-bottom:22px}
+.lead{font-size:19px;max-width:40em;margin:0}
+.can{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:34px 56px;margin:38px 0 0}
+.can dt{font:400 24px/1.5 var(--display);color:var(--gold)}
+.can dd{margin:4px 0 0}
+
+/* 読むページの頭 */
+.head{position:relative;height:min(56vh,480px);display:flex;align-items:flex-end;padding:0 var(--side) 104px;isolation:isolate}
+.head>img{object-position:50% 62%}
+.head::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(to right,rgba(23,18,47,.75),transparent 60%),linear-gradient(to top,rgba(23,18,47,.6),transparent 60%)}
+.head h1{font-size:clamp(28px,8.6vw,92px);color:#fff3df;text-shadow:0 3px 26px var(--night)}
+
+/* 読むページの本文: 左に目次、右に文章 */
+.cols{display:grid;grid-template-columns:210px minmax(0,46em);gap:0 clamp(32px,6vw,96px);padding:130px var(--side) 110px}
+.toc{padding-left:16px;margin-left:-16px;position:sticky;top:92px;align-self:start;max-height:calc(100vh - 120px);overflow:auto;font-size:14.5px;line-height:1.5}
+.toc a{display:block;padding:7px 0 7px 16px;border-left:2px solid var(--line);color:var(--haze);text-decoration:none}
+.toc a:hover{color:var(--moon)}
+.toc a{position:relative}
+.toc a.on{color:var(--gold)}
+/* 魂の灯: いま読んでいる所 */
+.toc a.on::before{content:"";position:absolute;left:-7px;top:50%;width:12px;height:12px;margin-top:-5px;border-radius:0 62% 58% 62%;transform:rotate(45deg);background:rgb(var(--core));box-shadow:0 0 10px 3px rgba(var(--soul),.85),0 0 24px 8px rgba(var(--soul),.4)}
+.text h2{font-size:clamp(28px,3vw,38px);margin:2.1em 0 .6em}
+.text>h2:first-child{margin-top:0}
+.text h3{font-size:22px;color:#fff3df;margin:1.7em 0 .3em}
+.text p{margin:.8em 0}
+.text ul,.text ol{padding-left:1.4em}.text li{margin:.45em 0}.text li::marker{color:var(--ember)}
+.text strong{color:#fff3df}
+.text [id],.group{scroll-margin-top:96px}
+.text figure{margin:32px 0}.text figcaption{margin-top:8px;font-size:14px;color:var(--haze)}
+.text [lang=en]{margin-top:90px;padding-top:10px;border-top:1px solid var(--line);line-height:1.75}
+.tbl{overflow-x:auto}table{width:100%;border-collapse:collapse}
+th,td{padding:12px 20px 12px 0;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{white-space:nowrap;font-weight:600;color:#fff3df}
+kbd{display:inline-block;min-width:32px;margin:1px 3px 1px 0;padding:2px 9px;text-align:center;font:700 14px/1.6 var(--text);color:var(--night);background:linear-gradient(#fff,#d9d1ea);border-radius:6px;box-shadow:0 3px 0 #8d80ad}
+code{padding:2px 7px;border-radius:5px;background:var(--glass);font-size:.92em}
+.note{padding:16px 22px;border-left:3px solid var(--ember);background:rgba(240,145,90,.13)}
+.end{margin-top:70px!important}
+
+/* 生物図鑑 */
+.zk{padding:130px var(--side) 110px}
+.how{max-width:52em}.how h2{font-size:26px}.how ul{padding-left:1.3em;margin:.6em 0}.how li::marker{color:var(--ember)}
+.chips{position:sticky;top:var(--top,60px);z-index:5;display:flex;flex-wrap:wrap;gap:8px;margin:26px calc(var(--side)*-1) 0;padding:12px var(--side);background:rgba(27,21,54,.9);backdrop-filter:blur(12px)}
+.chips a,.chips button{font:inherit;font-size:14px;line-height:1.5;padding:5px 16px;cursor:pointer}
+.chips [aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:var(--night)}
+.group{scroll-margin-top:calc(var(--top,60px) + 80px);padding-top:52px}
+.group h2{font-size:clamp(30px,3.6vw,46px);margin-bottom:20px}
+.group small{font-size:.45em;margin-left:.8em;color:var(--haze)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(275px,1fr));gap:44px 28px}
+.card{display:flex;flex-direction:column}
+/* 絵の地の色を、すみかの空と水の色に染める */
+.pic{border-radius:4px 40px 4px 4px;overflow:hidden;background:var(--sky)}
+.pic img{width:100%;mix-blend-mode:multiply}
+#mon{--sky:linear-gradient(#a294d6,#ffc79a)}#beast{--sky:linear-gradient(#b5dcf5,#d5ec9d)}#sea{--sky:linear-gradient(#bff0f5,#5fb4e0)}#river{--sky:linear-gradient(#e2f7d4,#7fd0c0)}#sky{--sky:linear-gradient(#8fc4f7,#fbe9d2)}
+.card h3{font-size:25px;margin-top:12px}
+.d{font-size:14px;color:var(--haze)}.d b{color:var(--ember);letter-spacing:.08em}.d i{font-style:normal;opacity:.35;letter-spacing:.08em}.d.safe{color:#b9e08a}
+.st{display:flex;gap:22px;margin:8px 0;padding:8px 0;border-block:1px solid var(--line)}
+.st dt,.info dt{font-size:12.5px;color:var(--haze)}.st dd{margin:0;font-weight:700;line-height:1.5;color:#fff3df}
+.card p{margin:2px 0 8px;font-size:15.5px;line-height:1.75}
+.info{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:0 0 10px;font-size:14.5px;line-height:1.6}.info dd{margin:0}.info dt{line-height:1.85}
+.card .tip{margin:auto 0 0;padding-left:14px;border-left:3px solid var(--ember);font-size:14.5px}.tip b{color:var(--gold);margin-right:.7em}
+.ver{margin:60px 0 0;font-size:14px;color:var(--haze)}
+[hidden]{display:none!important}
+
+/* 夜明けの地平線 */
+footer{position:relative;overflow:hidden;background:radial-gradient(440px 250px at calc(50% + 70px) 455px,#fff0c9,rgba(255,205,130,.85) 30%,transparent),linear-gradient(var(--night),var(--violet) 110px,var(--plum) 250px,#b8616a 340px,var(--ember) 430px,var(--gold) 510px)}
+footer::before{content:"";display:block;height:260px}
+/* 締めの言葉。夜明けの空に縦書きで置く */
+.vow{position:absolute;z-index:1;top:56px;left:var(--side);margin:0;font:400 clamp(24px,2.9vw,36px)/1.75 var(--display);letter-spacing:.08em;color:#fff3df;text-shadow:0 1px 14px rgba(23,18,47,.75)}
+.vow span{display:block;white-space:nowrap}.vow span+span{padding-top:1.6em}
+.land{display:block;width:100%;height:300px;margin-bottom:-1px}
+.far{fill:#b0596b}.torii{fill:#a32c26}.mid{fill:#5c3557}.home{fill:#3a2247}.man,.near{fill:var(--night)}
+footer .sparks{z-index:0;height:510px}
+.foot{position:relative;padding:16px var(--side) 40px;background:var(--night);font-size:14px;color:var(--haze)}
+.foot p{margin:16px 0 0}
+
+@media(max-width:1080px){
+  .nav{flex-wrap:wrap}.nav .links{order:3;width:100%}.brand{font-size:19px}
+  .hero{height:calc(100svh - 98px)}
+}
+@media(max-width:820px){
+  .cols{display:block}
+  .toc{position:static;max-height:none;padding:0;margin-left:0;display:flex;flex-wrap:wrap;gap:6px 18px;margin-bottom:46px}
+  .toc a.on::before{display:none}
+  .toc a,.toc a.on{padding:2px 0;border:0;color:var(--gold);text-decoration:underline}
+}
+@media(max-width:640px){
+  body{font-size:16px}
+  .nav{position:static;gap:8px 10px;font-size:13px}.nav .links{gap:0 16px;width:auto;flex:1 1 0;min-width:200px}.go{order:4;align-self:flex-end;padding:5px 13px}.lang>*{padding:3px 9px}.brand{font-size:17px;gap:8px}.brand img{width:32px;height:32px}
+  .hero{height:auto;min-height:max(620px,calc(100svh - 118px))}
+  .hero>img{object-position:44% 50%}
+  .hero::before{background:linear-gradient(to top,rgba(23,18,47,.96) 8%,transparent 62%),linear-gradient(to left,rgba(23,18,47,.5),transparent 60%)}
+  .seal{right:calc(var(--side) + clamp(104px,34vw,152px));top:5%}
+  .hero .tate{top:4%;font-size:clamp(44px,14.5vw,64px)}
+  .hero-copy{right:var(--side);bottom:120px}
+  .sub{margin-left:18px}
+  .scene{min-height:88vh}.scene>div{padding-bottom:130px}.scene>img{object-position:52% 50%}
+  .scene::before{background:linear-gradient(to top,rgba(23,18,47,.92),transparent 60%)}
+  .hero::after,.scene::after,.head::after,.block::after{height:130px;bottom:-62px;background-size:1040px 130px}
+  .cols,.zk{padding-top:96px}.block{padding-block:120px 90px}
+  .chips{top:0;flex-wrap:nowrap;overflow-x:auto}.group{scroll-margin-top:70px}
+  .links a{padding:4px 0}
+  th,td{padding-right:14px}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.links a{transition:none}}

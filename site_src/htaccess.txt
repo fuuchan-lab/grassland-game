@@ -1,0 +1,6 @@
+# 見た目を直したとき、すぐ全員に反映されるように、毎回新しいかどうかを確かめてもらう
+<IfModule mod_headers.c>
+<FilesMatch "\.(html|css|js|svg|xml)$">
+Header set Cache-Control "no-cache"
+</FilesMatch>
+</IfModule>

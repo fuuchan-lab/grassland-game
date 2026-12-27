@@ -14,3 +14,5 @@ horse_v4_body.obj
 *.tmp
 # 紹介サイト（site/）の index.html は生成物ではない
 !site/index.html
+!site/en/index.html
+!site_src/pages/*/index.html

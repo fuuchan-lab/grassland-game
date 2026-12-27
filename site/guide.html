@@ -13,19 +13,22 @@
 <link rel="icon" type="image/png" sizes="16x16" href="img/favicon-16.png">
 <link rel="icon" type="image/png" sizes="192x192" href="img/icon.png?v=2">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
-<meta name="theme-color" content="#2a2170">
+<meta name="theme-color" content="#17122f">
 <meta property="og:title" content="遊び方 — レイメイ紡験譚">
 <meta property="og:description" content="レイメイ紡験譚の操作方法、最初の一日の過ごし方、道具の作り方、セーブの方法を解説します。">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://www.doitmyself.net/reimei/guide.html">
 <meta property="og:image" content="https://www.doitmyself.net/reimei/img/hero.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="preload" href="theme/reimei.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="theme/theme.css">
+<script src="theme/theme.js" defer></script>
 </head>
-<body>
-<nav class="nav"><a class="brand" href="./"><img src="img/icon.png?v=2" alt="" width="36" height="36">レイメイ紡験譚</a><a href="./">ゲーム紹介</a><a href="guide.html" aria-current=page>遊び方</a><a href="zukan.html">生物図鑑</a><a href="privacy.html">プライバシーポリシー</a><a href="terms.html">利用規約</a><a href="https://reimei.doitmyself.net/">ゲームを始める</a><span class="lang"><b>日本語</b><a href="en/guide.html" lang="en" hreflang="en">English</a></span></nav>
-<header class="band" style="background-image:url(img/village.jpg)"><h1>遊び方</h1></header>
-<main class="book"><div class="toc"><a href="#start">始め方</a><a href="#pc">パソコンの操作</a><a href="#phone">スマホの操作</a><a href="#day">最初の一日</a><a href="#craft">道具の作り方</a><a href="#ride">乗り物と取引</a><a href="#save">セーブ</a><a href="#trouble">困ったとき</a></div>
+<body class="read fire">
+<a class="skip" href="#main">本文へ</a>
+<nav class="nav"><a class="brand" href="./"><img src="img/icon.png?v=2" alt="" width="36" height="36">レイメイ紡験譚</a><div class="links"><a href="./">ゲーム紹介</a><a href="guide.html" aria-current="page">遊び方</a><a href="zukan.html">生物図鑑</a><a href="privacy.html">プライバシーポリシー</a><a href="terms.html">利用規約</a></div><a class="go" href="https://reimei.doitmyself.net/">ゲームを始める</a><span class="lang"><b>日本語</b><a href="en/guide.html" lang="en" hreflang="en">English</a></span></nav>
+<header class="head"><img src="img/village.jpg" alt="" width="1280" height="720" fetchpriority="high"><h1>遊び方</h1></header>
+<main id="main" class="cols"><nav class="toc" aria-label="目次"><a href="#start">始め方</a><a href="#pc">パソコンの操作</a><a href="#phone">スマホの操作</a><a href="#day">最初の一日</a><a href="#craft">道具の作り方</a><a href="#ride">乗り物と取引</a><a href="#save">セーブ</a><a href="#trouble">困ったとき</a></nav><div class="text">
 <h2 id="start">始め方</h2><ol><li><a href="https://reimei.doitmyself.net/">ゲームのページ</a>を開きます。3Dのデータを読み込むため、最初は少し時間がかかります。</li><li>性別を選びます。見た目は「キャラクター作成」で細かく変えられます。</li><li>「はじめる」を押すと、冒険が始まります。剣は最初から持っています。</li></ol>
 <h2 id="pc">パソコンの操作</h2><div class="tbl"><table><tr><th>移動</th><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>　<kbd>Shift</kbd>でダッシュ</td></tr><tr><th>見回す</th><td>マウスを動かす（画面の端ほど速く回ります）。<kbd>Q</kbd><kbd>E</kbd>でも回れます</td></tr><tr><th>ジャンプ</th><td><kbd>Space</kbd>　水中では浮上</td></tr><tr><th>攻撃</th><td>左クリック</td></tr><tr><th>必殺技</th><td>右クリック または <kbd>R</kbd>（武器を装備しているとき）</td></tr><tr><th>調べる・話す</th><td><kbd>F</kbd>　宝箱を開ける、話しかける、眠る、魚を焼くなど</td></tr><tr><th>乗る・置く</th><td><kbd>G</kbd>　馬などに乗る・降りる、焚き火を置く</td></tr><tr><th>持ち替え</th><td><kbd>1</kbd>〜<kbd>6</kbd>　食べ物はもう一度押すと食べます</td></tr><tr><th>剣と弓の切り替え</th><td><kbd>T</kbd></td></tr><tr><th>バッグ</th><td><kbd>B</kbd>　装備、道具作り、強化</td></tr><tr><th>地図</th><td><kbd>M</kbd>　開いている間は<kbd>+</kbd><kbd>-</kbd>で拡大・縮小</td></tr><tr><th>視点の切り替え</th><td><kbd>F3</kbd>　一人称・背後・正面</td></tr><tr><th>音のオン・オフ</th><td><kbd>N</kbd></td></tr><tr><th>一時停止</th><td><kbd>Esc</kbd></td></tr><tr><th>セーブして終了</th><td><kbd>F5</kbd></td></tr><tr><th>強制終了</th><td><kbd>F7</kbd>　セーブせずにタイトルへ戻ります</td></tr></table></div><h2 id="phone">スマホの操作</h2><p>スマホで初めて開くと、縦画面用の操作になります。タイトル画面の「設定」でも切り替えられます。スマホでゲームを開くときは、<a href="privacy.html#qr">QRコード</a>が便利です。</p><ul><li>左下のスティックで歩きます。大きく倒すとダッシュです。</li><li>画面の右側をなぞると見回せます。</li><li>右下に攻撃・ジャンプ・調べる・必殺技、右上にバッグ・地図・一時停止・音のボタンがあります。</li></ul>
 <h2 id="day">最初の一日の過ごし方</h2><p>ゲームの中の一日は約10分です。明るいうちに準備をして、夜に備えましょう。</p>
@@ -44,7 +47,8 @@
 <h3>言語を変える</h3><p>タイトル画面の「設定」で、日本語と英語を切り替えられます。英語にすると、村人の会話や本、クエストも英語になります。</p>
 <h3>同じ世界に入る</h3><p>タイトル画面に「ワールド番号」が出ます。ゲームの URL の末尾に <code>#seed=番号</code> を付けると、同じ世界で始められます。ワールド番号の横のQRコードをスマホで読み取っても、同じ世界を開けます。</p>
 <h2 id="trouble">困ったとき</h2><ul><li><strong>動きが重い</strong>：ほかのタブやアプリを閉じてください。3D表示を使うため、性能の低い端末では重くなります。</li><li><strong>画面が出ない</strong>：インターネットにつながっているか確かめて、開き直してください。</li><li><strong>ログインの画面が開かない</strong>：ブラウザでポップアップを許可してください。</li><li><strong>水中で苦しくなる</strong>：息は30秒ほど続きます。<kbd>Space</kbd>で水面に上がりましょう。</li></ul>
-<p style="text-align:center;margin:3em 0 0"><a class="play" href="https://reimei.doitmyself.net/">はじめる</a></p></main>
-<footer><a href="./">ゲーム紹介</a><a href="guide.html">遊び方</a><a href="zukan.html">生物図鑑</a><a href="privacy.html">プライバシーポリシー</a><a href="terms.html">利用規約</a><p>制作：DoItMyself　お問い合わせ：<a href="mailto:support@doitmyself.net">support@doitmyself.net</a><br>音声：VOICEVOX:後鬼</p></footer>
+<p class="end"><a class="play" href="https://reimei.doitmyself.net/">はじめる</a></p>
+</div></main>
+<footer><p class="tate vow" lang="ja"><span>紡げ、あなたの物語</span><span>紡げ、この世界の謎</span></p><svg class="land" viewBox="0 0 1440 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><path class="far" d="M0 170C160 120 260 150 400 132S640 104 800 118s260 38 390 8 180-24 250-6V300H0Z"/><g class="torii"><path d="M690 66q100 16 200 0l5 13q-105 15-210 0Z"/><path d="M700 84q90 12 180 0v7q-90 11-180 0Z"/><path d="M704 112h172v9H704Z"/><path d="M783 92h14v20h-14Z"/><path d="M727 90h12l-6 150h-14Z"/><path d="M841 90h12l8 150h-14Z"/></g><path class="mid" d="M0 214c150-34 270-6 420-20s250-34 420-14 300 26 600-4V300H0Z"/><g class="home"><path d="M1010 190l12-6 46-44 12-10h34l12 10 46 44 12 6-14 4H1024Z"/><path d="M1034 190h116v34H1034Z"/><path d="M1200 192l8-4 32-30 9-7h22l9 7 32 30 8 4-10 3H1210Z"/><path d="M1218 192h84v28h-84Z"/></g><g class="man"><circle cx="622" cy="173" r="6.5"/><path d="M615 181h14l3 27h-4l-1 28h-4l-1-24-1 24h-4l-1-28h-4Z"/><path d="M628 182l13 9-2 4-13-7Z"/><path d="M639 194l2-37 2 37Z"/></g><path class="near" d="M0 246c190-34 330 6 520-14s330-18 520-4 270 14 400-8V300H0Z"/></svg><div class="foot"><div class="links"><a href="./">ゲーム紹介</a><a href="guide.html">遊び方</a><a href="zukan.html">生物図鑑</a><a href="privacy.html">プライバシーポリシー</a><a href="terms.html">利用規約</a></div><p>制作：DoItMyself　お問い合わせ：<a href="mailto:support@doitmyself.net">support@doitmyself.net</a><br>音声：VOICEVOX:後鬼</p></div></footer>
 </body>
 </html>

@@ -38,6 +38,24 @@ Three.js (r128) で作った、1ファイル完結の3Dブラウザゲームで�
 - **言語**（`i18n_life.js`、保存キー `grass_lang`）: 画面の文字・メッセージ・バッグ・HUD などを辞書で英語に置き換える。辞書にない文章（村人の会話・本・クエスト・キャンバスに描いた文字）は日本語のまま。日本語に戻すと元の文字に戻る。辞書は `EXACT`（文字列まるごと）と `SUB`（一部）。
 - **画面**（`touch_life.js`、保存キー `grass_ui` = `pc` | `phone`）: 「横画面のPC用」は今までどおり。「縦画面のスマホ用」は、左下のスティックで歩き（大きく倒すとダッシュ）、右側をなぞって見回し、右下に攻撃・ジャンプ・調べる(F)・必殺技(R)、右上にバッグ・地図・一時停止・音、下にスロット 1〜5・G・T のボタンが出る。キーボード・マウスと同じイベントを送るだけなので、ゲーム本体の処理は PC と同じ。タッチ端末で初めて開いたときは、スマホ用になる。
 
+## 紹介サイト（site/ → https://www.doitmyself.net/reimei/）
+`site/` の html と `site/theme/` は生成物。直接直さず、`site_src/` を直して作り直す。
+```
+python3 site_src/build.py      （Windows は  py site_src/build.py）
+```
+| 直したいもの | 直すファイル | サーバーに上げるもの |
+|---|---|---|
+| 色・書体・余白など見た目 | `site_src/theme/theme.css`（色は先頭の `:root`） | `theme/theme.css` の1つだけ |
+| 火の粉・目次・しぼり込みの動き | `site_src/theme/theme.js` | `theme/theme.js` の1つだけ |
+| 上のバー・フッター・head | `site_src/theme/layout.html`、項目名は `site_src/site.json` | 全ページ（自動で作り直される） |
+| 文章 | `site_src/pages/ja/` と `site_src/pages/en/` | そのページ |
+| 生物図鑑 | `site_src/zukan.json`（日英が並ぶ）、絵は `site/img/zukan/` | `zukan.html` と `en/zukan.html` |
+
+- 最後に出る「変わったファイル」だけを上げればよい。アップロードはブラウザ側の Claude が行う。
+- 日本語の文章を直したら、`pages/en/` の同じ所も直す。プライバシーポリシーと利用規約の英文は `pages/en/` が元で、日本語ページの下にも自動で入る。
+- 見出しに新しい漢字を使うときは `pip install fonttools brotli` をしておくと、見出しの書体も自動で作り直される。書体は Zen Antique（SIL OFL 1.1、`site_src/theme/font/`）。
+- モチーフ: 黎明・冒険・日本・和の心・魂。考え方は `theme.css` の先頭に書いてある。
+
 ## 高速化の記録（v7.7〜v1.3）と測り方
 見た目・動き・世界の生成結果を変えずに、無駄な計算だけを省いてきた。主なもの:
 - 地形(`heightAt`・`relief`・`fbm`)の区画ごとのメモ化、`computeVertexNormals` の高速版(v8.2)、岩・魚・イルカの判定のキャッシュ(v8.3〜8.4)
