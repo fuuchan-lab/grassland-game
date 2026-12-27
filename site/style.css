@@ -54,3 +54,5 @@ footer a{margin-right:20px}
 .book h2,.book [id]{scroll-margin-top:70px}
 @media(min-width:900px){.scene>div{max-width:41vw;padding-right:0}.scene h2{font-size:clamp(28px,3.3vw,50px)}.hero>div{max-width:40vw}.hero h1{font-size:clamp(46px,6.6vw,104px)}}
 @media(max-width:640px){.nav{position:static;gap:0 16px;font-size:13px}.hero{background-position:46% center}.scene{background-position:52% center}.book [id],.book h2{scroll-margin-top:12px}}
+.nav b{display:flex;align-items:center;gap:10px}
+.nav b img{width:36px;height:36px;flex:none}
