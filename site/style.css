@@ -58,3 +58,14 @@ footer a{margin-right:20px}
 .nav b img{width:36px;height:36px;flex:none}
 /* 題名「レイメイ紡験譚」は語の途中で折り返さない */
 .hero h1{font-size:clamp(36px,6vw,76px);white-space:nowrap}
+
+/* 左上のアイコンと題名(押すと紹介ページの先頭へ)と、日本語/English の切り替え */
+.nav .brand{margin-right:auto;padding:0;border:0;display:flex;align-items:center;gap:10px;font-family:var(--min);font-weight:700;font-size:17px}
+.nav .brand img{width:36px;height:36px;flex:none}
+.lang{display:inline-flex;padding:3px;border-radius:999px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.3);font-size:13px;line-height:1.5}
+.nav .lang>*{display:inline;width:auto;margin:0;padding:3px 12px;border:0;border-radius:999px;font:inherit;white-space:nowrap}
+.nav .lang b{background:rgba(255,255,255,.26)}
+.nav .lang a:hover{background:rgba(255,255,255,.14)}
+@media(max-width:1020px){.nav .brand{flex:0 1 calc(100% - 170px)}.nav .lang{order:1}.nav>a:not(.brand){order:2}}
+html:lang(en){--min:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Times New Roman",serif}
+html:lang(en) body{line-height:1.7}
