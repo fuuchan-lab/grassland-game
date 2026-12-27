@@ -8,7 +8,7 @@ Three.js (r128) で作った、1ファイル完結の3Dブラウザゲームで�
 ## 公開
 公開先は https://grassland.doitmyself.net/ （GitHub Pages、`gh-pages` ブランチ）。`gh-pages` には `index.html` `testworld.html` `CNAME` `.nojekyll` を置きます。
 - `CNAME`（中身は `grassland.doitmyself.net`）を消すと、独自ドメインが外れます。公開のたびに必ず残してください。
-- ゲーム紹介・遊び方・プライバシーポリシーは https://www.doitmyself.net/grassland/ （WordPress とは別の独立した HTML。元ファイルは `site/`、バリューサーバーの `grassland` フォルダーに置く。タイトル画面からリンク、patch121）。扱う情報や接続先、権限を変えたら、内容と最終更新日も直します。
+- ゲーム紹介・遊び方・プライバシーポリシー・利用規約は https://www.doitmyself.net/grassland/ （WordPress とは別の独立した HTML。元ファイルは `site/`、バリューサーバーの `grassland` フォルダーに置く。タイトル画面からリンク、patch121）。扱う情報や接続先、権限を変えたら、内容と最終更新日も直します。
 
 ## ビルド（index.html の作り方）
 `index.html` は生成物です。土台の `index_before_v1_6.html` に、`patch10.js` 〜 `patchNN.js` を番号順に当てて作ります。

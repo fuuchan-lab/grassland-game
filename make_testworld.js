@@ -5,6 +5,7 @@ function rep(a, b){ const n = h.split(a).length - 1; if(n !== 1) throw new Error
 const mod = fs.readFileSync(path.join(__dirname, 'testworld.js'), 'utf8');
 rep("function hbName(id){", mod + "\nfunction hbName(id){");
 rep("<h1>⚔ 異世界冒険譚</h1>", "<h1>🧪 テストワールド</h1>");
+rep('<title>異世界冒険譚</title>', '<title>異世界冒険譚</title>\n<meta name="robots" content="noindex">');
 h = h.replace(/(const GAME_VERSION = ')([^']+)(';)/, (m, a, v, c) => a + v + ' テスト' + c);
 h = h.replace(/<title>[^<]*<\/title>/, '<title>テストワールド</title>');
 fs.writeFileSync(path.join(__dirname, 'testworld.html'), h);
