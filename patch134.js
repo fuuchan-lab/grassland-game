@@ -1,6 +1,6 @@
-// patch130: タイトル画面のQRコードをやめ（プライバシーポリシーのページへ移した）、タイトル画面ではアイテムスロットを出さない。
-// 利用規約へのリンクと、共有・検索用のページ情報を足す。版は 8.1 のまま。
-// 使い方: node patch130.js index.html   ※patch129適用済みに対して実行
+// patch134: タイトル画面のQRコードをやめ（プライバシーポリシーのページへ移した）、タイトル画面ではアイテムスロットを出さない。
+// 利用規約へのリンクと、共有・検索用のページ情報を足す。版は変えない。
+// 使い方: node patch134.js index.html   ※patch133適用済みに対して実行
 const fs = require('fs'), path = require('path'); const f = process.argv[2]; let t = fs.readFileSync(f, 'utf8');
 function rep(a, b){ const n = t.split(a).length - 1; if(n !== 1) throw new Error('anchor count ' + n + ': ' + a.slice(0, 70)); t = t.replace(a, () => b); }
 const mod = n => fs.readFileSync(path.join(__dirname, n), 'utf8');
