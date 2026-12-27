@@ -1,0 +1,24 @@
+const {chromium}=require('playwright');const fs=require('fs');
+(async()=>{
+ const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+ const ctx=await b.newContext({viewport:{width:1280,height:720}});
+ const p=await ctx.newPage();
+ await p.route('**/three.min.js',r=>r.fulfill({body:fs.readFileSync(''+(process.env.GAME_DIR||process.cwd())+'/three.min.js'),contentType:'application/javascript'}));
+ await p.route('https://accounts.google.com/**',r=>r.abort());
+ const cdp=await ctx.newCDPSession(p);await cdp.send('Profiler.enable');await cdp.send('Profiler.setSamplingInterval',{interval:1000});
+ await cdp.send('Profiler.start');
+ const t0=Date.now();
+ await p.goto('file://'+process.argv[2]+'#seed=32',{waitUntil:'load'});
+ const tl=Date.now()-t0;
+ await p.waitForTimeout(6000);
+ const {profile}=await cdp.send('Profiler.stop');
+ console.log('load ms',tl);
+ const nodes={};profile.nodes.forEach(n=>nodes[n.id]=n);const dt=profile.timeDeltas;
+ const self={},parent={};profile.nodes.forEach(n=>(n.children||[]).forEach(c=>parent[c]=n.id));
+ const inc={};
+ profile.samples.forEach((id,i)=>{const d=dt[i]/1000;const k=x=>nodes[x].callFrame.functionName+':'+nodes[x].callFrame.lineNumber;self[k(id)]=(self[k(id)]||0)+d;const seen=new Set();for(let x=id;x;x=parent[x]){const kk=k(x);if(!seen.has(kk)){seen.add(kk);inc[kk]=(inc[kk]||0)+d}}});
+ const tot=Object.values(self).reduce((a,b)=>a+b,0);console.log('total',tot.toFixed(0));
+ console.log('--- self');Object.entries(self).sort((a,b)=>b[1]-a[1]).slice(0,22).forEach(([k,v])=>console.log(v.toFixed(0).padStart(6),k));
+ console.log('--- inclusive');Object.entries(inc).sort((a,b)=>b[1]-a[1]).slice(0,45).forEach(([k,v])=>console.log(v.toFixed(0).padStart(6),k));
+ await b.close();
+})();

@@ -1,0 +1,15 @@
+const {chromium}=require('playwright');const fs=require('fs');
+(async()=>{const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+const p=await b.newPage();await p.addInitScript(()=>{window.requestAnimationFrame=()=>0;});
+await p.route('**/three.min.js',r=>r.fulfill({body:fs.readFileSync(''+(process.env.GAME_DIR||process.cwd())+'/three.min.js'),contentType:'application/javascript'}));
+await p.goto('file://'+process.argv[2]+'#seed=32',{waitUntil:'load',timeout:120000});await p.waitForTimeout(1000);
+await p.evaluate(()=>{makeMermaid(player.pos.x+5,player.pos.z,0);});
+const cdp=await p.context().newCDPSession(p);await cdp.send('Profiler.enable');await cdp.send('Profiler.setSamplingInterval',{interval:200});await cdp.send('Profiler.start');
+await p.evaluate(()=>{for(let i=0;i<8;i++)makeMermaid(player.pos.x+5,player.pos.z,i%3);});
+const {profile}=await cdp.send('Profiler.stop');
+const nodes={};profile.nodes.forEach(n=>nodes[n.id]=n);const parent={};profile.nodes.forEach(n=>(n.children||[]).forEach(c=>parent[c]=n.id));
+const K=x=>nodes[x].callFrame.functionName+':'+nodes[x].callFrame.lineNumber;const self={},inc={};
+profile.samples.forEach((id,i)=>{const d=profile.timeDeltas[i]/1000;self[K(id)]=(self[K(id)]||0)+d;const seen=new Set();for(let x=id;x;x=parent[x]){const k=K(x);if(!seen.has(k)){seen.add(k);inc[k]=(inc[k]||0)+d}}});
+console.log('--incl /8');Object.entries(inc).sort((a,b)=>b[1]-a[1]).slice(0,28).forEach(([k,v])=>console.log((v/8).toFixed(1).padStart(7),k));
+console.log('--self /8');Object.entries(self).sort((a,b)=>b[1]-a[1]).slice(0,14).forEach(([k,v])=>console.log((v/8).toFixed(1).padStart(7),k));
+await b.close();})();
