@@ -51,4 +51,5 @@ Three.js (r128) で作った、1ファイル完結の3Dブラウザゲームで�
 
 ## ルール
 - バージョンは index.html 内の `GAME_VERSION`（patch が書き換える）。
+- 版を上げる patch では、更新履歴（patch145 の `HISTORY`）の先頭に1行（日本語・英語）を足す。
 - 保存データの localStorage キー（`grass_avatar` `grass_avatar_slots` `grass_designs` `grass_skin` `grass_eye` `grass_bust`）は変更しない。
