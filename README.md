@@ -1,4 +1,4 @@
-# レイメイ（grassland-game）
+# レイメイ紡験譚（grassland-game）
 
 Three.js (r128) で作った、1ファイル完結の3Dブラウザゲームです。
 
