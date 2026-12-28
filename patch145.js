@@ -20,7 +20,7 @@ rep('<div id="gamever"></div>', `<div id="gamever"></div>
     ['1.2','2026-12-27','アドレスが変わっても、端末のセーブを引き継げるようにした','Saves on your device carry over when the address changes'],
     ['1.1','2026-12-27','アドレスを reimei.doitmyself.net に変更','Moved to reimei.doitmyself.net'],
     ['1.0','2026-12-27','スマホで視点が勝手に回る不具合を修正。版の番号を1.0から数え直し','Fixed the view turning by itself on phones; version numbers restart at 1.0'],
-    ['9.1','2026-12-27','題名を「レイメイ紡験譚」に変更','Renamed to Reimei Chronicle'],
+    ['9.1','2026-12-27','題名を「レイメイ紡険譚」に変更','Renamed to Reimei Chronicle'],
     ['8.6–9.0','2026-12-27','アプリのアイコンを追加。起動と動きを軽くした','App icon added; faster startup and play'],
     ['8.0–8.5','2026-12-27','軽量化。ワールドのQRコードを追加。イルカが岩を突き抜けないように修正','Optimizations, world QR code, dolphins no longer pass through rocks']
   ];

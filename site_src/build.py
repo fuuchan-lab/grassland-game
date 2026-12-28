@@ -85,7 +85,7 @@ write(OUT/'.htaccess', (SRC/'htaccess.txt').read_bytes())
 write(OUT/'sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + ''.join(f'  <url><loc>{BASE}{d}{rel(k)}</loc></url>\n' for d in ('', 'en/') for k in C['pages']) + '</urlset>\n')
 
 # 見出しの書体
-use = set('レイメイ紡験譚黎明紡げ、あなたの物語この世界の謎') | set(map(chr, range(0x20, 0x7f))) | set('「」、。・ー〜（）！？—’“”')
+use = set('レイメイ紡険譚黎明紡げ、あなたの物語この世界の謎') | set(map(chr, range(0x20, 0x7f))) | set('「」、。・ー〜（）！？—’“”')
 for t in pages.values():
     for m in re.findall(r'<(h1|h2|h3|time|dt|strong)\b[^>]*>(.*?)</\1>|class="(?:brand|seal|tate wa|wa)"[^>]*>(.*?)</', t, re.S): use |= set(html.unescape(re.sub('<.*?>', '', m[1] + m[2])))
 use = ''.join(sorted(c for c in use if c >= ' ')); lst = SRC/'theme/font/glyphs.txt'

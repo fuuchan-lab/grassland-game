@@ -5,7 +5,7 @@
 const fs = require('fs'); const f = process.argv[2]; let t = fs.readFileSync(f, 'utf8');
 function rep(a, b){ const n = t.split(a).length - 1; if(n !== 1) throw new Error('anchor count ' + n + ': ' + a.slice(0, 70)); t = t.replace(a, () => b); }
 rep("const GAME_VERSION = '1.1';", "const GAME_VERSION = '1.2';");
-rep('<title>レイメイ紡験譚</title>', `<script>
+rep('<title>レイメイ紡険譚</title>', `<script>
 (function(){                                                          // 旧ドメインからの引っ越し（セーブの受け取り）
   var FROM = ['https://grassland.doitmyself.net'];
   var KEYS = ['grass_avatar','grass_avatar_slots','grass_designs','grass_skin','grass_eye','grass_bust','grass_best','grass_save','grass_lang','grass_ui','grass_cloud_ts','grass_cloud_dirty','grass_cloud_acct'];
@@ -26,5 +26,5 @@ rep('<title>レイメイ紡験譚</title>', `<script>
   }catch(e){ console.warn('[move]', e); }
 })();
 </script>
-<title>レイメイ紡験譚</title>`);
+<title>レイメイ紡険譚</title>`);
 fs.writeFileSync(f, t); console.log('OK');

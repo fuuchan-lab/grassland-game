@@ -7,7 +7,7 @@ const fs = require('fs'); const f = process.argv[2]; let t = fs.readFileSync(f, 
 function rep(a, b){ const n = t.split(a).length - 1; if(n !== 1) throw new Error('anchor count ' + n + ': ' + a.slice(0, 70)); t = t.replace(a, () => b); }
 rep("const GAME_VERSION = '1.6';", "const GAME_VERSION = '1.7';");
 rep("    ['1.6','2026-12-27',", "    ['1.7','2026-12-27','ホーム画面に追加して使っていても、新しい版に更新されるように','Home screen app now updates itself to new versions'],\n    ['1.6','2026-12-27',");
-rep('<title>レイメイ紡験譚</title>', `<title>レイメイ紡験譚</title>
+rep('<title>レイメイ紡険譚</title>', `<title>レイメイ紡険譚</title>
 <script>
 (function(){                                                          // 新しい版の確認
   if(location.protocol.indexOf('http') !== 0) return;

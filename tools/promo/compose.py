@@ -52,7 +52,7 @@ def eyes(img,t):  # まぶたが開く
 def endcard(base,t,dur):
     bg=Image.fromarray((np.asarray(base.filter(ImageFilter.GaussianBlur(6)),np.float32)*.45).astype(np.uint8))
     a=lambda s: clamp((t-s)/.6)
-    bg=text(bg,(W//2,230),'レイメイ紡験譚',F(JP,120),a(.2),(255,226,170))
+    bg=text(bg,(W//2,230),'レイメイ紡険譚',F(JP,120),a(.2),(255,226,170))
     bg=text(bg,(W//2,330),'Reimei Chronicle',F(EN,32),a(.4))
     bg=text(bg,(W//2,430),'紡げ、あなたの物語　紡げ、この世界の謎',F(JP,42),a(.8))
     bg=text(bg,(W//2,545),'reimei.doitmyself.net',F(EN,44),a(1.3),(160,225,255))
