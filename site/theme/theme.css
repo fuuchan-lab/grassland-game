@@ -96,6 +96,19 @@ h1,h2,h3{font-family:var(--display);font-weight:400;line-height:1.35;text-wrap:b
 .can dt{font:400 24px/1.5 var(--display);color:var(--gold)}
 .can dd{margin:4px 0 0}
 
+/* 紹介動画と公式アカウント。動画は押したときだけ YouTube から読む(theme.js) */
+.movie{max-width:866px;margin:44px 0 0}
+.movie a{position:relative;display:block;aspect-ratio:16/9;border-radius:4px 40px 4px 4px;overflow:hidden;box-shadow:0 14px 44px rgba(0,0,0,.45)}
+.movie img,.movie iframe{display:block;width:100%;height:100%;object-fit:cover;border:0}
+.movie iframe{aspect-ratio:16/9;height:auto;border-radius:4px 40px 4px 4px}
+.movie a span{position:absolute;inset:0;margin:auto;width:84px;height:84px;border-radius:50%;background:rgba(23,18,47,.72);border:2px solid var(--gold);transition:background .2s}
+.movie a span::after{content:"";position:absolute;left:33px;top:24px;border-left:26px solid var(--gold);border-block:16px solid transparent}
+.movie a:hover span{background:var(--shu)}
+.movie figcaption{margin-top:12px;line-height:1.7}.movie small{color:var(--haze);font-size:14px}
+.sns{display:flex;flex-wrap:wrap;gap:12px;margin:24px 0 0}
+.sns a{padding:9px 24px;border:1px solid var(--glass-line);border-radius:999px;background:var(--glass);color:var(--moon);text-decoration:none}
+.sns a:hover{background:rgba(255,255,255,.2)}
+
 /* 読むページの頭 */
 .head{position:relative;height:min(56vh,480px);display:flex;align-items:flex-end;padding:0 var(--side) 104px;isolation:isolate}
 .head>img{object-position:50% 62%}
