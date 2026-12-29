@@ -67,6 +67,14 @@ python3 site_src/build.py      （Windows は  py site_src/build.py）
 `NODE_PATH=$(npm root -g) node tools/perf/fp.js <index.htmlの絶対パス> 32` で世界の指紋（変えてはいけない）、`cpu5.js` で歩行中の処理時間、`*eq.js` / `simeq.js` で旧版と動きが一致するかを調べる。
 最適化の条件: 指紋と動きのハッシュが旧版と完全に一致すること。
 
+## 負担の分担（v1.9）
+ゲームのサーバーはない。GitHub Pages はファイルを配るだけで、計算はすべて遊ぶ人の端末で動く。人数が増えて増えるのは通信量だけ。
+- **端末に保存**: 公開時に `split_assets.js`（`publish_icons.sh` が呼ぶ）が、人物モデル・画像・声を `assets/` に分ける。`sw.js` が本体と `assets/` を端末に置き、2回目からは端末から起動する。`assets/` の古いファイルは、前の版を開いている人のために消さない
+- **読む順番**（`asset_life.js`）: 端末 → Google ドライブ（ログイン中で、回線が速いとき。100KB以上のモデル・声・画像だけ）→ サイト。ドライブが遅い・壊れているときはサイトから読み、遅ければ1週間使わない
+- **画質**（`quality_life.js`、保存キー `grass_quality`・`grass_qauto`）: 実際の速さで6段階を上げ下げする。段階3が、これまでと同じ画質
+- `version.json` の `build` は中身の印。版の番号を上げ忘れても、中身が変われば届く
+- 作る: `node tools/build.js`。確かめる: `publish_icons.sh` 済みのフォルダーに `node tools/devicetest.js <フォルダ> store` と `drive`
+
 ## ルール
 - バージョンは index.html 内の `GAME_VERSION`（patch が書き換える）。
 - 版を上げる patch では、更新履歴（patch145 の `HISTORY`）の先頭に1行（日本語・英語）を足す。

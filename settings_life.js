@@ -4,11 +4,15 @@
   const panel = document.createElement('div'); panel.id = 'setpanel';
   panel.innerHTML = `<div class="sbox">
     <h2>⚙ 設定</h2>
-    <section><h3>アカウント</h3><div id="setacct"></div></section>
+    <section><h3>アカウント</h3><div id="setacct"></div>
+      <p class="snote">Google でログインすると、次のことができます</p>
+      <ul class="snote slist"><li>セーブとアバターがドライブに残り、端末の故障や機種変更のあとも引き継げます</li><li>スマホと PC など、別の端末で続きから遊べます</li><li>人物モデルなどの大きなデータの予備もドライブに置き、速いときだけ読み込みに使います</li><li>ゲームから見えるのは、ゲームが作ったファイルだけです</li></ul></section>
     <section><h3>言語</h3><div class="sbtns" id="setlang"><button data-l="ja">日本語</button><button data-l="en">English</button></div>
       <p class="snote">日本語・English を切り替えます。辞書にない文章（村人の会話など）は日本語のままです</p></section>
     <section><h3>画面</h3><div class="sbtns" id="setui"><button data-u="pc">🖥 横画面のPC用</button><button data-u="phone">📱 縦画面のスマホ用</button></div>
       <p class="snote">スマホは、画面の左下の円をなぞると歩き、右側をなぞると見回します</p><p class="snote">この設定は、この端末に保存されます</p></section>
+    <section><h3>画質</h3><div class="sbtns" id="setq"><button data-q="auto">自動</button><button data-q="low">軽い</button><button data-q="mid">標準</button><button data-q="high">高画質</button></div>
+      <p class="snote">自動は、端末の速さに合わせて影や細かさを調整します</p></section>
     <button id="setclose">閉じる</button>
   </div>`;
   document.body.appendChild(panel);
@@ -39,10 +43,12 @@
     acct.append(p, row);
     if(c && c.msg){ const m = document.createElement('p'); m.className = 'snote' + (c.err ? ' err' : ''); m.textContent = c.msg; acct.append(m); }
     for(const b of document.querySelectorAll('#setlang button')) b.classList.toggle('on', b.dataset.l === (window.I18N ? I18N.lang : 'ja'));
+    for(const b of document.querySelectorAll('#setq button')) b.classList.toggle('on', b.dataset.q === _gq.mode);
     for(const b of document.querySelectorAll('#setui button')) b.classList.toggle('on', b.dataset.u === (window.touchUi ? touchUi.mode : 'pc'));
   }
   document.querySelectorAll('#setlang button').forEach(b=> b.addEventListener('click', ()=>{ I18N.set(b.dataset.l); render(); }));
   document.querySelectorAll('#setui button').forEach(b=> b.addEventListener('click', ()=>{ touchUi.apply(b.dataset.u); render(); }));
+  document.querySelectorAll('#setq button').forEach(b=> b.addEventListener('click', ()=>{ qualitySet(b.dataset.q); render(); }));
   const show = v=>{ panel.style.display = v ? 'flex' : 'none'; if(v) render(); };
   open.addEventListener('click', ()=> show(true));
   document.getElementById('setclose').addEventListener('click', ()=> show(false));

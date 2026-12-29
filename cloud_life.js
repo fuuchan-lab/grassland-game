@@ -80,6 +80,21 @@
     lset(TS)(String(savedAt)); ldel(DIRTY); S.last = savedAt;
   }
 
+  // ---- 大きなデータの予備の置き場所（asset_life.js から使う）。同じ「レイメイ紡険譚」フォルダーの cache_… というファイル ----
+  const drive = {
+    ready: ()=> !!(S.token && S.folder && !S.busy),                    // 同期が済んでフォルダーが分かってから（二重に作らないため）
+    async list(){
+      const r = await (await api('https://www.googleapis.com/drive/v3/files?pageSize=100&fields=files(id,name,appProperties)&q=' + q("'" + S.folder + "' in parents and trashed=false and appProperties has { key='reimeiCache' and value='1' }"))).json(), o = {};
+      for(const f of (r.files || [])) o[f.name.replace(/^cache_/, '')] = {id:f.id, h:f.appProperties.h}; return o;
+    },
+    async get(id){ return await (await api('https://www.googleapis.com/drive/v3/files/' + id + '?alt=media')).arrayBuffer(); },
+    async put(name, h, ab, id){                                        // 同じ名前があれば中身を入れ替える（増え続けない）
+      const bd = 'reimei' + Date.now(), meta = {name:'cache_' + name, appProperties:{reimeiCache:'1', h}}; if(!id) meta.parents = [S.folder];
+      const body = new Blob(['--' + bd + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify(meta) + '\r\n--' + bd + '\r\nContent-Type: application/octet-stream\r\n\r\n', ab, '\r\n--' + bd + '--']);
+      return (await (await api('https://www.googleapis.com/upload/drive/v3/files' + (id ? '/' + id : '') + '?uploadType=multipart&fields=id', {method:id ? 'PATCH' : 'POST', headers:{'Content-Type':'multipart/related; boundary=' + bd}, body})).json()).id;
+    }
+  };
+
   // ---- 同期 ----
   const hasLocalData = ()=> ['grass_avatar', 'grass_avatar_slots', 'grass_designs'].some(k=> lget(k) !== null);
   function adopt(remote){                                              // クラウドのデータを端末に書いて、読み込み直す（アバターは起動時に読み込まれるため）
@@ -235,7 +250,7 @@
   }
   window.cloudApi = {                                                  // 設定画面から使う（アクセストークンは渡さない）
     info: ()=>({loggedIn:!!S.token, stale:S.stale, email:S.email, name:S.name, busy:S.busy, msg:S.msg, err:S.err}),
-    login: prompt=> login(prompt || ''), logout, askLogout, acctButton, pill, onChange:null,
+    login: prompt=> login(prompt || ''), logout, askLogout, acctButton, pill, onChange:null, drive,
   };
   wire(); restore(); render(); loadGis();
 })();

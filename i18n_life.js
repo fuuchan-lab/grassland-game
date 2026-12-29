@@ -81,6 +81,10 @@
     ['アカウントを切り替える','Switch account'], ['でログイン中','(logged in)'], ['ログインしていません。ログインすると、アバターとセーブを Google ドライブに保存できます。','Not logged in. Log in to save your avatar and progress to Google Drive.'],
     ['縦画面のスマホ用','Portrait smartphone'], ['横画面のPC用','Landscape PC'], ['アバターは自動で保存され、バージョンが変わっても引き継がれます','The avatar is saved automatically and carries over between versions'], ['右側をドラッグで回転 ／ 変更はすぐ反映・自動保存されます','Drag the right side to rotate / changes apply and save automatically'], ['右側をドラッグで回転 ／ 色の変更はすぐ反映・自動保存されます','Drag the right side to rotate / color changes apply and save automatically'],
     ['初期色は男性が青、女性が赤。「初期化」で元にもどります','Default colors: blue for men, red for women. "Reset" restores them'], ['スマホは、画面の左下の円をなぞると歩き、右側をなぞると見回します','On a phone: slide the circle at the lower left to walk, drag the right side to look around'],
+    ['Google でログインすると、次のことができます','Logging in with Google lets you:'], ['セーブとアバターがドライブに残り、端末の故障や機種変更のあとも引き継げます','Keep your save and avatar on Drive, so they survive a broken or replaced device'],
+    ['スマホと PC など、別の端末で続きから遊べます','Continue your game on another device, such as phone and PC'], ['人物モデルなどの大きなデータの予備もドライブに置き、速いときだけ読み込みに使います','Keep a spare copy of large data such as character models on Drive, used only when it is fast'],
+    ['ゲームから見えるのは、ゲームが作ったファイルだけです','The game can only see files that it created'],
+    ['画質','Graphics'], ['自動','Auto'], ['軽い','Light'], ['標準','Standard'], ['高画質','High'], ['自動は、端末の速さに合わせて影や細かさを調整します','Auto adjusts shadows and detail to match the speed of your device'],
     ['この設定は、この端末に保存されます','This setting is saved on this device'], ['日本語・English を切り替えます。辞書にない文章（村人の会話など）は日本語のままです','Switches between 日本語 and English. Text not in the dictionary (villager chat etc.) stays Japanese'],
   ];
   const RX = [
