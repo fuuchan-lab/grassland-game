@@ -104,7 +104,7 @@ function buildChunkUndergrowth(cx, cz){
     const ok = (x, z)=>{
       if(forestAt(x, z) < .12) return null;
       const y = heightAt(x, z);
-      if(y > 40 || y < WATER + .5 || bambooAt(x, z) > 0 || caveWaterHide(x, z) || nearRuin(x, z, 16) || villagesNear(x, z).some(v=> Math.hypot(x - v.x, z - v.z) < v.r + 2) || seaD(x, z) > -SAND_W || Math.hypot(x - SPAWN.x, z - SPAWN.z) < 8) return null;
+      if(y > 40 || y < WATER + .3 || bambooAt(x, z) > 0 || caveWaterHide(x, z) || nearRuin(x, z, 16) || villagesNear(x, z).some(v=> Math.hypot(x - v.x, z - v.z) < v.r + 2) || seaD(x, z) > -SAND_W || Math.hypot(x - SPAWN.x, z - SPAWN.z) < 8) return null;
       return {x, z, y:y - .03, ry:rndS(0, 6.283), s:rndS(.75, 1.25), v:rndS(.85, 1.15)};
     };
     for(let i=0;i<230;i++){ const t = ok(x0 + rndS(0, CHUNK), z0 + rndS(0, CHUNK)); if(t) fern.push(t); }
