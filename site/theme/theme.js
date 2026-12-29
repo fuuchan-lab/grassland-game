@@ -25,6 +25,15 @@
     $('.group').forEach(s => s.hidden = !$('.card', s).some(c => !c.hidden));
   }));
 
+  // 紹介動画: 押したときだけ、その場に YouTube の再生画面を出す(別タブで開く操作はそのまま通す)
+  $('.movie a[data-yt]').forEach(a => a.addEventListener('click', e => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+    e.preventDefault(); const f = document.createElement('iframe');
+    f.src = 'https://www.youtube-nocookie.com/embed/' + a.dataset.yt + '?autoplay=1&rel=0&playsinline=1'; f.title = a.dataset.title;
+    f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'; f.allowFullscreen = true; f.referrerPolicy = 'strict-origin-when-cross-origin';
+    a.replaceWith(f); f.focus();
+  }));
+
   // 魂: 「世界が使い残した息」を漂わせる。色は theme.css の --soul / --core。見えていない間は止める
   if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
   const breath = (box, n) => {
