@@ -107,8 +107,8 @@ function buildChunkUndergrowth(cx, cz){
       if(y > 40 || y < WATER + .5 || bambooAt(x, z) > 0 || caveWaterHide(x, z) || nearRuin(x, z, 16) || villagesNear(x, z).some(v=> Math.hypot(x - v.x, z - v.z) < v.r + 2) || seaD(x, z) > -SAND_W || Math.hypot(x - SPAWN.x, z - SPAWN.z) < 8) return null;
       return {x, z, y:y - .03, ry:rndS(0, 6.283), s:rndS(.75, 1.25), v:rndS(.85, 1.15)};
     };
-    for(let i=0;i<70;i++){ const t = ok(x0 + rndS(0, CHUNK), z0 + rndS(0, CHUNK)); if(t) fern.push(t); }
-    for(let g=0;g<9;g++){ const gx = x0 + rndS(0, CHUNK), gz = z0 + rndS(0, CHUNK), n = 5 + Math.floor(rndS(0, 8));
+    for(let i=0;i<230;i++){ const t = ok(x0 + rndS(0, CHUNK), z0 + rndS(0, CHUNK)); if(t) fern.push(t); }
+    for(let g=0;g<22;g++){ const gx = x0 + rndS(0, CHUNK), gz = z0 + rndS(0, CHUNK), n = 9 + Math.floor(rndS(0, 10));
       for(let i=0;i<n;i++){ const t = ok(gx + rndS(-2.2, 2.2), gz + rndS(-2.2, 2.2)); if(t) sasa.push(t); } }
     for(let i=0;i<9 && berry.length<3;i++){ const t = ok(x0 + rndS(0, CHUNK), z0 + rndS(0, CHUNK)); if(t){ t.key = Math.round(t.x*2) + ',' + Math.round(t.z*2); berry.push(t); } }
     const K = _fuKitMake(), out = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), p = new THREE.Vector3(), col = new THREE.Color();
