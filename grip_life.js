@@ -42,8 +42,8 @@ function gripSet(rig, s, on){
 const _gp = {a:new THREE.Vector3(), up:new THREE.Vector3(0, 1, 0), v:new THREE.Vector3(), d:new THREE.Vector3(), u:new THREE.Vector3(), ax:new THREE.Vector3(), c:new THREE.Vector3(), p:new THREE.Vector3(), pole:new THREE.Vector3(), I:new THREE.Quaternion(),
   q:new THREE.Quaternion(), q2:new THREE.Quaternion(), qa:new THREE.Quaternion(), qf:new THREE.Quaternion(), qs:new THREE.Quaternion(), hq:new THREE.Quaternion(), hw:new THREE.Quaternion(), T:new THREE.Quaternion(), Ti:new THREE.Quaternion(),
   base:new THREE.Quaternion(), cq:new THREE.Quaternion(), w:{f:0, v:0, tw:0, tq:new THREE.Quaternion()}};
-const _WRING = .3;                                                       // 両手で握る時に内へ絞る角度
-const _WL = {f0:-.45, f1:1.05, v0:-.75, v1:.3, tw:1.4};                  // 手首の限界（ラジアン）: 曲げ f、横曲げ v、ひねり tw
+const _WRING = .7;                                                       // 両手で握る時に内へ絞る角度
+const _WL = {f0:-.3, f1:.9, v0:-.55, v1:.3, tw:1.4};                  // 手首の限界（ラジアン）: 曲げ f、横曲げ v、ひねり tw
 // 回転 q の、軸 u まわりのひねり角（-π〜π）
 const _twistOf = (q, u)=>{ const t = 2*Math.atan2(q.x*u.x + q.y*u.y + q.z*u.z, q.w); return t > Math.PI ? t - 2*Math.PI : t < -Math.PI ? t + 2*Math.PI : t; };
 // 手首の曲がり。f: 手のひら側へ(+)／甲の側へ(-)、v: 親指側へ(+)／小指側へ(-)、tw: ひねり、tq: ひねりの回転（結果は使い回す）
@@ -96,19 +96,29 @@ function gripApply(rig, armed){
   sw.position.copy(G.off).applyQuaternion(q).add(R.handR.position);
   const gl = _bl.pp >= 0 ? rig.gripL || 0 : 0; if(gl > 0) gripLeft(rig, gl); gripSet(rig, 'L', gl > .5 || gripRunning());
 }
-// 左手を右手の下に添える: 右手首の補正で剣の位置が決まったあとに合わせる（胸の座標で腕を曲げる）
-function _gripSolveL(R, G){
-  _gp.pole.copy(_gp.p).sub(_gp.d.copy(G.off).applyQuaternion(_gp.hw));
-  return _blArm(R, 'L', R.upperArmL.position, _gp.pole, _gp.u.set(.75 - .5*_gp.gw, -.65 - .3*_gp.gw, -.1), _gp.I, _blO);
+// 左手首は、前腕のひねりを先に受けてから人の範囲に止め、その向きで腕を組み直す（手首が反対へ折れないように）
+const _LP = [[0, 0], [.45, 0], [-.45, 0], [0, .5], [0, -.5], [.45, .5]];                // ひじを出す向きの候補（外へ・下への増減）
+function _leftTry(R, G, qs, gw, dx, dy){
+  const {hq, hw, q, q2} = _gp; hw.copy(qs); let o, tw = 0, err = 0;
+  const solve = ()=>{ _gp.pole.copy(_gp.p).sub(_gp.d.copy(G.off).applyQuaternion(hw)); return _blArm(R, 'L', R.upperArmL.position, _gp.pole, _gp.u.set(.75 - .5*gw + dx, -.65 - .3*gw + dy, -.1), _gp.I, _blO); };
+  // 前腕の座標の手の向き hq を、ひねりを前腕に移してから、手首の範囲に止める
+  const fit = ()=>{ const u = _gp.a.copy(R.handL.position).normalize(), t = _twistOf(hq, u); tw = Math.sign(t)*Math.max(0, Math.abs(t) - .4); _gp.T.setFromAxisAngle(u, tw); hq.premultiply(_gp.Ti.copy(_gp.T).invert()); q2.copy(hq); clampWrist(G, hq); err = q2.angleTo(hq); };
+  for(let i=0;i<4;i++){ o = solve(); const ax = _gp.a.copy(_gp.up).applyQuaternion(q.copy(o.F).invert().multiply(qs)); gripHand(hq, G, ax); hq.premultiply(q2.setFromAxisAngle(ax, _WRING*gw)); fit(); hw.slerp(q2.copy(o.F).multiply(_gp.T).multiply(hq), i ? .5 : 1); }
+  for(let i=0;i<2;i++){ o = solve(); hq.copy(o.F).invert().multiply(hw); fit(); hw.copy(o.F).multiply(_gp.T).multiply(hq); }
+  o = solve(); hq.copy(o.F).invert().multiply(hw); fit();
+  // 柄の向きとのずれ＋止めた分が小さいほどよい
+  return err + _gp.v.copy(G.t).applyQuaternion(q.copy(o.F).multiply(_gp.T).multiply(hq)).angleTo(_gp.a.copy(_gp.up).applyQuaternion(qs));
 }
 function gripLeft(rig, gw){
-  const R = rig.by, G = rig.grip.L, {qa, qf, qs, hq, hw, q, q2} = _gp; _gp.gw = gw;
+  const R = rig.by, G = rig.grip.L, {qa, qf, qs, hq} = _gp;
   qa.copy(R.upperArmR.quaternion); qf.copy(qa).multiply(R.foreArmR.quaternion); qs.copy(qf).multiply(R.sword.quaternion);
   const c = _gp.c.copy(R.sword.position).applyQuaternion(R.foreArmR.quaternion).add(R.foreArmR.position).applyQuaternion(qa).add(R.upperArmR.position);
-  _gp.p.copy(_gp.up).applyQuaternion(qs).multiplyScalar(inv.kind === 'katana' ? -.11 : -.072).add(c); hw.copy(qs);      // 左の手のひらを置く所
-  // 向きは少しずつ寄せて収束させ、最後にその向きで手の位置を決める（手のひらが必ず柄に重なる）
-  for(let i=0;i<6;i++){ const o = _gripSolveL(R, G), ax = _gp.a.copy(_gp.up).applyQuaternion(q.copy(o.F).invert().multiply(qs)); gripHand(hq, G, ax); hq.premultiply(q2.setFromAxisAngle(ax, _WRING*gw)); clampWrist(G, hq); hw.slerp(q2.copy(o.F).multiply(hq), i ? .4 : 1); }
-  const o = _gripSolveL(R, G); hq.copy(o.F).invert().multiply(hw);
-  R.upperArmL.quaternion.slerp(o.u, gw); R.foreArmL.quaternion.slerp(o.f, gw); R.handL.quaternion.slerp(hq, gw);
-  forearmTwist(rig, 'L');
+  _gp.p.copy(_gp.up).applyQuaternion(qs).multiplyScalar(inv.kind === 'katana' ? -.11 : -.072).add(c);      // 左の手のひらを置く所
+  // ひじの向きは 1 コマに 1 候補だけ調べ（軽くするため）、いちばんよい向きへなめらかに寄せる
+  const k = rig.lpv || (rig.lpv = {x:0, y:0, p:9, i:0, cost:[]}), fresh = _bl.pp < k.p; k.p = _bl.pp; if(fresh){ k.x = k.y = 0; k.cost = _LP.map((_, i)=> 9 + i); }
+  k.i = (k.i + 1) % _LP.length; k.cost[k.i] = _leftTry(R, G, qs, gw, _LP[k.i][0], _LP[k.i][1]);
+  let best = 0; for(let i=1;i<_LP.length;i++) if(k.cost[i] < k.cost[best] - .05) best = i;
+  k.x += (_LP[best][0] - k.x)*.3; k.y += (_LP[best][1] - k.y)*.3;
+  _leftTry(R, G, qs, gw, k.x, k.y);
+  const o = _blO; R.upperArmL.quaternion.slerp(o.u, gw); R.foreArmL.quaternion.slerp(_gp.q.copy(o.f).multiply(_gp.T), gw); R.handL.quaternion.slerp(hq, gw); clampWrist(G, R.handL.quaternion);
 }
