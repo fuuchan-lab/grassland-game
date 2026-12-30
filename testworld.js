@@ -148,6 +148,7 @@ setInterval(()=>{
   const sweep = (L)=>{ for(let i=L.length-1;i>=0;i--){ const m = L[i]; if(!m.tw && !m.dead){ if(m.g) scene.remove(m.g); m.gone = true; L.splice(i, 1); } } };      // ふだんの湧きは消す（出した生物だけを試す）
   for(const L of [slimes, skeletons, boars, bears, matangos, rabbits, flowers, spiders, crayfish, goblins, onis, seaMobs, crabs, dolphins, witches, mmAll()]) sweep(L);
   for(const o of villagers) if(!o.tw && !o.gone){ scene.remove(o.g); o.gone = true; }
+  mmState().sp = 9;                                                                                            // 人魚の群れは自然には出さない（作るのが重く、消すと作り直すため）
 }, 400);
 
 // 生物にプレイヤーを認識させない: 各生物の更新のあいだだけ、プレイヤーを遠い場所にいることにする（距離で判定する処理がすべて「遠い」になる）
