@@ -51,7 +51,7 @@ function hairCut(rig, dt){
   if(!live) o.set(0, 0, 0); else o.applyMatrix4(_hc.M2.extractRotation(skinOf(rig.by.head, _hc.M).multiply(B)).transpose()).setLength(len);
   const prof = D.prof;
   for(const m of rig.root.children){
-    if(!m.isSkinnedMesh || !m.visible) continue;
+    if(!m.isSkinnedMesh || !m.visible || m.name === 'eyelid') continue;
     const isBody = m === body; if(isBody && rig.hairId && rig.hairId !== 'std') continue;          // ほかの髪型では、元の髪は描かれない
     const g = m.geometry, a = g.attributes.position, A = a.array, si = g.attributes.skinIndex.array, sw = g.attributes.skinWeight.array;
     const braid = !!m.userData.base;                                          // 三つ編みは swayHair が毎コマ作り直すので、その上に足す
