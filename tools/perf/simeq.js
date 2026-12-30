@@ -7,7 +7,7 @@ await p.goto('file://'+process.argv[2]+'#seed=32',{waitUntil:'load',timeout:1200
 const r=await p.evaluate(()=>{
   let s=12345;Math.random=()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};
   // 海へ移動
-  let pt=null;for(let i=0;i<4000&&!pt;i++){const a=Math.random()*6.28,r=30+Math.random()*300;const x=player.pos.x+Math.cos(a)*r,z=player.pos.z+Math.sin(a)*r;if(seaD(x,z)>15&&WATER-heightAt(x,z)>5)pt={x,z};}
+  let pt=null;for(let i=0;i<40000&&!pt;i++){const a=Math.random()*6.28,r=30+Math.random()*2500;const x=player.pos.x+Math.cos(a)*r,z=player.pos.z+Math.sin(a)*r;if(seaD(x,z)>15&&WATER-heightAt(x,z)>5)pt={x,z};}
   player.pos.set(pt.x,WATER+1,pt.z);
   for(const m of seaMobs.slice()){scene.remove(m.g);} seaMobs.length=0; for(const c of dolphins.slice()){scene.remove(c.g);} dolphins.length=0;
   for(let i=0;i<90;i++){ updateSeaAll(1/30,i/30,true); dolphinAll(1/30,i/30); rockBlockAll(); }

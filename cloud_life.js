@@ -82,6 +82,7 @@
 
   // ---- 大きなデータの予備の置き場所（asset_life.js から使う）。同じ「レイメイ紡険譚」フォルダーの cache_… というファイル ----
   const drive = {
+    key: ()=> S.folder,
     ready: ()=> !!(S.token && S.folder && !S.busy),                    // 同期が済んでフォルダーが分かってから（二重に作らないため）
     async list(){
       const r = await (await api('https://www.googleapis.com/drive/v3/files?pageSize=100&fields=files(id,name,appProperties)&q=' + q("'" + S.folder + "' in parents and trashed=false and appProperties has { key='reimeiCache' and value='1' }"))).json(), o = {};
@@ -119,7 +120,7 @@
       } else if(dirty){ await push(); say('ドライブに保存しました'); }
       else { S.last = S.last || localTs; say('ドライブと同期済みです'); }
     }catch(e){ fail(e); }
-    finally{ S.busy = false; if(again){ again = false; schedulePush(); } render(); }
+    finally{ S.busy = false; if(again){ again = false; schedulePush(); } render(); if(S.token && S.folder && window.ASSETS) ASSETS.later(); }      // 遊んでいる途中でログインしても、大きなデータの予備をドライブに置く
   }
   function flush(){                                                    // F5 のセーブはこの直後に画面が読み込み直されるので、待たずに送る（keepalive で、読み込み直しても送信が続く）
     clearTimeout(pushTimer); if(!S.token) return;

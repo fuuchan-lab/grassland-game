@@ -62,6 +62,9 @@ python3 site_src/build.py      （Windows は  py site_src/build.py）
 - 鯉・人魚の形づくり(v8.5)、VRMモデルの頂点デコードとテクスチャの使い回し(v8.7)、鳥・ウサギ・ザリガニの足もとの高さの使い回し(v8.8〜8.9)
 - 使っていないコードの削除(v8.0)。乱数は同じ回数だけ消費して、同じ種(`#seed=`)なら同じ世界になる
 - 画面の外の植え込みを描かない(v1.3、patch144)。画面は画素まで同じで、描く三角形が約1〜3割減る。`tools/perf/culleq.js` で確かめる
+- CPU と GPU の分担(v2.2.4、patch162)。スカートのゆれと足よけは GPU（`skirt_gpu.js`、頂点シェーダー）、当たり判定と生き物は CPU。60m より遠い草花・木は軽い形（`lod_life.js`）、枝と石は区画ごとに1回で描く。描く三角形が約45%、描画命令が約25%減る
+- `lod_life.js` の注意: three.js の部品を作ると、番号づけで `Math.random` を4回使う。世界を作る前に作る部品は `_quiet()` で包まないと、地形が変わる
+- 髪を動かす処理（`hair_cut.js`）は、名前が `hair` のメッシュと本体の髪だけを動かす。服のメッシュに `hair` と名付けない
 
 測定スクリプトは `tools/perf/`（Playwright 必要。`GAME_DIR` は three.min.js のあるフォルダ。省略時はカレント）:
 `NODE_PATH=$(npm root -g) node tools/perf/fp.js <index.htmlの絶対パス> 32` で世界の指紋（変えてはいけない）、`cpu5.js` で歩行中の処理時間、`*eq.js` / `simeq.js` で旧版と動きが一致するかを調べる。
@@ -70,6 +73,7 @@ python3 site_src/build.py      （Windows は  py site_src/build.py）
 ## 負担の分担（v1.9）
 ゲームのサーバーはない。GitHub Pages はファイルを配るだけで、計算はすべて遊ぶ人の端末で動く。人数が増えて増えるのは通信量だけ。
 - **端末に保存**: 公開時に `split_assets.js`（`publish_icons.sh` が呼ぶ）が、人物モデル・画像・声を `assets/` に分ける。`sw.js` が本体と `assets/` を端末に置き、2回目からは端末から起動する。`assets/` の古いファイルは、前の版を開いている人のために消さない
+- **本体を縮める**: 公開時に `split_assets.js` が esbuild で空白と注釈を取りのぞく（名前は変えない。約1.87MB→1.40MB、圧縮後 634KB→495KB）。`npm i -g esbuild` が入っていて、`NODE_PATH=$(npm root -g)` のときだけ働く。なければ、そのまま配る
 - **読む順番**（`asset_life.js`）: 端末 → Google ドライブ（ログイン中で、回線が速いとき。100KB以上のモデル・声・画像だけ）→ サイト。ドライブが遅い・壊れているときはサイトから読み、遅ければ1週間使わない
 - **画質**（`quality_life.js`、保存キー `grass_quality`・`grass_qauto`）: 実際の速さで6段階を上げ下げする。段階3が、これまでと同じ画質
 - `version.json` の `build` は中身の印。版の番号を上げ忘れても、中身が変われば届く

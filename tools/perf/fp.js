@@ -15,6 +15,7 @@ const file=process.argv[2], seed=process.argv[3]||'32';
  const r=await p.evaluate(()=>{
   let h=2166136261>>>0;const mix=u=>{h^=u;h=Math.imul(h,16777619)>>>0};
   const f64=new Float64Array(1),u32=new Uint32Array(f64.buffer);
+  const lit=o=>o.geometry===STICK_GEO||STONE_GEOS.includes(o.geometry);
   const num=v=>{f64[0]=v;mix(u32[0]);mix(u32[1])};
   const arr=a=>{ if(!a) return mix(7); const u=new Uint32Array(a.buffer,a.byteOffset,a.byteLength>>2); for(let i=0;i<u.length;i++) mix(u[i]); };
   const out={};
@@ -26,8 +27,8 @@ const file=process.argv[2], seed=process.argv[3]||'32';
   // チャンク
   h=2166136261>>>0; const keys=[...chunks.keys()].sort(); out.nchunks=keys.length;
   for(const k of keys){ const c=chunks.get(k); mix(k.length); const g=c.terrain.geometry; arr(g.attributes.position.array); if(g.attributes.color) arr(g.attributes.color.array); if(g.attributes.normal) arr(g.attributes.normal.array);
-    c.group.traverse(o=>{ if(o.isInstancedMesh){ mix(o.count); arr(o.instanceMatrix.array.subarray(0,o.count*16)); if(o.instanceColor) arr(o.instanceColor.array.subarray(0,o.count*3)); } else if(o.isMesh&&o!==c.terrain){ mix(1); arr(o.geometry.attributes.position.array);} });
-    mix(c.trees?c.trees.length:0); mix(c.rocks?c.rocks.length:0); }
+    c.group.traverse(o=>{ if(lit(o)) return; if(o.isInstancedMesh){ mix(o.count); arr(o.instanceMatrix.array.subarray(0,o.count*16)); if(o.instanceColor) arr(o.instanceColor.array.subarray(0,o.count*3)); } else if(o.isMesh&&o!==c.terrain&&!lit(o)){ mix(1); arr(o.geometry.attributes.position.array);} });
+    for(const q of [...(c.sticks||[]),...(c.stones||[])]){ num(q.x);num(q.z);num(q.y);mix(q.id.length); if(q.mesh) q.mesh.updateMatrix(); for(const v of (q.m||q.mesh.matrix).elements) num(v); }mix(c.trees?c.trees.length:0); mix(c.rocks?c.rocks.length:0); }
   out.chunks=h.toString(16);
   h=2166136261>>>0; for(const k of ['man','wom']){ const ud=_vrm[k].userData; mix(k.length); for(const key of Object.keys(ud).sort()){ const v=ud[key]; mix(key.length); if(Array.isArray(v)){ mix(v.length); for(const it of v){ if(it&&it.geo){ arr(it.geo.attributes.position.array); if(it.geo.index) mix(it.geo.index.count); mix(it.bone?it.bone.length:0);} } } else if(v&&typeof v==='object'&&!(v.isObject3D)){ for(const kk of Object.keys(v).sort()){ const a=v[kk]; if(Array.isArray(a)) for(const it of a){ if(it&&it.geo) arr(it.geo.attributes.position.array);} } } } }
   out.vrm=h.toString(16); out.udkeys=Object.keys(_vrm.man.userData).join(',');

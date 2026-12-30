@@ -6,7 +6,7 @@ for f in manifest.webmanifest icon-192.png icon-512.png icon-maskable-192.png ic
 node "$(dirname "$0")/split_assets.js" "$D"
 cp "$(dirname "$0")/sw.js" "$D/sw.js"
 # 開いたままの人に新しい版を知らせるための番号（patch148 が読む）
-V=$(sed -n "s/.*const GAME_VERSION = '\([0-9.]*\)'.*/\1/p" "$D/index.html" | head -1)
+V=$(sed -n "s/.*const GAME_VERSION *= *[\"']\([0-9.]*\)[\"'].*/\1/p" "$D/index.html" | head -1)
 [ -n "$V" ] || { echo "index.html の版が読めません"; exit 1; }
 B=$(sed -n "s/.*window.__BUILD = '\([0-9a-f]*\)'.*/\1/p" "$D/index.html" | head -1)
 printf '{"version":"%s","build":"%s"}\n' "$V" "$B" > "$D/version.json"

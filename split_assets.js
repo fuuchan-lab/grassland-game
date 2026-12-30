@@ -4,6 +4,11 @@
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const D = process.argv[2], A = path.join(D, 'assets'); fs.mkdirSync(A, {recursive:true});
 const EXT = {'image/png':'png', 'image/jpeg':'jpg'};
+// 配る前に、本体の空白と注釈を取りのぞく（名前と動きは変えない）。端末が読む量と、起動のときに調べる量が減る。
+// esbuild があるときだけ行う（npm i -g esbuild。なければ、そのまま配る）。
+let es = null; try{ es = require('esbuild'); }catch(e){ console.log('esbuild がないので、本体は縮めずに配ります（npm i -g esbuild で縮められます）'); }
+const slim = h=> !es ? h : h.replace(/<script>([\s\S]*?)<\/script>/g, (m, js)=>{
+  const r = es.transformSync(js, {minifyWhitespace:true, minifySyntax:false, minifyIdentifiers:false, charset:'utf8', legalComments:'inline', target:'esnext'}).code; return '<script>' + r.replace(/<\/script/gi, '<\\/script') + '</script>'; });
 function split(file){
   let h = fs.readFileSync(path.join(D, file), 'utf8'); if(h.includes('window.__ASSETS = [')){ console.log(file + ' は分割済み'); return null; }
   const list = [];
@@ -19,7 +24,7 @@ function split(file){
   once(/^const PLAYER_VRM_TEX = (\{.*?\});/, (m, s)=> 'const PLAYER_VRM_TEX = ' + each(JSON.parse(s), (k, v)=> pic('skin_' + k, v)) + ';');
   let core; once(/^const PLAYER_SKINS = \{.*\};?[^\n]*$/, m=>{ core = save('body', 'js', Buffer.from(m + '\n')); return ''; });
   once(/<script type="text\/plain" id="vrm_man"/, m=> `<script src="${core}"></script>\n` + m);
-  return {file, h, list};
+  return {file, h:slim(h), list};
 }
 const out = ['index.html', 'testworld.html'].filter(f=> fs.existsSync(path.join(D, f))).map(split).filter(Boolean);
 if(out.length){
