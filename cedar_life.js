@@ -348,12 +348,12 @@ function owlVoice(c, out, t0, cry, amp){                                  // 鳴
     os.connect(gn); gn.connect(dest || out); os.start(t); os.stop(t + d + .05); return os;
   };
   if(!cry){
-    for(const [at, d] of [[0, .3], [.45, .65]]) for(const [k, g] of [[1, .72], [2, .2], [3, .06]]) tone('sine', at, d, [370*k, 340*k, 325*k], g);
+    for(const [at, d] of [[0, .42], [.7, .95]]) for(const [k, g] of [[1, .72], [2, .2], [3, .06]]) tone('sine', at, d, [370*k, 340*k, 325*k], g);
     return;
   }
-  const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1900; bp.Q.value = .8; bp.connect(out);
-  const lfo = c.createOscillator(), depth = c.createGain(); lfo.frequency.value = 38; depth.gain.value = 170; lfo.connect(depth); lfo.start(t0); lfo.stop(t0 + .8);     // しわがれた震え
-  for(const [f, g] of [[1, .75], [1.49, .4]]) depth.connect(tone('sawtooth', 0, .7, [950*f, 1750*f, 1250*f, 700*f], g, bp).frequency);
+  const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 850; bp.Q.value = .8; bp.connect(out);
+  const lfo = c.createOscillator(), depth = c.createGain(); lfo.frequency.value = 30; depth.gain.value = 70; lfo.connect(depth); lfo.start(t0); lfo.stop(t0 + .95);     // しわがれた震え
+  for(const [f, g] of [[1, .75], [1.49, .4]]) depth.connect(tone('sawtooth', 0, .85, [420*f, 720*f, 540*f, 300*f], g, bp).frequency);
 }
 function owlHoot(o, cry){
   const s = Snd.ctxGet && Snd.ctxGet(); if(!s || s.ctx.state === 'suspended' || s.master.gain.value === 0) return;
