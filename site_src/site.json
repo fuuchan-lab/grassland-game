@@ -1,5 +1,5 @@
 {
- "base": "https://www.doitmyself.net/reimei/",
+ "base": "https://reimei.doitmyself.net/info/",
  "game": "https://reimei.doitmyself.net/",
  "pages": ["index", "guide", "zukan", "privacy", "terms"],
  "ja": {

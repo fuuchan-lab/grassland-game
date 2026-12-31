@@ -6,10 +6,10 @@ Three.js (r128) で作った、1ファイル完結の3Dブラウザゲームで�
 `index.html` をブラウザで開きます（three.js を cdnjs から読むのでネット接続が必要）。`#seed=32` のように URL に付けると、同じ世界に入れます。
 
 ## 公開
-公開先は https://reimei.doitmyself.net/ （GitHub Pages、`gh-pages` ブランチ）。`gh-pages` には `index.html` `testworld.html` `CNAME` `.nojekyll` を置きます。
+公開先は https://reimei.doitmyself.net/ （GitHub Pages、`gh-pages` ブランチ）。`gh-pages` には `index.html` `testworld.html` `CNAME` `.nojekyll` と紹介サイト `info/` を置きます。
 - `CNAME`（中身は `reimei.doitmyself.net`）を消すと、独自ドメインが外れます。公開のたびに必ず残してください。
 - ドメインを変えるときは、旧ドメインに `move/` の引っ越しページを置く（端末内のセーブが新しいドメインへ移る。手順は `move/README.md`）。
-- ゲーム紹介・遊び方・プライバシーポリシー・利用規約は https://www.doitmyself.net/reimei/ （WordPress とは別の独立した HTML。元ファイルは `site/`、GitHub の `main` から `server/reimei/` の中継で配信する。タイトル画面からリンク、patch121）。扱う情報や接続先、権限を変えたら、内容と最終更新日も直します。
+- ゲーム紹介・遊び方・プライバシーポリシー・利用規約は https://reimei.doitmyself.net/info/ （WordPress とは別の独立した HTML。元ファイルは `site/`、`gh-pages` の `info/` に置く。タイトル画面からリンク、patch121）。扱う情報や接続先、権限を変えたら、内容と最終更新日も直します。
 
 ## ビルド（index.html の作り方）
 `index.html` は生成物です。土台の `index_before_v1_6.html` に、`patch10.js` 〜 `patchNN.js` を番号順に当てて作ります。
@@ -38,7 +38,7 @@ Three.js (r128) で作った、1ファイル完結の3Dブラウザゲームで�
 - **言語**（`i18n_life.js`、保存キー `grass_lang`）: 画面の文字・メッセージ・バッグ・HUD などを辞書で英語に置き換える。辞書にない文章（村人の会話・本・クエスト・キャンバスに描いた文字）は日本語のまま。日本語に戻すと元の文字に戻る。辞書は `EXACT`（文字列まるごと）と `SUB`（一部）。
 - **画面**（`touch_life.js`、保存キー `grass_ui` = `pc` | `phone`）: 「横画面のPC用」は今までどおり。「縦画面のスマホ用」は、左下のスティックで歩き（大きく倒すとダッシュ）、右側をなぞって見回し、右下に攻撃・ジャンプ・調べる(F)・必殺技(R)、右上にバッグ・地図・一時停止・音、下にスロット 1〜5・G・T のボタンが出る。キーボード・マウスと同じイベントを送るだけなので、ゲーム本体の処理は PC と同じ。タッチ端末で初めて開いたときは、スマホ用になる。
 
-## 紹介サイト（site/ → https://www.doitmyself.net/reimei/）
+## 紹介サイト（site/ → https://reimei.doitmyself.net/info/）
 `site/` の html と `site/theme/` は生成物。直接直さず、`site_src/` を直して作り直す。
 ```
 python3 site_src/build.py      （Windows は  py site_src/build.py）
@@ -51,8 +51,8 @@ python3 site_src/build.py      （Windows は  py site_src/build.py）
 | 文章 | `site_src/pages/ja/` と `site_src/pages/en/` | そのページ |
 | 生物図鑑 | `site_src/zukan.json`（日英が並ぶ）、絵は `site/img/zukan/` | `zukan.html` と `en/zukan.html` |
 
-- サーバーへのアップロードは不要。作り直した `site/` を `main` に入れると、約5分で https://www.doitmyself.net/reimei/ に反映される。
-- バリューサーバーの `reimei` フォルダーに置くのは `server/reimei/` の `.htaccess` と `_gh.php` だけ（URL を変えずに GitHub の中身を返す中継）。
+- 公開するには、作り直した `site/`（`.htaccess` 以外）を `gh-pages` の `info/` にコピーして push する。
+- 旧 https://www.doitmyself.net/reimei/ は `server/redirect/.htaccess`（バリューサーバー）で転送する。
 - 日本語の文章を直したら、`pages/en/` の同じ所も直す。プライバシーポリシーと利用規約の英文は `pages/en/` が元で、日本語ページの下にも自動で入る。
 - 見出しに新しい漢字を使うときは `pip install fonttools brotli` をしておくと、見出しの書体も自動で作り直される。日本語の見出しは筆文字の Yuji Syuku、英字は Zen Antique（どちらも SIL OFL 1.1、`site_src/theme/font/`）。書体を替えるときは `heading-source.woff2` を差し替えて作り直す。
 - モチーフ: 黎明・冒険・日本・和の心・魂。考え方は `theme.css` の先頭に書いてある。

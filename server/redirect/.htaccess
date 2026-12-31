@@ -1,0 +1,4 @@
+# 紹介サイトは https://reimei.doitmyself.net/info/ に移った。バリューサーバーの reimei フォルダーに置く。
+<IfModule mod_alias.c>
+RedirectMatch 301 ^/reimei/?(.*)$ https://reimei.doitmyself.net/info/$1
+</IfModule>

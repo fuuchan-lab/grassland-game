@@ -1,8 +1,0 @@
-# https://www.doitmyself.net/reimei/ の中身は GitHub (fuuchan-lab/grassland-game の main/site/) にある。
-# サーバーに置くのは、この .htaccess と _gh.php の2つだけ。
-<IfModule mod_rewrite.c>
-RewriteEngine On
-RewriteBase /reimei/
-RewriteRule ^_gh\.php$ - [L]
-RewriteRule ^(.*)$ _gh.php?p=$1 [L]
-</IfModule>
