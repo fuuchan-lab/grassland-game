@@ -340,16 +340,25 @@ function makeOwl(x, z, grove){
   const o = {g, head, wings, legs, eyeMat, glows, kind:'owl', name:'イービルオウル', hp:OWL_HP, maxHp:OWL_HP, x, y, z, h:0, grove:grove || null, hx:x, hz:z, state:'circle', t:0, cd:4, ang:Math.random()*6.283, ph:Math.random()*6, hoot:3, held:0, dead:false, deadT:0, flash:0, kb:null, barT:0, baseScale:1.35, gone:false};
   g.position.set(x, y, z); scene.add(g); owls.push(o); return o;
 }
-function owlHoot(o, low){                                                  // ホー、ホー
-  const s = Snd.ctxGet && Snd.ctxGet(); if(!s || s.ctx.state === 'suspended' || s.master.gain.value === 0) return;
-  const v = Math.max(0, 1 - Math.hypot(o.x - player.pos.x, o.z - player.pos.z)/60); if(v <= .02) return;
-  const c = s.ctx, f = low ? 210 : 300;
-  for(const [at, d] of [[0, .28], [.42, .55]]){
-    const t = c.currentTime + at, os = c.createOscillator(), gn = c.createGain();
-    os.type = 'sine'; os.frequency.setValueAtTime(f*1.08, t); os.frequency.exponentialRampToValueAtTime(f, t + d);
-    gn.gain.setValueAtTime(.001, t); gn.gain.linearRampToValueAtTime(.5*v*v, t + .06); gn.gain.exponentialRampToValueAtTime(.001, t + d);
-    os.connect(gn); gn.connect(s.master); os.start(t); os.stop(t + d + .05);
+function owlVoice(c, out, t0, cry, amp){                                  // 鳴き声。普段は丸い「ホー、ホー」、襲うとき・痛いときは鋭い「ギャアーッ」
+  const tone = (type, at, d, pts, peak, dest)=>{
+    const t = t0 + at, os = c.createOscillator(), gn = c.createGain();
+    os.type = type; os.frequency.setValueAtTime(pts[0], t); for(let i=1;i<pts.length;i++) os.frequency.exponentialRampToValueAtTime(pts[i], t + d*i/(pts.length - 1));
+    gn.gain.setValueAtTime(.001, t); gn.gain.linearRampToValueAtTime(peak*amp, t + .05); gn.gain.setValueAtTime(peak*amp, t + d*.7); gn.gain.exponentialRampToValueAtTime(.001, t + d);
+    os.connect(gn); gn.connect(dest || out); os.start(t); os.stop(t + d + .05); return os;
+  };
+  if(!cry){
+    for(const [at, d] of [[0, .3], [.45, .65]]) for(const [k, g] of [[1, .72], [2, .2], [3, .06]]) tone('sine', at, d, [370*k, 340*k, 325*k], g);
+    return;
   }
+  const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1900; bp.Q.value = .8; bp.connect(out);
+  const lfo = c.createOscillator(), depth = c.createGain(); lfo.frequency.value = 38; depth.gain.value = 170; lfo.connect(depth); lfo.start(t0); lfo.stop(t0 + .8);     // しわがれた震え
+  for(const [f, g] of [[1, .75], [1.49, .4]]) depth.connect(tone('sawtooth', 0, .7, [950*f, 1750*f, 1250*f, 700*f], g, bp).frequency);
+}
+function owlHoot(o, cry){
+  const s = Snd.ctxGet && Snd.ctxGet(); if(!s || s.ctx.state === 'suspended' || s.master.gain.value === 0) return;
+  const v = Math.max(0, 1 - Math.hypot(o.x - player.pos.x, o.z - player.pos.z)/85); if(v <= .02) return;
+  owlVoice(s.ctx, s.master, s.ctx.currentTime, cry, Math.min(1, v*1.2));
 }
 const owlHolding = ()=> owls.find(o=> !o.dead && o.state === 'carry') || null;
 function _owlRelease(o){ o.state = 'climb'; o.t = 0; o.cd = 9 + Math.random()*5; fallPeak = null; player.vy = 0; player.onGround = false; }
