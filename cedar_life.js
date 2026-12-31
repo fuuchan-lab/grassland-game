@@ -70,13 +70,14 @@ function shrineNear(x, z, r){
   for(const g of cedarGroves(x, z)) if(Math.abs(x - g.x) < r && Math.hypot(x - g.x, z - g.z) < r) return true;
   return false;
 }
+const SHRINE_SPOTS = [[0,-11.5,13.5,10.5], [0,-25.5,5.4,3.4], [17,9,4.6,6.4], [-8,18,2.2,2], [-12,5,1.2,2.6], [-18,-8,2.8,2.8], [19,-12,2.4,2.4], [0,22,4.2,1.2]];   // [横, 奥行き, 半幅, 半奥行き]
 function shrineClear(x, z, m){                                            // まっすぐの参道と社殿の場所（ここ以外は草と木が生える）
   if(!RUINS_ON) return false;
   for(const g of cedarGroves(x, z)){
     const dx = x - g.x, dz = z - g.z; if(dx > 46 || dx < -46 || dz > 46 || dz < -46) continue;
-    const c = Math.cos(g.yaw), s = Math.sin(g.yaw), lx = Math.abs(dx*c - dz*s), lz = dx*s + dz*c;
-    if(lx < 1.4 + m && lz > -2 && lz < 40 + m) return true;                  // 参道
-    if(lx < 4.4 + m && lz > -9.4 - m && lz < -1.9 + m) return true;            // 拝殿と賽銭箱
+    const c = Math.cos(g.yaw), s = Math.sin(g.yaw), lx = dx*c - dz*s, lz = dx*s + dz*c;
+    if(Math.abs(lx) < 1.4 + m && lz > -2 && lz < 40 + m) return true;        // 参道
+    for(const [a, b, hx, hz] of SHRINE_SPOTS) if(Math.abs(lx - a) < hx + m && Math.abs(lz - b) < hz + m) return true;
   }
   return false;
 }
@@ -188,6 +189,9 @@ function _cdShrineMats(){
     red:L({color:0xc23a22, emissive:0x1c0502}), black:L({color:0x17140f}), gold:L({color:0xd8ae3c, emissive:0x3a2a04}), white:L({color:0xf2efe6, emissive:0x2a2a28, side:THREE.DoubleSide}),
     wood:L({map:grain('#8a6038', 'rgba(50,28,12,.35)', 'rgba(190,150,100,.28)')}), dark:L({map:grain('#4c3320', 'rgba(20,10,4,.4)', 'rgba(130,95,60,.25)')}),
     roof:L({map:grain('#3f5248', 'rgba(10,20,16,.55)', 'rgba(120,150,135,.3)'), side:THREE.DoubleSide}), straw:L({color:0xc8a866}),
+    plaster:L({color:0xece7da, emissive:0x1c1b18, side:THREE.DoubleSide}), paper:L({color:0xf4f0e2, emissive:0x2a2a26}), purple:L({color:0x6a3f8a}),
+    water:L({color:0x5fa8b8, emissive:0x10262a, transparent:true, opacity:.85}), tile:L({map:grain('#565c63', 'rgba(14,16,20,.6)', 'rgba(170,180,190,.35)'), side:THREE.DoubleSide}),
+    signwood:L({color:0x4c3320}), sign:L({map:_bbCanvas(256, 80, c=>{ c.fillStyle = '#d9c9a0'; c.fillRect(0, 0, 256, 80); c.fillStyle = '#1c140a'; c.font = 'bold 54px serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('社務所', 128, 44); })}),
     stone:L({map:speck('#7c7a72', 1500, 70, 160)}), slot:L({color:0x0a0806})};
   return _cdS;
 }
@@ -209,6 +213,11 @@ function buildShrine(g){
     const u0 = i/12*2 - 1, u1 = (i + 1)/12*2 - 1, f = u=> y + .3*Math.pow(Math.abs(u), 3), x0 = u0*w/2, x1 = u1*w/2;
     box(Math.hypot(x1 - x0, f(u1) - f(u0)) + .02, h, d, mat, (x0 + x1)/2, (f(u0) + f(u1))/2, TZ, 0, 0, Math.atan2(f(u1) - f(u0), x1 - x0));
   }
+  const place = (from, x, z, ry, sc, ox, oz, y)=>{                          // from 以降の部品を、(ox,oz) を中心に sc 倍して (x,z) へ置く
+    const M4 = new THREE.Matrix4().compose(new THREE.Vector3(x, y || 0, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), ry), new THREE.Vector3(sc, sc, sc)).multiply(new THREE.Matrix4().makeTranslation(-(ox || 0), 0, -(oz || 0)));
+    for(let i=from;i<parts.length;i++) parts[i].applyMatrix4(M4);
+  };
+  let mark = parts.length;
   // 拝殿: 低い石の基壇、柱、板の壁、切妻の屋根
   box(8.2, .16, 6, M.stone, 0, .08, -6);
   box(7.4, .1, 5.2, M.wood, 0, .2, -6);
@@ -235,25 +244,110 @@ function buildShrine(g){
   add(new THREE.SphereGeometry(.19, 14, 10), M.gold, 0, 2.72, -3.15); box(.2, .025, .03, M.slot, 0, 2.62, -2.99);
   for(let k=0;k<14;k++) cyl(.04, .04, .14, k % 4 < 2 ? M.red : M.white, Math.sin(k*1.4)*.012, 2.45 - k*.125, -3.15);
   for(const x of [-.05, 0, .05]) cyl(.02, .05, .34, M.red, x, .72, -3.15);
+  place(mark, 0, -12, 0, 3, 0, -6); mark = parts.length;
   // 賽銭箱: 上は、すのこ状の桟
   box(1.5, .62, .72, M.wood, 0, .56, -2.55); box(1.4, .02, .62, M.slot, 0, .88, -2.55);
   for(let k=0;k<6;k++) box(1.42, .06, .045, M.dark, 0, .9, -2.83 + k*.112);
   for(const s of [-1,1]){ box(.1, .12, .8, M.dark, s*.75, .9, -2.55); box(.1, .66, .1, M.dark, s*.72, .57, -2.2); box(.12, .05, .03, M.gold, s*.62, .62, -2.18); }
   box(.34, .34, .02, M.gold, 0, .58, -2.18);
+  place(mark, 0, -1.9, 0, 1.6, 0, -2.55, -.4);
   // 石灯籠
   for(const s of [-1,1]) for(const z of LANTERNS){
     cyl(.3, .36, .18, M.stone, s*2.3, .09, z); cyl(.11, .14, .9, M.stone, s*2.3, .63, z); box(.48, .12, .48, M.stone, s*2.3, 1.14, z); box(.34, .34, .34, M.stone, s*2.3, 1.37, z);
     for(let k=0;k<4;k++) box(.17, .17, .02, M.gold, s*2.3 + Math.sin(k*1.5708)*.175, 1.37, z + Math.cos(k*1.5708)*.175, 0, k*1.5708, 0);
     add(new THREE.ConeGeometry(.46, .3, 4), M.stone, s*2.3, 1.69, z, 0, .785, 0); add(new THREE.SphereGeometry(.09, 8, 6), M.stone, s*2.3, 1.9, z);
   }
+  const gable = (w, d, h, rise, over, mat)=>{                              // 切妻屋根（棟は横向き）
+    const run = d/2 + over, a = Math.atan2(rise, run), len = Math.hypot(rise, run);
+    for(const s of [-1,1]) box(w + over*2, .14, len + .1, mat, 0, h + rise/2, s*run/2, s*a, 0, 0);
+    box(w + over*2 + .1, .24, .3, M.dark, 0, h + rise + .05, 0);
+    for(const s of [-1,1]){ const t = new THREE.BufferGeometry(); t.setAttribute('position', new THREE.Float32BufferAttribute([0,0,-d/2, 0,0,d/2, 0,rise*(d/2)/run,0], 3)); t.setAttribute('uv', new THREE.Float32BufferAttribute([0,0, 1,0, .5,1], 2)); t.computeVertexNormals(); add(t, M.plaster, s*w/2, h + .05, 0); }
+  };
+  // 社務所: 白壁と黒い柱、瓦屋根。お守りなどを授ける窓口と、引き戸の玄関
+  mark = parts.length;
+  box(10.4, .35, 6.8, M.stone, 0, .17, 0);
+  box(10, 2.9, 6, M.plaster, 0, 1.8, -.1);
+  for(const x of [-5, -1.6, 1.8, 5]) for(const z of [-3.1, 2.9]) box(.22, 3.05, .22, M.dark, x, 1.85, z);
+  for(const y of [.45, 1.2, 3.25]) box(10.2, .16, .12, M.dark, 0, y, 2.93);
+  box(3.1, 1.35, .06, M.slot, -3.3, 2.05, 2.92);                               // 授与所の窓口
+  box(3.3, .12, .8, M.wood, -3.3, 1.34, 3.25); box(3.5, .08, .9, M.dark, -3.3, 2.95, 3.3, .3, 0, 0);
+  for(let i=0;i<14;i++) box(.13, .2, .08, [M.red, M.white, M.gold, M.purple][i % 4], -4.6 + i*.2, 1.5, 3.35, -.3, 0, 0);
+  for(const x of [-4.3, -3.3, -2.3]) box(.7, .05, .2, M.wood, x, 2.15, 2.98);
+  for(const x of [-.45, .65]){ box(1.05, 2.3, .06, M.wood, x, 1.5, 2.94); for(let k=0;k<4;k++) box(.05, 2.2, .03, M.dark, x - .36 + k*.24, 1.5, 2.99); }      // 引き戸
+  box(2.6, 1.3, .05, M.paper, 3.4, 1.95, 2.93); for(let k=0;k<7;k++) box(.05, 1.35, .04, M.dark, 2.15 + k*.42, 1.95, 2.97); for(const y of [1.6, 2.0, 2.4]) box(2.6, .05, .04, M.dark, 3.4, y, 2.97);      // 障子窓
+  box(1.5, .46, .08, M.signwood, .1, 3.0, 3.06); add(new THREE.PlaneGeometry(1.4, .42), M.sign, .1, 3.0, 3.11);      // 「社務所」の札
+  gable(10, 6, 3.35, 1.9, .9, M.tile);
+  place(mark, 17, 9, -Math.PI/2, 1);
+  // 手水舎: 四本柱の屋根と、石の水盤、ひしゃく
+  mark = parts.length;
+  for(const x of [-1.5, 1.5]) for(const z of [-1, 1]){ cyl(.11, .13, 2.5, M.wood, x, 1.25, z); cyl(.2, .22, .16, M.stone, x, .08, z); }
+  for(const z of [-1, 1]) box(3.3, .16, .14, M.dark, 0, 2.45, z);
+  gable(3, 2, 2.55, .85, .55, M.roof);
+  box(1.9, .5, 1, M.stone, 0, .55, 0); box(1.2, .32, .6, M.stone, 0, .16, 0); box(1.66, .04, .76, M.water, 0, .805, 0);
+  for(const x of [-.5, 0, .5]){ cyl(.07, .06, .1, M.wood, x, .87, .34); box(.03, .03, .55, M.straw, x, .9, .06); }
+  cyl(.035, .035, .7, M.straw, -.85, 1.0, -.2, 0, 0, -1.15);
+  place(mark, -8, 18, Math.PI/2, 1);
+  // 狛犬: 参道の両わき。右は口を開け（阿）、左は閉じる（吽）
+  for(const side of [1, -1]){
+    mark = parts.length;
+    const ball = (r, x, y, z, sx, sy, sz, mat)=>{ const m = add(new THREE.SphereGeometry(r, 10, 8), mat || M.stone, x, y, z); m.scale.set(sx || 1, sy || 1, sz || 1); };
+    box(1.1, .3, 1.2, M.stone, 0, .15, 0); box(.85, .8, .95, M.stone, 0, .7, 0); box(1, .16, 1.1, M.stone, 0, 1.18, 0);
+    ball(.3, 0, 1.5, -.18, 1, .95, 1.15); ball(.26, 0, 1.68, .14, 1, 1.25, .9);
+    for(const x of [-.17, .17]){ cyl(.07, .09, .52, M.stone, x, 1.52, .36); ball(.11, x, 1.3, .42, 1, .6, 1.3); ball(.17, x*1.35, 1.42, -.2, .8, 1, 1.2); }
+    ball(.25, 0, 2.08, .24);
+    for(let k=0;k<11;k++){ const a = k/11*6.283; ball(.11, Math.cos(a)*.23, 2.06 + Math.sin(a)*.22, .15); }
+    box(.22, .1, .16, M.stone, 0, 2.04, .5); box(.2, .07, .15, M.stone, 0, side > 0 ? 1.9 : 1.95, .48, side > 0 ? .3 : 0, 0, 0); if(side > 0) box(.15, .05, .08, M.red, 0, 1.96, .48);
+    for(const x of [-.1, .1]){ ball(.035, x, 2.14, .47, 1, 1, 1, M.black); add(new THREE.ConeGeometry(.07, .16, 4), M.stone, x*1.8, 2.33, .2, 0, 0, -x*3); }
+    for(let k=0;k<3;k++) ball(.11 - k*.02, 0, 1.55 + k*.19, -.52 - k*.02);
+    place(mark, side*3.2, 22, -side*.55, 1);
+  }
+  // 絵馬掛け
+  mark = parts.length;
+  for(const x of [-2, 2]) box(.18, 2.3, .18, M.dark, x, 1.15, 0);
+  box(4.4, .14, .2, M.dark, 0, 2.25, 0); gable(4, .5, 2.33, .25, .2, M.roof);
+  for(let r=0;r<3;r++){ box(4, .07, .06, M.wood, 0, 1.95 - r*.45, 0); for(let k=0;k<13;k++) for(const fz of [.06, -.06]){ const x = -1.75 + k*.29 + rnd(-.03,.03), y = 1.74 - r*.45 + rnd(-.03,.02); box(.23, .16, .025, M.wood, x, y, fz, 0, 0, rnd(-.12,.12)); box(.015, .1, .01, M.red, x, y + .12, fz); } }
+  place(mark, -12, 5, Math.PI/2, 1);
+  // 末社: 小さな社と、小さな赤い鳥居
+  mark = parts.length;
+  box(2.2, .5, 1.9, M.stone, 0, .25, -.6); box(1.4, 1.2, 1.1, M.wood, 0, 1.1, -.8); box(.5, .85, .04, M.dark, 0, 1.0, -.23); box(.06, .06, .04, M.gold, .1, 1.0, -.2);
+  for(const x of [-.65, .65]) cyl(.07, .07, 1.3, M.red, x, 1.15, -.2);
+  { const back = parts.length; gable(1.6, 1.4, 1.75, .7, .3, M.roof); place(back, 0, -.7, 0, 1); }
+  for(const x of [-.75, .75]) cyl(.07, .08, 1.7, M.red, x, .85, 1.3);
+  box(1.9, .12, .12, M.red, 0, 1.4, 1.3); box(2.15, .14, .18, M.black, 0, 1.74, 1.3);
+  place(mark, 19, -12, -Math.PI/2, 1);
+  // 本殿: 拝殿の奥の、高床の社。まわりを玉垣で囲う
+  mark = parts.length;
+  box(6.4, .5, 4.2, M.stone, 0, .25, 0);
+  for(const x of [-2, 0, 2]) for(const z of [-1.2, 1.2]) cyl(.14, .14, 1.3, M.red, x, 1.1, z);
+  box(4.8, .2, 3.2, M.wood, 0, 1.7, 0); box(4.2, 2, 2.5, M.wood, 0, 2.8, -.1); box(1.3, 1.7, .05, M.dark, 0, 2.65, 1.17); box(.1, .1, .05, M.gold, .2, 2.65, 1.22);
+  for(const x of [-2.15, -.75, .75, 2.15]) cyl(.11, .11, 2.1, M.red, x, 2.85, 1.25);
+  gable(4.4, 2.8, 3.85, 1.5, .7, M.roof);
+  for(const s of [-1,1]) for(const t of [-1,1]) box(.12, 1.3, .14, M.dark, s*2.75, 5.75, t*.24, t*.6, 0, 0);
+  for(const x of [-1.4, 0, 1.4]) cyl(.13, .13, .9, M.gold, x, 5.55, 0, Math.PI/2);
+  for(const z of [-2.8, 2.8]){ for(let x=-4.8; x<=4.81; x+=.4) box(.14, .95, .1, M.red, x, .48, z); box(9.8, .1, .14, M.red, 0, .85, z); }
+  for(const x of [-4.8, 4.8]){ for(let z=-2.4; z<=2.41; z+=.4) box(.1, .95, .14, M.red, x, .48, z); box(.14, .1, 5.6, M.red, x, .85, 0); }
+  place(mark, 0, -25.5, 0, 1);
+  // 御神木: ひときわ太い杉に、注連縄と紙垂
+  { const C = _cdAssets();
+    mark = parts.length;
+    add(C.trunk.clone(), C.barkMat, 0, 0, 0).scale.set(1.35, 32, 1.35);
+    for(const [geo, mat] of [[C.crown, C.leafMat], [C.core, C.coreMat]]) add(geo.clone(), mat, 0, 0, 0).scale.set(34, 32, 34);
+    add(new THREE.TorusGeometry(1.3, .14, 8, 24), M.straw, 0, 2.1, 0, Math.PI/2);
+    for(let k=0;k<6;k++){ const a = k/6*6.283; for(let j=0;j<3;j++) box(.2, .24, .02, M.white, Math.sin(a)*1.47 + Math.cos(a)*(j % 2 ? .08 : -.05), 1.85 - j*.22, Math.cos(a)*1.47 - Math.sin(a)*(j % 2 ? .08 : -.05), 0, a, 0); }
+    for(let k=0;k<16;k++){ const a = k/16*6.283; box(.1, .7, .1, M.wood, Math.sin(a)*2.5, .35, Math.cos(a)*2.5, 0, a, 0); box(.98, .08, .06, M.wood, Math.sin(a + .196)*2.46, .55, Math.cos(a + .196)*2.46, 0, a + .196, 0); }
+    place(mark, -18, -8, 0, 1);
+  }
   const grp = _cdMerge(parts); grp.position.set(g.x, heightAt(g.x, g.z), g.z); grp.rotation.y = g.yaw;
   // ぶつかる所（木の幹と同じ扱い）
   const c = Math.cos(g.yaw), s = Math.sin(g.yaw), col = [], put = (lx, lz, r, h)=>{ const x = g.x + lx*c + lz*s, z = g.z - lx*s + lz*c; col.push({x, z, r, gy:heightAt(x, z), sc:h/3.7, ys:1, shrine:true, cedar:true}); };
   for(const sx of [-2.1, 2.1]){ put(sx, TZ, .24, 4); for(const z of LANTERNS) put(sx*1.095, z, .28, 1.9); }
-  for(let x=-3.4; x<=3.4; x+=.68) put(x, -8.3, .36, 3.4);
-  for(let z=-7.6; z<=-3.7; z+=.65){ put(-3.4, z, .34, 3.4); put(3.4, z, .34, 3.4); }
-  for(let x=-2.9; x<=-1.6; x+=.62){ put(x, -3.7, .34, 3.4); put(-x, -3.7, .34, 3.4); }
-  for(const x of [-.45, 0, .45]) put(x, -2.55, .38, 1);
+  const wall = (x0, z0, x1, z1, r, h)=>{ const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0)/(r*1.4))); for(let i=0;i<=n;i++) put(x0 + (x1 - x0)*i/n, z0 + (z1 - z0)*i/n, r, h); };
+  wall(-10.2, -18.9, 10.2, -18.9, 1.1, 10); wall(-10.2, -18.9, -10.2, -5.2, 1.1, 10); wall(10.2, -18.9, 10.2, -5.2, 1.1, 10); wall(-10.2, -4.9, 10.2, -4.9, 1.1, 10);      // 拝殿
+  wall(-.8, -1.9, .8, -1.9, .65, 1.6);                                        // 賽銭箱
+  wall(15.4, 4.8, 15.4, 13.2, 1.6, 3.4); wall(18.6, 4.8, 18.6, 13.2, 1.6, 3.4);      // 社務所
+  put(-8, 18, 1.05, 1); put(-12, 3.6, .5, 2.2); put(-12, 5, .5, 2.2); put(-12, 6.4, .5, 2.2); put(19, -12, .9, 1.7); put(-18, -8, 2.5, 8);
+  for(const x of [-3.2, 3.2]) put(x, 22, .62, 2.4);
+  wall(-4.8, -22.7, 4.8, -22.7, .4, 1); wall(-4.8, -28.3, 4.8, -28.3, .4, 1); wall(-4.8, -28.3, -4.8, -22.7, .4, 1); wall(4.8, -28.3, 4.8, -22.7, .4, 1);
   return {grp, col};
 }
 function buildChunkShrine(cx, cz){                                        // 中心がこの区画にある神社
@@ -416,24 +510,27 @@ function updateOwl(o, dt, t){
     const cx = inWood && d < 70 ? px : (home ? home.x : o.hx), cz = inWood && d < 70 ? pz : (home ? home.z : o.hz);
     o.ang += dt*.55; tx = cx + Math.cos(o.ang)*14; tz = cz + Math.sin(o.ang)*14; ty = heightAt(tx, tz) + 7 + Math.sin(o.ang*2.3)*1.2; speed = 8.5;
     flap = Math.sin(t*.7 + o.ph) > .1 ? 1 : .18;                            // ときどき羽ばたき、あとは滑空
-    if(o.cd <= 0 && inWood && d < 26 && !pstat.dead && !ride.horse && !owlHolding() && !shrineNear(px, pz, 4)){ o.state = 'swoop'; o.t = 0; o.aim = new THREE.Vector3(px, P.y, pz); owlHoot(o, true); }
+    if(night && o.cd <= 0 && inWood && d < 26 && !pstat.dead && !ride.horse && !owlHolding() && !shrineNear(px, pz, 4)){ o.state = 'swoop'; o.t = 0; o.aim = new THREE.Vector3(px, P.y, pz); owlHoot(o, true); }
   } else if(o.state === 'swoop'){
+    if(!night){ o.state = 'climb'; o.t = 0; o.cd = 4; }
     if(Math.hypot(o.aim.x - o.x, o.aim.z - o.z) > 4.5 && o.t < 1.6) o.aim.set(px, P.y, pz);      // 近づいたら狙いを固定（横へ走ればかわせる）
     tx = o.aim.x; ty = o.aim.y + .75; tz = o.aim.z; speed = 13; flap = .25; pitch = .35;
     const dd = Math.hypot(px - o.x, P.y + .75 - o.y, pz - o.z);
-    if(dd < 1.5 && !pstat.dead && !ride.horse){
+    if(night && dd < 1.5 && !pstat.dead && !ride.horse){
       o.state = 'carry'; o.t = 0; o.held = 0; pstat.inv = 0; hurtPlayer(OWL_GRAB, o); kbT = 0; player.vy = 0;
     } else if(o.t > 3.5 || Math.hypot(tx - o.x, ty - o.y, tz - o.z) < .8 || o.y < heightAt(o.x, o.z) + 1.2){ o.state = 'climb'; o.t = 0; o.cd = 5 + Math.random()*4; }
   } else if(o.state === 'carry'){
     tx = o.x + Math.sin(o.h)*8; tz = o.z + Math.cos(o.h)*8; ty = heightAt(o.x, o.z) + 9.6; speed = 5; flap = 1.7;
-    if(o.t > 2.8 || pstat.dead || ride.horse || bagOpen) _owlRelease(o);
+    if(o.t > 2.8 || !night || pstat.dead || ride.horse || bagOpen) _owlRelease(o);
   } else {                                                                // 上昇して離れる
     tx = o.x + Math.sin(o.h)*10; tz = o.z + Math.cos(o.h)*10; ty = heightAt(o.x, o.z) + 10; speed = 9; flap = 1.4; pitch = -.3;
     if(o.t > 1.8) o.state = 'circle';
   }
+  if(home && o.state !== 'swoop' && o.state !== 'carry' && Math.hypot(o.x - home.x - Math.sin(home.yaw)*-12, o.z - home.z - Math.cos(home.yaw)*-12) < 19) ty = Math.max(ty, home.y + 19);      // 拝殿の上は高く越える
   const dx = tx - o.x, dy = ty - o.y, dz = tz - o.z, L = Math.hypot(dx, dy, dz) || 1, st = Math.min(L, speed*dt);
   o.x += dx/L*st; o.z += dz/L*st; o.y += o.state === 'carry' || o.state === 'climb' ? Math.max(-speed*dt, Math.min(speed*dt*.8, dy)) : dy/L*st;
   if(o.state !== 'carry' && Math.hypot(dx, dz) > .3){ let da = Math.atan2(dx, dz) - o.h; da = Math.atan2(Math.sin(da), Math.cos(da)); o.h += da*Math.min(1, dt*5); o.roll = Math.max(-.5, Math.min(.5, -da*1.2)); } else o.roll = 0;
+  if(home){ const R = home.r*.85, ex = o.x - home.x, ez = o.z - home.z, e = Math.hypot(ex, ez); if(e > R){ o.x = home.x + ex/e*R; o.z = home.z + ez/e*R; } }      // 森からは出ない
   o.y = Math.max(o.y, heightAt(o.x, o.z) + 1);
   if(o.state === 'carry'){                                                // つかまれている: 足の下にぶら下がる
     P.set(o.x, Math.max(o.y - 1.55, heightAt(o.x, o.z) + EYE), o.z); player.vy = 0; player.onGround = false; kbT = 0; fallPeak = null;
