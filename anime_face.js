@@ -45,20 +45,35 @@ function _anDepth(e, x, y, z){
   const g = t=> t < 1 ? (1 - t*t)*(1 - t*t) : 0, fx = 1 - Math.max(0, Math.min(1, (Math.abs(x) - .045)/.04));
   return z + w*(.0085*g(Math.abs(y - e.cy)/.05)*fx - .0042*g(Math.abs(y - e.cy + .05)/.024)*g(Math.abs(x)/.04) + .0028*g(Math.hypot(x/.011, (y - e.cy + .027)/.012)));
 }
-// 口: 女性は小さく開いた笑み（口の中と舌）、男性は口角の上がった一本線。zAt(x) は口の高さの顔の表面
-function _anMouth(ly, zAt, fem){
-  const N = 14, hw = fem ? .0182 : .019, parts = [];
-  const strip = (color, lift, top, bot, half)=>{ const pos = [], idx = [];
-    for(let k=0;k<=N;k++){ const u = k/N*2 - 1, x = u*half; pos.push(x, top(u), zAt(x) + lift, x, bot(u), zAt(x) + lift); }
-    for(let k=0;k<N;k++){ const a = k*2; idx.push(a, a+1, a+2, a+2, a+1, a+3); }
+// 口: ふだんは閉じた一本線（右の端が少し上がる）。開くと、上がほぼまっすぐで下が丸い形。pts は顔の肌の点 [x,y,z]、ly は口の高さ
+function _anMouthZ(pts, ly){
+  const near = pts.filter(p=> p[2] > .025 && Math.abs(p[0]) < .05 && Math.abs(p[1] - ly) < .045);
+  return (x, y)=>{ let w = 0, z = 0; for(const p of near){ const d = (p[0]-x)*(p[0]-x) + (p[1]-y)*(p[1]-y) + 4e-6, k = 1/(d*d*d); w += k; z += p[2]*k; } return w ? z/w : .08; };
+}
+function _anMouth(ly, zAt, open){
+  const N = 16, hw = .0265, parts = [];
+  const strip = (color, lift, top, bot, half, rows)=>{ const pos = [], idx = [], R = rows || 1;
+    for(let k=0;k<=N;k++){ const u = k/N*2 - 1, x = u*half, t = top(u), b = bot(u); for(let j=0;j<=R;j++){ const y = t + (b - t)*j/R; pos.push(x, y, zAt(x, y) + lift); } }
+    for(let k=0;k<N;k++) for(let j=0;j<R;j++){ const a = k*(R+1) + j; idx.push(a, a+1, a+R+1, a+R+1, a+1, a+R+2); }
     parts.push({pos, idx, color}); };
-  const smile = u=> ly + .0048*u*u - .0007;
-  if(fem){
-    const low = u=> smile(u) - .0122*Math.pow(Math.max(0, 1 - u*u), .7);
-    strip(0x7a2630, .0017, smile, low, hw*.86);
-    strip(0xf2828a, .0021, u=> low(u*.6) + .005*Math.max(0, 1 - u*u), u=> low(u*.6) + .0002, hw*.52);
+  const thick = (u, t)=> t*(1 - u*u*.75);
+  if(open){
+    const top = u=> ly + .0058 + .0007*u + .0006*u*u, low = u=> top(u) - .0222*Math.pow(Math.max(0, 1 - u*u), .62);
+    strip(0x8e2a34, .0022, top, low, hw, 8);
+    strip(0xf2848c, .0027, u=> low(u*.62) + .0062*Math.max(0, 1 - u*u), u=> low(u*.62) + .0004, hw*.62, 3);
+    strip(0x5a2028, .0031, u=> top(u) + thick(u, .0009), u=> top(u) - thick(u, .0007), hw);
+    strip(0x8a3a3c, .0031, u=> low(u) + thick(u, .0007), u=> low(u) - thick(u, .0004), hw);
+  }else{
+    const line = u=> ly + .0022*u*u - .0006 + .0022*Math.pow(Math.max(0, u), 3);
+    strip(0x5a2028, .0026, u=> line(u) + thick(u, .0009) + .00015, u=> line(u) - thick(u, .0008) - .00015, hw);
   }
-  strip(0x5a2028, .0024, u=> smile(u) + .001*(1 - u*u*.6), u=> smile(u) - .0007*(1 - u*u*.6), hw);
   return parts;
+}
+// 口の開け閉め（村人・巫女）: ふだんは閉じ、手を振るあいだは開き、話すあいだは開け閉めする
+function _anMouthSet(o, wave){
+  let M = o._mouth;
+  if(!M){ M = o._mouth = {open:[], shut:[], on:false}; o.g.traverse(n=>{ if(!n.isMesh || !n.material) return; if(n.material.name === 'anOpen') M.open.push(n); else if(n.material.name === 'anShut') M.shut.push(n); }); }
+  const on = !!wave || (!!o.talking && Math.sin(performance.now()*.019 + (o.ph || 0)) > -.25);
+  for(const m of M.open) m.visible = on; for(const m of M.shut) m.visible = !on;
 }
 function _anMouthMat(c){ const col = new THREE.Color(c); return new THREE.MeshLambertMaterial({color:col, emissive:col.clone().multiplyScalar(.35), side:THREE.DoubleSide, polygonOffset:true, polygonOffsetFactor:-4, polygonOffsetUnits:-4}); }

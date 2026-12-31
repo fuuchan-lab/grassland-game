@@ -87,16 +87,21 @@ rep("if(/Face_00_SKIN|FaceMouth/.test(o.nm) && dir > 0){", "if(dir > 0) p.setZ(v
 // 口（村人）
 { const a = t.indexOf("      const N = 12, lp = [], li = [];\n      for(let k=0;k<=N;k++){ const u = k/N*2 - 1, x = u*lw*.92"), m = "polygonOffsetFactor:-3, polygonOffsetUnits:-3}));\n", b = t.indexOf(m, a);
   if(a < 0 || b < 0 || b - a > 900) throw new Error('FAIL patch184 vrm mouth');
-  t = t.slice(0, a) + "      for(const q of _anMouth(ly + bend(0), x=> zAt(x*.6), fem)) push(face, q.pos, q.idx, _anMouthMat(q.color));\n" + t.slice(b + m.length); }
+  t = t.slice(0, a) + "      const skin = verts(face).map(v=> [p.getX(v), p.getY(v), p.getZ(v)]), zf = _anMouthZ(skin, ly); for(const open of [false, true]) for(const q of _anMouth(ly + bend(0), zf, open)) push(face, q.pos, q.idx, Object.assign(_anMouthMat(q.color), {name:open ? 'anOpen' : 'anShut'}));\n" + t.slice(b + m.length); }
 // 口（プレイヤー）
 { const a = t.indexOf("  // 閉じた口の線（両はしが細くなる、平らな一本線）"), m = "line.name = 'mouthLine'; rig.by.head.add(line); rig.mouthLine = line;", b = t.indexOf(m, a);
   if(a < 0 || b < 0 || b - a > 1400) throw new Error('FAIL patch184 player mouth');
-  t = t.slice(0, a) + `  // 閉じた口のかわりに、アニメ調の口を描く
-  const zAt = x=>{ let z = -9, bd = 9; all.forEach((v, n)=>{ if(!lip.has(key(v))) return; const d = Math.abs(shut[n*3] - x*.6); if(d < bd){ bd = d; z = shut[n*3+2]; } }); return z; };
+  t = t.slice(0, a) + `  // 閉じた口のかわりに、アニメ調の口を描く（プレイヤーはいつも閉じている）
+  const at = new Map(); all.forEach((v, n)=> at.set(v, n));
+  const zf = _anMouthZ(face.map(v=>{ const n = at.get(v); return n === undefined ? [base[v*3], base[v*3+1], base[v*3+2]] : [shut[n*3], shut[n*3+1], shut[n*3+2]]; }), ly);
   rig.root.updateMatrixWorld(true); const hp = rig.by.head.getWorldPosition(new THREE.Vector3()), rp = rig.root.getWorldPosition(new THREE.Vector3()); hp.sub(rp);
   const line = new THREE.Group();
-  for(const q of _anMouth(ly, zAt, !!D.nb)){ const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(q.pos, 3)); lg.setIndex(q.idx); lg.translate(-hp.x, -hp.y, -hp.z); lg.computeVertexNormals(); line.add(new THREE.Mesh(lg, _anMouthMat(q.color))); }
+  for(const q of _anMouth(ly, zf, false)){ const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(q.pos, 3)); lg.setIndex(q.idx); lg.translate(-hp.x, -hp.y, -hp.z); lg.computeVertexNormals(); line.add(new THREE.Mesh(lg, _anMouthMat(q.color))); }
   ` + t.slice(b); }
 // 口のまわりに影の輪ができないように、法線は整えたもののままにする
 rep("    nShut.set([m.x, m.y, m.z], n*3);\n", "");
+// 口の開け閉め
+rep("const m = new THREE.Mesh(a.geo, a.mat); m.frustumCulled = false; b.add(m);", "const m = new THREE.Mesh(a.geo, a.mat); m.frustumCulled = false; if(a.mat.name === 'anOpen') m.visible = false; b.add(m);");
+rep("function _vrmPose(o, sw, wave, want){", "function _vrmPose(o, sw, wave, want){\n  _anMouthSet(o, wave);");
+rep("function updateMikos(dt){", "function updateMikos(dt){\n  for(const m of mikos) m.talking = !!(_mk.el && _mk.el.style.display !== 'none') && Math.hypot(m.x - player.pos.x, m.z - player.pos.z) < 4;");
 fs.writeFileSync(f, t); console.log('OK');
