@@ -1,0 +1,428 @@
+// ===== 針葉樹の森・神社・イービルオウル（patch181 が index.html に差し込む）=====
+// 針葉樹の森はスギを参考にした: まっすぐな赤褐色の幹（縦に細長く裂ける樹皮）、上のほうに円すい形の濃い緑の葉。
+// 森の中心には神社（明神鳥居・石の参道・拝殿・賽銭箱・鈴と注連縄・石灯籠）。
+const CEDAR_P = .2, PRECINCT = 30, PRECINCT_EDGE = 38, PRECINCT_RISE = 2.6, _cdCells = new Map();
+let _cdStart, _cdA = null;
+const _cdNb = new Map();
+
+// ---- 場所 ----
+function _cdSiteOK(x, z, r){
+  if(riverLat(x, z) < RIVER_W + 24 || seaD(x, z) > -SAND_W - r) return false;
+  const y = heightBase(x, z); if(y < WATER + 1.2 || y > 26) return false;
+  let lo = y, hi = y, sum = 0;                                            // 境内のまわりが、あまり起伏の大きくない土地
+  for(let k=0;k<12;k++){ const a = k*.5236; for(const d of [18, PRECINCT_EDGE]){ const h = heightBase(x + Math.cos(a)*d, z + Math.sin(a)*d); lo = Math.min(lo, h); hi = Math.max(hi, h); if(d === PRECINCT_EDGE) sum += h; } }
+  if(hi - lo > 6.5 || sum/12 - lo > 2.2 || lo < WATER + .4 || relief(x, z, true) > 4) return false;
+  if(Math.hypot(x - SPAWN.x, z - SPAWN.z) < r + 40 || Math.hypot(x - RUIN.x, z - RUIN.z) < r + 40) return false;
+  if(ruinsNear(x, z).some(u=> Math.hypot(x - u.x, z - u.z) < r + 26)) return false;
+  for(const p of pondsNear(x, z)) if(pondD(p, x, z) < p.r + 30) return false;
+  // 集落・遺跡・竹林は、生成せずに「候補の場所」だけを見て避ける（地形の高さの計算から呼ばれるので、呼び合いを避ける）
+  const ccx = Math.floor(x/CELL), ccz = Math.floor(z/CELL);
+  for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++){
+    const cx = ccx + i, cz = ccz + j, near = (k, d)=> Math.hypot(x - (cx + .2 + cellRand(cx, cz, k + 1)*.6)*CELL, z - (cz + .2 + cellRand(cx, cz, k + 2)*.6)*CELL) < d;
+    const v = _vilSeed(cx, cz); if(v && Math.hypot(x - v.px, z - v.pz) < r*.5 + 95) return false;
+    if(cellRand(cx, cz, 100) < .3 && Math.hypot(x - (cx + .18 + cellRand(cx, cz, 101)*.64)*CELL, z - (cz + .18 + cellRand(cx, cz, 102)*.64)*CELL) < r + 28) return false;
+    if(cellRand(cx, cz, 320) < .3 && near(321, r + 40)) return false;
+  }
+  return true;
+}
+function _cdMake(x, z, r){
+  let sum = 0; for(let k=0;k<12;k++){ const a = k*.5236; sum += heightBase(x + Math.cos(a)*PRECINCT_EDGE, z + Math.sin(a)*PRECINCT_EDGE); }
+  return {x, z, r, id:Math.round(x) + ',' + Math.round(z), y:sum/12 + PRECINCT_RISE, yaw:cellRand(Math.round(x), Math.round(z), 612)*6.283};      // 境内は、まわりより一段高い
+}
+function cedarStart(){                                                    // はじまりの場所から歩いて行ける所に、必ず1つ
+  if(_cdStart !== undefined) return _cdStart;
+  _cdStart = null;
+  for(let i=0;i<1500 && !_cdStart;i++){
+    const a = cellRand(9, 5, 600 + i*2)*6.283, d = 150 + cellRand(9, 5, 601 + i*2)*(i < 600 ? 250 : 800), x = SPAWN.x + Math.cos(a)*d, z = SPAWN.z + Math.sin(a)*d, r = i < 600 ? 72 : 60;
+    if(_cdSiteOK(x, z, r)) _cdStart = _cdMake(x, z, r);
+  }
+  return _cdStart;
+}
+function cellCedar(cx, cz){
+  const key = cx + ',' + cz; if(_cdCells.has(key)) return _cdCells.get(key);
+  let g = null; const R = k => cellRand(cx, cz, 620 + k);
+  if(R(0) < CEDAR_P){
+    const r = 62 + R(1)*16, x = (cx + .3 + R(2)*.4)*CELL, z = (cz + .3 + R(3)*.4)*CELL;
+    const s = cedarStart();
+    if(!(s && Math.hypot(x - s.x, z - s.z) < s.r + r + 30) && _cdSiteOK(x, z, r)) g = _cdMake(x, z, r);
+  }
+  _cdCells.set(key, g); return g;
+}
+function cedarGroves(x, z){                                                // まわりの森（区画ごとに覚えておく）
+  const ccx = Math.floor(x/CELL), ccz = Math.floor(z/CELL), key = ccx*4194304 + ccz;
+  let out = _cdNb.get(key); if(out) return out;
+  out = []; const s0 = cedarStart(); if(s0) out.push(s0);
+  for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++){ const g = cellCedar(ccx + i, ccz + j); if(g) out.push(g); }
+  _cdNb.set(key, out); return out;
+}
+function cedarAt(x, z){                                                   // 針葉樹の濃さ 0〜1
+  if(!RUINS_ON) return 0;
+  let m = 0;
+  for(const g of cedarGroves(x, z)){
+    const q = Math.hypot(x - g.x, z - g.z); if(q > g.r*1.35) continue;
+    const d = q/g.r*(1 + (fbm(x*.05, z*.05, 2) - .5)*.5); if(d < 1) m = Math.max(m, 1 - smooth(.7, 1, d));
+  }
+  return m;
+}
+const cedarQuiet = (x, z)=> cedarAt(x, z) > 0 && Math.random() < .75;      // 針葉樹の森では、モンスターや野生動物は控えめ
+function shrineNear(x, z, r){
+  if(!RUINS_ON) return false;
+  for(const g of cedarGroves(x, z)) if(Math.abs(x - g.x) < r && Math.hypot(x - g.x, z - g.z) < r) return true;
+  return false;
+}
+function shrineClear(x, z, m){                                            // まっすぐの参道と社殿の場所（ここ以外は草と木が生える）
+  if(!RUINS_ON) return false;
+  for(const g of cedarGroves(x, z)){
+    const dx = x - g.x, dz = z - g.z; if(dx > 46 || dx < -46 || dz > 46 || dz < -46) continue;
+    const c = Math.cos(g.yaw), s = Math.sin(g.yaw), lx = Math.abs(dx*c - dz*s), lz = dx*s + dz*c;
+    if(lx < 1.4 + m && lz > -2 && lz < 40 + m) return true;                  // 参道
+    if(lx < 4.4 + m && lz > -9.4 - m && lz < -1.9 + m) return true;            // 拝殿と賽銭箱
+  }
+  return false;
+}
+function shrineFlat(x, z, h){                                             // 境内は平らで、一段高い
+  for(const g of cedarGroves(x, z)){ const dx = x - g.x; if(dx > PRECINCT_EDGE || dx < -PRECINCT_EDGE) continue; const d = Math.hypot(dx, z - g.z); if(d < PRECINCT_EDGE) h += (g.y - h)*(1 - smooth(PRECINCT, PRECINCT_EDGE, d)); }
+  return h;
+}
+
+// ---- 絵柄 ----
+function _cdAssets(){
+  if(_cdA) return _cdA;
+  const rnd = (a, b)=> a + Math.random()*(b - a);
+  const bark = _bbCanvas(128, 512, c=>{                                    // 赤褐色の、縦に細長く裂ける樹皮
+    c.fillStyle = '#6e4430'; c.fillRect(0, 0, 128, 512);
+    for(let i=0;i<520;i++){ const x = rnd(0,128), y = rnd(-40,512), L = rnd(30,130); c.strokeStyle = Math.random() < .5 ? `rgba(38,20,12,${rnd(.25,.6)})` : `rgba(178,126,92,${rnd(.2,.5)})`; c.lineWidth = rnd(.8, 3.2);
+      c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + rnd(-4,4), y + L/2, x + rnd(-3,3), y + L); c.stroke(); }
+    for(let i=0;i<60;i++){ c.fillStyle = `rgba(150,156,136,${rnd(.08,.22)})`; c.fillRect(rnd(0,128), rnd(0,512), rnd(2,6), rnd(6,22)); }
+  });
+  const spray = _bbCanvas(256, 256, c=>{                                  // 鎌のような小さな針葉が、らせん状につく枝
+    const twig = (x, y, a, L)=>{
+      c.strokeStyle = '#4a3a22'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(x, y); const ex = x + Math.cos(a)*L, ey = y + Math.sin(a)*L; c.lineTo(ex, ey); c.stroke();
+      for(let i=0;i<L*.9;i++){ const u = i/(L*.9), px = x + (ex - x)*u, py = y + (ey - y)*u, side = i % 2 ? 1 : -1, b = a + side*rnd(.5, 1.1), n = rnd(9, 17);
+        c.strokeStyle = `hsl(${rnd(100,132)},${rnd(30,46)}%,${rnd(15,31)}%)`; c.lineWidth = rnd(3, 4.6); c.beginPath(); c.moveTo(px, py); c.quadraticCurveTo(px + Math.cos(b)*n*.7, py + Math.sin(b)*n*.7, px + Math.cos(b - side*.45)*n, py + Math.sin(b - side*.45)*n); c.stroke(); }
+    };
+    twig(6, 128, 0, 232); for(let i=0;i<9;i++){ const x = 24 + i*22; twig(x, 128, (i % 2 ? 1 : -1)*rnd(.5, .95), rnd(52, 92)*(1 - i*.045)); }
+  });
+  const needle = _bbCanvas(128, 128, c=>{                                  // 地面に積もった、茶色い枯れ葉
+    for(let i=0;i<340;i++){ const x = 64 + rnd(-52,52), y = 64 + rnd(-52,52); if(Math.hypot(x - 64, y - 64) > 56) continue; const a = rnd(0, 6.28); c.strokeStyle = `hsl(${rnd(20,38)},${rnd(35,60)}%,${rnd(22,44)}%)`; c.lineWidth = rnd(1, 2.4); c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a)*rnd(7,14), y + Math.sin(a)*rnd(7,14)); c.stroke(); }
+  });
+  // 幹: 高さ1・根元の半径1。根元は少し張る
+  const trunk = new THREE.LatheGeometry([new THREE.Vector2(1.45, 0), new THREE.Vector2(1.08, .03), new THREE.Vector2(.92, .12), new THREE.Vector2(.62, .6), new THREE.Vector2(.12, 1)], 8);
+  // 葉: 高さ1の木の、上の 2/3。下ほど長い枝が少し垂れる
+  const pos = [], uv = [], nor = [], idx = [], q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3();
+  const card = (y, yaw, droop, roll, L)=>{
+    q.setFromEuler(e.set(roll, yaw, droop, 'YZX')); const b = pos.length/3, nx = Math.cos(yaw)*.6, nz = -Math.sin(yaw)*.6;
+    for(const [u, w] of [[0,0],[1,0],[1,1],[0,1]]){ v.set(u*L, 0, (w - .5)*L*.9).applyQuaternion(q); pos.push(v.x, y + v.y, v.z); uv.push(u, w); nor.push(nx, .8, nz); }
+    idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+  };
+  for(let i=0;i<132;i++){ const k = i/132; card(.38 + .58*k + rnd(-.012,.012), i*2.399 + rnd(-.3,.3), rnd(-.42, -.08), rnd(-.6, .6), (.235 - .175*k)*rnd(.85, 1.15)); }
+  for(let i=0;i<7;i++) card(.95, i*.9, rnd(.6, 1.25), rnd(-.4,.4), .06);
+  const crown = new THREE.BufferGeometry(); crown.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); crown.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); crown.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); crown.setIndex(idx);
+  const core = new THREE.ConeGeometry(.11, .56, 8, 1, true).translate(0, .68, 0);      // 葉の奥の、暗いしん
+  _cdA = {
+    trunk, crown, core, litter:new THREE.PlaneGeometry(2.6, 2.6).rotateX(-Math.PI/2),
+    barkMat:new THREE.MeshLambertMaterial({map:bark, emissive:0x120a06}),
+    leafMat:new THREE.MeshLambertMaterial({map:spray, alphaTest:.45, side:THREE.DoubleSide, emissive:0x0a1408}),
+    coreMat:new THREE.MeshLambertMaterial({color:0x17301a, side:THREE.DoubleSide}),
+    litterMat:new THREE.MeshLambertMaterial({map:needle, alphaTest:.35})};
+  return _cdA;
+}
+
+// ---- 区画ごとの木 ----
+function buildChunkCedar(cx, cz){
+  const out = {meshes:[], list:[]};
+  if(!RUINS_ON) return out;
+  const x0 = cx*CHUNK, z0 = cz*CHUNK, mx = x0 + CHUNK/2, mz = z0 + CHUNK/2;
+  if(!cedarGroves(mx, mz).some(g=> Math.hypot(mx - g.x, mz - g.z) < g.r*1.35 + CHUNK*.75)) return out;
+  const A = _cdAssets(), list = [], lit = [];
+  withChunkRng(cx, cz, 43, ()=>{
+    const N = 12, c = CHUNK/N;                                             // 約5.3m ごとに1本
+    for(let i=0;i<N*N;i++){
+      const x = x0 + (i % N + .5)*c + (Math.random() - .5)*c*.7, z = z0 + (Math.floor(i/N) + .5)*c + (Math.random() - .5)*c*.7, pick = Math.random(), a = [Math.random(), Math.random(), Math.random(), Math.random()];
+      const w = cedarAt(x, z); if(w <= 0 || pick > w*.95) continue;
+      const y = heightAt(x, z);
+      if(y < WATER + .9 || y > 34 || bambooAt(x, z) > 0 || riverLat(x, z) < RIVER_W + 6 || seaD(x, z) > -SAND_W || shrineClear(x, z, 2.2) || nearRuin(x, z, 17) || inVillage(x, z, 4) || caveWaterHide(x, z)) continue;
+      const H = 17 + a[0]*10, t = {x, z, gy:y, sc:1, ys:1, H, r:.16 + H*.012 + a[1]*.08, rot:a[2]*6.283, tone:a[3], cedar:true};
+      list.push(t); lit.push({x, z, ry:t.rot, s:.7 + a[1]*.7});
+    }
+  });
+  if(!list.length) return out;
+  const geo = [A.trunk, A.crown, A.core, A.litter].map(g=> _bbShared(g, cx, cz));
+  const tr = new THREE.InstancedMesh(geo[0], A.barkMat, list.length), lf = new THREE.InstancedMesh(geo[1], A.leafMat, list.length), co = new THREE.InstancedMesh(geo[2], A.coreMat, list.length), li = new THREE.InstancedMesh(geo[3], A.litterMat, list.length);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), col = new THREE.Color(), up = new THREE.Vector3(0,1,0);
+  list.forEach((t, i)=>{
+    q.setFromAxisAngle(up, t.rot); p.set(t.x, t.gy - .1, t.z);
+    tr.setMatrixAt(i, m.compose(p, q, s.set(t.r, t.H, t.r))); s.set(t.H*(.9 + t.tone*.25), t.H, t.H*(.9 + t.tone*.25)); m.compose(p, q, s); lf.setMatrixAt(i, m); co.setMatrixAt(i, m);
+    lf.setColorAt(i, col.setRGB(.82 + t.tone*.3, .9 + t.tone*.2, .85 + (1 - t.tone)*.15));
+  });
+  lit.forEach((l, i)=>{ q.setFromAxisAngle(up, l.ry); p.set(l.x, heightAt(l.x, l.z) + .04 + (i % 5)*.004, l.z); li.setMatrixAt(i, m.compose(p, q, s.set(l.s, 1, l.s))); });
+  tr.castShadow = co.castShadow = true; li.receiveShadow = true;
+  out.meshes = [tr, lf, co, li]; out.list = list; return out;
+}
+
+// ---- 神社 ----
+function _cdMerge(parts){                                                 // 同じ素材の部品を、1つにまとめる
+  const by = new Map();
+  for(const m of parts){ m.updateMatrix(); const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone(); g.applyMatrix4(m.matrix); (by.get(m.material) || by.set(m.material, []).get(m.material)).push(g); }
+  const grp = new THREE.Group();
+  for(const [mat, L] of by){
+    const geo = new THREE.BufferGeometry();
+    for(const [name, size] of [['position',3],['normal',3],['uv',2]]){
+      let n = 0; for(const g of L) n += g.attributes.position.count*size;
+      const a = new Float32Array(n); let o = 0; for(const g of L){ const src = g.attributes[name]; if(src) a.set(src.array, o); o += g.attributes.position.count*size; }
+      geo.setAttribute(name, new THREE.BufferAttribute(a, size));
+    }
+    for(const g of L) g.dispose();
+    const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; m.userData.ownGeo = true; grp.add(m);
+  }
+  return grp;
+}
+let _cdS = null;
+function _cdShrineMats(){
+  if(_cdS) return _cdS;
+  const rnd = (a, b)=> a + Math.random()*(b - a);
+  const grain = (base, dark, light)=> _bbCanvas(128, 128, c=>{ c.fillStyle = base; c.fillRect(0, 0, 128, 128); for(let i=0;i<150;i++){ c.strokeStyle = Math.random() < .5 ? dark : light; c.lineWidth = rnd(.6, 2); const y = rnd(0,128); c.beginPath(); c.moveTo(0, y); c.bezierCurveTo(40, y + rnd(-3,3), 90, y + rnd(-3,3), 128, y + rnd(-2,2)); c.stroke(); } });
+  const speck = (base, n, lo, hi)=> _bbCanvas(256, 256, c=>{ c.fillStyle = base; c.fillRect(0, 0, 256, 256); for(let i=0;i<n;i++){ const v = rnd(lo, hi)|0; c.fillStyle = `rgb(${v},${v},${v*.95|0})`; c.beginPath(); c.arc(rnd(0,256), rnd(0,256), rnd(.8, 2.6), 0, 6.29); c.fill(); } });
+  const L = o=> new THREE.MeshLambertMaterial(o);
+  _cdS = {
+    red:L({color:0xc23a22, emissive:0x1c0502}), black:L({color:0x17140f}), gold:L({color:0xd8ae3c, emissive:0x3a2a04}), white:L({color:0xf2efe6, emissive:0x2a2a28, side:THREE.DoubleSide}),
+    wood:L({map:grain('#8a6038', 'rgba(50,28,12,.35)', 'rgba(190,150,100,.28)')}), dark:L({map:grain('#4c3320', 'rgba(20,10,4,.4)', 'rgba(130,95,60,.25)')}),
+    roof:L({map:grain('#3f5248', 'rgba(10,20,16,.55)', 'rgba(120,150,135,.3)'), side:THREE.DoubleSide}), straw:L({color:0xc8a866}),
+    stone:L({map:speck('#7c7a72', 1500, 70, 160)}), slot:L({color:0x0a0806})};
+  return _cdS;
+}
+function buildShrine(g){
+  const TZ = 26, LANTERNS = [2.5, 8, 14, 20];                              // 鳥居と石灯籠の位置
+  const M = _cdShrineMats(), parts = [], rnd = (a, b)=> a + Math.random()*(b - a);
+  const add = (geo, mat, x, y, z, rx, ry, rz)=>{ const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx || 0, ry || 0, rz || 0); parts.push(m); return m; };
+  const box = (w, h, d, mat, x, y, z, rx, ry, rz)=> add(new THREE.BoxGeometry(w, h, d), mat, x, y, z, rx, ry, rz);
+  const cyl = (r0, r1, h, mat, x, y, z, rx, ry, rz)=> add(new THREE.CylinderGeometry(r0, r1, h, 12), mat, x, y, z, rx, ry, rz);
+  const sy = Math.sin(g.yaw), cy = Math.cos(g.yaw), gy = heightAt(g.x, g.z), ground = (lx, lz)=> heightAt(g.x + lx*cy + lz*sy, g.z - lx*sy + lz*cy) - gy;
+  for(let z=39.4; z>-2.2; z-=.82) for(let k=-1;k<=1;k++){                     // 石の参道（石段は作らず、地面の傾きに沿って敷く）
+    const lx = k*.78 + rnd(-.03,.03), lz = z + (k ? .2 : 0), tilt = Math.atan2(ground(lx, lz - .4) - ground(lx, lz + .4), .8);
+    box(rnd(.68,.76), .12, rnd(.7,.8), M.stone, lx, ground(lx, lz) + .015, lz, tilt, rnd(-.04,.04), 0);
+  }
+  // 明神鳥居: 内へ少し傾く柱、貫、額束、両端が反り上がる笠木
+  for(const s of [-1,1]){ cyl(.19, .23, 4.5, M.red, s*2.05, 2.25, TZ, 0, 0, s*.028); cyl(.3, .33, .4, M.black, s*2.12, .2, TZ); }
+  box(5.1, .26, .2, M.red, 0, 3.45, TZ); box(.3, .56, .14, M.red, 0, 3.86, TZ); box(.5, .62, .06, M.black, 0, 3.87, TZ + .1); box(.38, .5, .02, M.gold, 0, 3.87, TZ + .14);
+  for(const [mat, y, h, d, w] of [[M.red, 4.3, .24, .34, 5.8], [M.black, 4.54, .2, .46, 6.1]]) for(let i=0;i<12;i++){
+    const u0 = i/12*2 - 1, u1 = (i + 1)/12*2 - 1, f = u=> y + .3*Math.pow(Math.abs(u), 3), x0 = u0*w/2, x1 = u1*w/2;
+    box(Math.hypot(x1 - x0, f(u1) - f(u0)) + .02, h, d, mat, (x0 + x1)/2, (f(u0) + f(u1))/2, TZ, 0, 0, Math.atan2(f(u1) - f(u0), x1 - x0));
+  }
+  // 拝殿: 低い石の基壇、柱、板の壁、切妻の屋根
+  box(8.2, .16, 6, M.stone, 0, .08, -6);
+  box(7.4, .1, 5.2, M.wood, 0, .2, -6);
+  for(const x of [-3.4, -1.35, 1.35, 3.4]) for(const z of [-3.7, -8.3]) cyl(.15, .15, 3.1, M.red, x, 1.75, z);
+  box(6.8, 2.9, .14, M.wood, 0, 1.7, -8.3); for(const s of [-1,1]){ box(.14, 2.9, 4.6, M.wood, s*3.4, 1.7, -6); box(.18, .1, 4.6, M.dark, s*3.4, 2.1, -6); }
+  for(const x of [-2.35, 2.35]){ box(1.8, 2.3, .08, M.dark, x, 1.4, -3.7); for(let k=0;k<4;k++) box(.05, 2.3, .03, M.wood, x - .6 + k*.4, 1.4, -3.64); for(let k=0;k<4;k++) box(1.8, .05, .03, M.wood, x, .55 + k*.55, -3.64); }
+  for(const z of [-3.7, -8.3]) box(7.4, .28, .3, M.red, 0, 3.35, z);
+  for(const s of [-1,1]) box(.3, .28, 4.9, M.red, s*3.4, 3.35, -6);
+  const rise = 1.9, run = 3.35, a = Math.atan2(rise, run), len = Math.hypot(rise, run);
+  for(const s of [-1,1]){
+    box(8.9, .2, len + .25, M.roof, 0, 3.45 + rise/2, -6 + s*run/2, s*a, 0, 0);
+    for(let k=0;k<5;k++) box(8.94, .05, .1, M.dark, 0, 3.58 + rise*(1 - (k + .5)/5), -6 + s*run*(k + .5)/5, s*a, 0, 0);
+    const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.Float32BufferAttribute([0,0,-2.3, 0,0,2.3, 0,1.3,0], 3)); tri.setAttribute('uv', new THREE.Float32BufferAttribute([0,0, 1,0, .5,1], 2)); tri.computeVertexNormals();
+    add(tri, M.roof, s*3.4, 3.48, -6);
+    for(const t of [-1,1]) box(.14, 1.7, .16, M.dark, s*4.2, 3.45 + rise + .45, -6 + t*.3, t*.6, 0, 0);          // 千木
+    box(.3, .14, .5, M.gold, s*4.47, 3.45 + rise + .06, -6);
+  }
+  box(8.95, .34, .42, M.dark, 0, 3.5 + rise, -6);
+  for(const x of [-2.4, 0, 2.4]) cyl(.16, .16, 1.2, M.wood, x, 3.8 + rise, -6, Math.PI/2);                        // 鰹木
+  // 注連縄と紙垂
+  for(let i=0;i<10;i++){ const u = (i + .5)/10*2 - 1, sag = .18*u*u, t = .11 - .055*Math.abs(u); cyl(t, t, .3, M.straw, u*1.34, 2.88 + sag, -3.52, 0, 0, Math.PI/2 + Math.atan(.27*u)); }
+  for(const x of [-.9, -.3, .3, .9]) for(let k=0;k<3;k++) box(.13, .15, .015, M.white, x + (k % 2 ? .06 : -.02), 2.66 - k*.14, -3.5);
+  // 鈴と鈴緒
+  add(new THREE.SphereGeometry(.19, 14, 10), M.gold, 0, 2.72, -3.15); box(.2, .025, .03, M.slot, 0, 2.62, -2.99);
+  for(let k=0;k<14;k++) cyl(.04, .04, .14, k % 4 < 2 ? M.red : M.white, Math.sin(k*1.4)*.012, 2.45 - k*.125, -3.15);
+  for(const x of [-.05, 0, .05]) cyl(.02, .05, .34, M.red, x, .72, -3.15);
+  // 賽銭箱: 上は、すのこ状の桟
+  box(1.5, .62, .72, M.wood, 0, .56, -2.55); box(1.4, .02, .62, M.slot, 0, .88, -2.55);
+  for(let k=0;k<6;k++) box(1.42, .06, .045, M.dark, 0, .9, -2.83 + k*.112);
+  for(const s of [-1,1]){ box(.1, .12, .8, M.dark, s*.75, .9, -2.55); box(.1, .66, .1, M.dark, s*.72, .57, -2.2); box(.12, .05, .03, M.gold, s*.62, .62, -2.18); }
+  box(.34, .34, .02, M.gold, 0, .58, -2.18);
+  // 石灯籠
+  for(const s of [-1,1]) for(const z of LANTERNS){
+    cyl(.3, .36, .18, M.stone, s*2.3, .09, z); cyl(.11, .14, .9, M.stone, s*2.3, .63, z); box(.48, .12, .48, M.stone, s*2.3, 1.14, z); box(.34, .34, .34, M.stone, s*2.3, 1.37, z);
+    for(let k=0;k<4;k++) box(.17, .17, .02, M.gold, s*2.3 + Math.sin(k*1.5708)*.175, 1.37, z + Math.cos(k*1.5708)*.175, 0, k*1.5708, 0);
+    add(new THREE.ConeGeometry(.46, .3, 4), M.stone, s*2.3, 1.69, z, 0, .785, 0); add(new THREE.SphereGeometry(.09, 8, 6), M.stone, s*2.3, 1.9, z);
+  }
+  const grp = _cdMerge(parts); grp.position.set(g.x, heightAt(g.x, g.z), g.z); grp.rotation.y = g.yaw;
+  // ぶつかる所（木の幹と同じ扱い）
+  const c = Math.cos(g.yaw), s = Math.sin(g.yaw), col = [], put = (lx, lz, r, h)=>{ const x = g.x + lx*c + lz*s, z = g.z - lx*s + lz*c; col.push({x, z, r, gy:heightAt(x, z), sc:h/3.7, ys:1, shrine:true, cedar:true}); };
+  for(const sx of [-2.1, 2.1]){ put(sx, TZ, .24, 4); for(const z of LANTERNS) put(sx*1.095, z, .28, 1.9); }
+  for(let x=-3.4; x<=3.4; x+=.68) put(x, -8.3, .36, 3.4);
+  for(let z=-7.6; z<=-3.7; z+=.65){ put(-3.4, z, .34, 3.4); put(3.4, z, .34, 3.4); }
+  for(let x=-2.9; x<=-1.6; x+=.62){ put(x, -3.7, .34, 3.4); put(-x, -3.7, .34, 3.4); }
+  for(const x of [-.45, 0, .45]) put(x, -2.55, .38, 1);
+  return {grp, col};
+}
+function buildChunkShrine(cx, cz){                                        // 中心がこの区画にある神社
+  const out = {meshes:[], list:[]};
+  if(!RUINS_ON) return out;
+  for(const g of cedarGroves((cx + .5)*CHUNK, (cz + .5)*CHUNK)) if(Math.floor(g.x/CHUNK) === cx && Math.floor(g.z/CHUNK) === cz){
+    const S = buildShrine(g); out.meshes.push(S.grp); out.list.push(...S.col);
+  }
+  return out;
+}
+
+// ---- 葉が日光をさえぎる: 針葉樹の森と竹林の中は暗い ----
+let _shade = 0;
+function canopyShade(){
+  const x = player.pos.x, z = player.pos.z;
+  let s = Math.max(cedarAt(x, z), bambooAt(x, z));
+  if(s > 0 && shrineClear(x, z, 1.5)) s *= .55;                             // 参道の上は、空が少し開ける
+  _shade += (s - _shade)*.05;
+  const k = _shade*(.35 + .65*smooth(0, .6, DAY));                         // 夜はもともと暗いので、控えめに
+  sun.intensity *= 1 - .82*k; hemi.intensity *= 1 - .5*k;
+}
+
+// ========== イービルオウル ==========
+// 針葉樹の森の中を旋回して飛び、プレイヤーを足でつかんで持ち上げ、落とす。つかまれたときのダメージは3。
+// つかまれている間に10ダメージ与えると放す。体力45。夜は目が赤く光る
+const owls = [], OWL_HP = 45, OWL_GRAB = 3, OWL_FREE = 10, OWL_SCORE = 150, OWL_RESPAWN = 180;
+const _owlGone = new Map();                                               // 倒した森（しばらく出ない）
+let _owlA = null, _owlT = 0;
+function _owlAssets(){
+  if(_owlA) return _owlA;
+  const rnd = (a, b)=> a + Math.random()*(b - a);
+  const mottled = _bbCanvas(256, 256, c=>{                                // 黒褐色のまだら模様の羽毛
+    c.fillStyle = '#3a2c22'; c.fillRect(0, 0, 256, 256);
+    for(let i=0;i<900;i++){ const x = rnd(0,256), y = rnd(0,256), v = Math.random(); c.fillStyle = v < .45 ? `rgba(16,10,8,${rnd(.4,.8)})` : v < .8 ? `rgba(122,96,70,${rnd(.3,.65)})` : `rgba(190,168,140,${rnd(.25,.55)})`; c.beginPath(); c.ellipse(x, y, rnd(2,5), rnd(5,12), rnd(-.3,.3), 0, 6.29); c.fill(); }
+  });
+  const wing = _bbCanvas(256, 128, c=>{                                    // 風切り羽: 横じまと、先の割れた指のような羽
+    const feather = (x, y, a, L, W)=>{ c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = `hsl(${rnd(18,30)},${rnd(22,32)}%,${rnd(13,24)}%)`; c.beginPath(); c.moveTo(0, -W/2); c.quadraticCurveTo(L*.8, -W*.6, L, 0); c.quadraticCurveTo(L*.8, W*.6, 0, W/2); c.fill();
+      c.fillStyle = 'rgba(170,146,112,.4)'; for(let k=.25;k<.9;k+=.18) c.fillRect(L*k, -W*.4, L*.06, W*.8); c.restore(); };
+    for(let x=6;x<250;x+=13) feather(x, 40, Math.PI/2 + (x/256)*-.55, rnd(58,82)*(x > 190 ? 1 - (x - 190)/190 : 1), 17);
+    for(let k=0;k<6;k++) feather(196, 22 + k*9, -.25 + k*.16, 60 - k*3, 9);
+    c.fillStyle = '#2a1e16'; c.beginPath(); c.moveTo(0, 6); c.quadraticCurveTo(130, -4, 236, 20); c.lineTo(200, 46); c.quadraticCurveTo(110, 56, 0, 58); c.fill();
+    for(let i=0;i<220;i++){ c.fillStyle = `rgba(${Math.random() < .5 ? '140,112,82' : '18,12,8'},${rnd(.3,.7)})`; c.beginPath(); c.ellipse(rnd(4,215), rnd(10,48), rnd(2,5), rnd(1.5,3), 0, 0, 6.29); c.fill(); }
+  });
+  const glow = _bbCanvas(64, 64, c=>{ const g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,200,180,1)'); g.addColorStop(.18, 'rgba(255,40,20,.95)'); g.addColorStop(1, 'rgba(255,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); });
+  const L = o=> new THREE.MeshLambertMaterial(o);
+  _owlA = {body:L({map:mottled}), wing:L({map:wing, alphaTest:.4, side:THREE.DoubleSide}), face:L({color:0x9c8468}), rim:L({color:0x1c130d}), horn:L({color:0x241a14}), beak:L({color:0xc0a458}), claw:L({color:0x14100c}), leg:L({color:0x6a543c}), pupil:new THREE.MeshBasicMaterial({color:0x080404}), glow};
+  return _owlA;
+}
+function makeOwl(x, z, grove){
+  const A = _owlAssets(), g = new THREE.Group(), add = (p, geo, mat, x, y, z, sx, sy, sz, rx, ry, rz)=>{ const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.set(rx || 0, ry || 0, rz || 0); p.add(m); return m; };
+  const sph = new THREE.SphereGeometry(1, 16, 12), cone = new THREE.ConeGeometry(1, 1, 8), disc = new THREE.CircleGeometry(1, 20);
+  add(g, sph, A.body, 0, 0, 0, .42, .5, .66, .25);
+  const head = new THREE.Group(); head.position.set(0, .42, .42); g.add(head);
+  add(head, sph, A.body, 0, 0, 0, .38, .35, .33);
+  const eyeMat = new THREE.MeshBasicMaterial({color:0xf0a018}), glows = [];
+  for(const s of [-1,1]){
+    add(head, disc, A.rim, s*.15, .02, .322, .185, .2, 1, 0, s*.22); add(head, disc, A.face, s*.147, .02, .33, .16, .175, 1, 0, s*.22);
+    add(head, sph, eyeMat, s*.14, .045, .345, .075, .075, .04); add(head, sph, A.pupil, s*.138, .045, .385, .032, .036, .012);
+    add(head, cone, A.horn, s*.25, .36, .02, .085, .34, .06, 0, 0, -s*.45);                               // 耳のような羽角
+    add(head, cone, A.rim, s*.15, .2, .3, .03, .25, .03, 0, 0, s*1.15);                                   // つり上がった眉
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({map:A.glow, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false})); sp.position.set(s*.14, .045, .42); sp.scale.setScalar(.34); sp.visible = false; head.add(sp); glows.push(sp);
+  }
+  add(head, cone, A.beak, 0, -.075, .39, .06, .2, .065, 2.75);
+  // 翼: 付け根と先の2節
+  const wings = [];
+  const plane = (w, d, u0, u1)=>{ const geo = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI/2).translate(w/2, 0, d*.2), uv = geo.attributes.uv; for(let i=0;i<uv.count;i++) uv.setX(i, u0 + uv.getX(i)*(u1 - u0)); return geo; };
+  for(const s of [-1,1]){
+    const root = new THREE.Group(), mid = new THREE.Group(), side = new THREE.Group(); side.scale.x = s; side.position.set(s*.3, .18, .08); g.add(side); side.add(root);
+    add(root, plane(.95, .95, 0, .48), A.wing, 0, 0, 0, 1, 1, 1); mid.position.x = .93; root.add(mid); add(mid, plane(1.15, .95, .48, 1), A.wing, 0, 0, 0, 1, 1, 1);
+    add(root, sph, A.body, .46, 0, .16, .52, .085, .17); add(mid, sph, A.body, .3, 0, .15, .42, .06, .12);      // 前縁の肉づき
+    root.rotation.x = -.32;                                              // 前の縁を起こして、正面からも翼が見えるように
+    wings.push({root, mid});
+  }
+  for(let k=-2;k<=2;k++) add(g, plane(.7, .3, .05, .5), A.wing, k*.08, -.06 - Math.abs(k)*.015, -.52, 1, 1, 1, 0, Math.PI/2 + k*.2, 0);      // 尾
+  // 足と鉤爪
+  const legs = new THREE.Group(); g.add(legs);
+  for(const s of [-1,1]){
+    add(legs, cone, A.leg, s*.17, -.5, .06, .1, .36, .1, Math.PI);
+    for(const [dx, dz, ry] of [[-.07,.11,-.4],[0,.14,0],[.07,.11,.4],[0,-.1,Math.PI]]){ add(legs, cone, A.leg, s*.17 + dx*.6, -.68, .06 + dz*.55, .035, .18, .035, Math.PI/2, ry); add(legs, cone, A.claw, s*.17 + dx*1.15, -.73, .06 + dz*1.1, .026, .13, .026, 2.5, ry); }
+  }
+  g.traverse(m=>{ if(m.isMesh) m.castShadow = true; });
+  g.scale.setScalar(1.35); g.rotation.order = 'YXZ';
+  const y = heightAt(x, z) + 7;
+  const o = {g, head, wings, legs, eyeMat, glows, kind:'owl', name:'イービルオウル', hp:OWL_HP, maxHp:OWL_HP, x, y, z, h:0, grove:grove || null, hx:x, hz:z, state:'circle', t:0, cd:4, ang:Math.random()*6.283, ph:Math.random()*6, hoot:3, held:0, dead:false, deadT:0, flash:0, kb:null, barT:0, baseScale:1.35, gone:false};
+  g.position.set(x, y, z); scene.add(g); owls.push(o); return o;
+}
+function owlHoot(o, low){                                                  // ホー、ホー
+  const s = Snd.ctxGet && Snd.ctxGet(); if(!s || s.ctx.state === 'suspended' || s.master.gain.value === 0) return;
+  const v = Math.max(0, 1 - Math.hypot(o.x - player.pos.x, o.z - player.pos.z)/60); if(v <= .02) return;
+  const c = s.ctx, f = low ? 210 : 300;
+  for(const [at, d] of [[0, .28], [.42, .55]]){
+    const t = c.currentTime + at, os = c.createOscillator(), gn = c.createGain();
+    os.type = 'sine'; os.frequency.setValueAtTime(f*1.08, t); os.frequency.exponentialRampToValueAtTime(f, t + d);
+    gn.gain.setValueAtTime(.001, t); gn.gain.linearRampToValueAtTime(.5*v*v, t + .06); gn.gain.exponentialRampToValueAtTime(.001, t + d);
+    os.connect(gn); gn.connect(s.master); os.start(t); os.stop(t + d + .05);
+  }
+}
+const owlHolding = ()=> owls.find(o=> !o.dead && o.state === 'carry') || null;
+function _owlRelease(o){ o.state = 'climb'; o.t = 0; o.cd = 9 + Math.random()*5; fallPeak = null; player.vy = 0; player.onGround = false; }
+function owlDamaged(o, dmg){                                              // つかんでいる間のダメージが10に達したら放す
+  owlHoot(o, true);
+  if(o.state === 'carry'){ o.held += dmg; if(o.held >= OWL_FREE) _owlRelease(o); }
+  else if(o.state === 'swoop'){ o.state = 'climb'; o.t = 0; o.cd = 4; }
+}
+function killOwl(o){
+  if(o.state === 'carry') _owlRelease(o);
+  o.state = 'dead'; o.vy = 0;
+  burst(new THREE.Vector3(o.x, o.y, o.z), 0x6a543c, 34, 4); burst(new THREE.Vector3(o.x, o.y, o.z), 0x1c130d, 14, 3); Snd.sfx('hit'); owlHoot(o, true);
+  if(o.grove) _owlGone.set(o.grove.id, performance.now());
+}
+function _owlFree(o){ scene.remove(o.g); o.gone = true; o.g.traverse(m=>{ if(m.isSprite) m.material.dispose(); }); o.eyeMat.dispose(); }
+function updateOwl(o, dt, t){
+  const night = tod > .73 || tod < .25;
+  o.flash = Math.max(0, o.flash - dt); o.kb = null;
+  o.eyeMat.color.setHex(night && !o.dead ? 0xff1e0a : 0xf0a018); for(const s of o.glows) s.visible = night && !o.dead;
+  if(o.dead){
+    o.deadT += dt; const bed = heightAt(o.x, o.z) + .5; o.vy = (o.vy || 0) - 14*dt; o.y = Math.max(bed, o.y + o.vy*dt);
+    o.g.rotation.set(o.y > bed ? o.deadT*3 : 1.4, o.h, o.y > bed ? o.deadT*2 : .5); o.g.position.set(o.x, o.y, o.z);
+    for(const w of o.wings){ w.root.rotation.z = .5; w.mid.rotation.z = .7; }
+    if(o.deadT > 4) o.g.scale.setScalar(1.35*Math.max(0, 1 - (o.deadT - 4)/1.2));
+    if(o.deadT > 5.3 && !o.gone) _owlFree(o);
+    return;
+  }
+  const P = player.pos, px = P.x, pz = P.z, d = Math.hypot(px - o.x, pz - o.z);
+  o.cd -= dt; o.t += dt; o.hoot -= dt; if(o.hoot <= 0){ o.hoot = 7 + Math.random()*9; owlHoot(o); }
+  const home = o.grove, inWood = !home || Math.hypot(px - home.x, pz - home.z) < home.r*1.15;
+  let tx, ty, tz, speed, flap = 1, pitch = 0;
+  if(o.state === 'circle'){
+    const cx = inWood && d < 70 ? px : (home ? home.x : o.hx), cz = inWood && d < 70 ? pz : (home ? home.z : o.hz);
+    o.ang += dt*.55; tx = cx + Math.cos(o.ang)*14; tz = cz + Math.sin(o.ang)*14; ty = heightAt(tx, tz) + 7 + Math.sin(o.ang*2.3)*1.2; speed = 8.5;
+    flap = Math.sin(t*.7 + o.ph) > .1 ? 1 : .18;                            // ときどき羽ばたき、あとは滑空
+    if(o.cd <= 0 && inWood && d < 26 && !pstat.dead && !ride.horse && !owlHolding() && !shrineNear(px, pz, 4)){ o.state = 'swoop'; o.t = 0; o.aim = new THREE.Vector3(px, P.y, pz); owlHoot(o, true); }
+  } else if(o.state === 'swoop'){
+    if(Math.hypot(o.aim.x - o.x, o.aim.z - o.z) > 4.5 && o.t < 1.6) o.aim.set(px, P.y, pz);      // 近づいたら狙いを固定（横へ走ればかわせる）
+    tx = o.aim.x; ty = o.aim.y + .75; tz = o.aim.z; speed = 13; flap = .25; pitch = .35;
+    const dd = Math.hypot(px - o.x, P.y + .75 - o.y, pz - o.z);
+    if(dd < 1.5 && !pstat.dead && !ride.horse){
+      o.state = 'carry'; o.t = 0; o.held = 0; pstat.inv = 0; hurtPlayer(OWL_GRAB, o); kbT = 0; player.vy = 0;
+    } else if(o.t > 3.5 || Math.hypot(tx - o.x, ty - o.y, tz - o.z) < .8 || o.y < heightAt(o.x, o.z) + 1.2){ o.state = 'climb'; o.t = 0; o.cd = 5 + Math.random()*4; }
+  } else if(o.state === 'carry'){
+    tx = o.x + Math.sin(o.h)*8; tz = o.z + Math.cos(o.h)*8; ty = heightAt(o.x, o.z) + 9.6; speed = 5; flap = 1.7;
+    if(o.t > 2.8 || pstat.dead || ride.horse || bagOpen) _owlRelease(o);
+  } else {                                                                // 上昇して離れる
+    tx = o.x + Math.sin(o.h)*10; tz = o.z + Math.cos(o.h)*10; ty = heightAt(o.x, o.z) + 10; speed = 9; flap = 1.4; pitch = -.3;
+    if(o.t > 1.8) o.state = 'circle';
+  }
+  const dx = tx - o.x, dy = ty - o.y, dz = tz - o.z, L = Math.hypot(dx, dy, dz) || 1, st = Math.min(L, speed*dt);
+  o.x += dx/L*st; o.z += dz/L*st; o.y += o.state === 'carry' || o.state === 'climb' ? Math.max(-speed*dt, Math.min(speed*dt*.8, dy)) : dy/L*st;
+  if(o.state !== 'carry' && Math.hypot(dx, dz) > .3){ let da = Math.atan2(dx, dz) - o.h; da = Math.atan2(Math.sin(da), Math.cos(da)); o.h += da*Math.min(1, dt*5); o.roll = Math.max(-.5, Math.min(.5, -da*1.2)); } else o.roll = 0;
+  o.y = Math.max(o.y, heightAt(o.x, o.z) + 1);
+  if(o.state === 'carry'){                                                // つかまれている: 足の下にぶら下がる
+    P.set(o.x, Math.max(o.y - 1.55, heightAt(o.x, o.z) + EYE), o.z); player.vy = 0; player.onGround = false; kbT = 0; fallPeak = null;
+  }
+  o.ph += dt*(o.state === 'carry' ? 11 : 7.5)*(flap > .5 ? 1 : .35);
+  const amp = Math.min(1, flap), a = Math.sin(o.ph)*.75*amp + .08, b = Math.sin(o.ph - .9)*.55*amp + .04;
+  for(const w of o.wings){ w.root.rotation.z = a; w.mid.rotation.z = b - a*.15; }
+  o.legs.position.set(0, o.state === 'carry' || (o.state === 'swoop' && d < 7) ? -.08 : .12, o.state === 'swoop' ? .22 : 0);
+  o.head.rotation.y = o.state === 'circle' ? Math.max(-1.1, Math.min(1.1, Math.atan2(Math.sin(Math.atan2(px - o.x, pz - o.z) - o.h), Math.cos(Math.atan2(px - o.x, pz - o.z) - o.h)))) : 0;      // 回りながら、顔はこちらへ
+  o.g.position.set(o.x, o.y, o.z); o.g.rotation.set(pitch, o.h, o.roll || 0); o.g.scale.setScalar(o.flash > 0 ? 1.4 : 1.35);
+}
+function owlTick(dt, t){
+  for(const o of owls) updateOwl(o, dt, t);
+  for(let i=owls.length-1;i>=0;i--){ const o = owls[i];
+    if(o.gone){ owls.splice(i, 1); continue; }
+    if(!o.dead && Math.hypot(o.x - player.pos.x, o.z - player.pos.z) > 180){ _owlFree(o); owls.splice(i, 1); } }
+  _owlT -= dt; if(_owlT > 0) return; _owlT = 2;
+  for(const g of cedarGroves(player.pos.x, player.pos.z)){                  // 針葉樹の森に1羽
+    if(Math.hypot(player.pos.x - g.x, player.pos.z - g.z) > g.r + 40 || owls.some(o=> !o.dead && o.grove && o.grove.id === g.id)) continue;
+    if(performance.now() - (_owlGone.get(g.id) ?? -1e12) < OWL_RESPAWN*1000) continue;
+    const a = Math.random()*6.283; makeOwl(g.x + Math.cos(a)*g.r*.6, g.z + Math.sin(a)*g.r*.6, g); break;
+  }
+}
