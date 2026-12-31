@@ -399,29 +399,35 @@ function _owlAssets(){
 function makeOwl(x, z, grove){
   const A = _owlAssets(), g = new THREE.Group(), add = (p, geo, mat, x, y, z, sx, sy, sz, rx, ry, rz)=>{ const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.set(rx || 0, ry || 0, rz || 0); p.add(m); return m; };
   const sph = new THREE.SphereGeometry(1, 16, 12), cone = new THREE.ConeGeometry(1, 1, 8), disc = new THREE.CircleGeometry(1, 20);
-  add(g, sph, A.body, 0, 0, 0, .42, .5, .66, .25);
-  const head = new THREE.Group(); head.position.set(0, .42, .42); g.add(head);
-  add(head, sph, A.body, 0, 0, 0, .38, .35, .33);
+  // 体: 肩と胸が張り、尾へ向かって細くなるしずく形。首はなく、大きな頭がそのまま乗る
+  const prof = [[0,-.62],[.12,-.56],[.24,-.4],[.35,-.16],[.42,.1],[.43,.28],[.37,.45],[.22,.56],[0,.6]].map(p=> new THREE.Vector2(p[0], p[1]));
+  add(g, new THREE.LatheGeometry(prof, 18), A.body, 0, 0, -.04, 1.05, 1, .88, .62);
+  const head = new THREE.Group(); head.position.set(0, .5, .32); g.add(head);
+  add(head, sph, A.body, 0, 0, 0, .46, .37, .33);                              // 横に広く、上が平たい頭
   const eyeMat = new THREE.MeshBasicMaterial({color:0xf0a018}), glows = [];
   for(const s of [-1,1]){
-    add(head, disc, A.rim, s*.15, .02, .322, .185, .2, 1, 0, s*.22); add(head, disc, A.face, s*.147, .02, .33, .16, .175, 1, 0, s*.22);
-    add(head, sph, eyeMat, s*.14, .045, .345, .075, .075, .04); add(head, sph, A.pupil, s*.138, .045, .385, .032, .036, .012);
-    add(head, cone, A.horn, s*.25, .36, .02, .085, .34, .06, 0, 0, -s*.45);                               // 耳のような羽角
-    add(head, cone, A.rim, s*.15, .2, .3, .03, .25, .03, 0, 0, s*1.15);                                   // つり上がった眉
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({map:A.glow, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false})); sp.position.set(s*.14, .045, .42); sp.scale.setScalar(.34); sp.visible = false; head.add(sp); glows.push(sp);
+    add(head, disc, A.rim, s*.19, -.005, .318, .24, .265, 1, 0, s*.3); add(head, disc, A.face, s*.182, -.005, .332, .205, .23, 1, 0, s*.3);      // 左右に大きく開く顔盤（中央で合わさってハート形）
+    add(head, sph, eyeMat, s*.155, .03, .345, .092, .092, .045); add(head, sph, A.pupil, s*.152, .03, .392, .042, .047, .012);
+    add(head, cone, A.horn, s*.31, .32, .02, .07, .2, .05, 0, 0, -s*.55);                                // 短い羽角
+    add(head, cone, A.rim, s*.17, .2, .33, .034, .3, .03, 0, 0, s*1.2);                                  // つり上がった眉
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({map:A.glow, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false})); sp.position.set(s*.155, .03, .43); sp.scale.setScalar(.4); sp.visible = false; head.add(sp); glows.push(sp);
   }
-  add(head, cone, A.beak, 0, -.075, .39, .06, .2, .065, 2.75);
-  // 翼: 付け根と先の2節
+  add(head, cone, A.beak, 0, -.1, .385, .055, .19, .06, 2.85);
+  // 翼: 幅が広く、先が丸い。先端は指のように分かれる風切り羽
   const wings = [];
-  const plane = (w, d, u0, u1)=>{ const geo = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI/2).translate(w/2, 0, d*.2), uv = geo.attributes.uv; for(let i=0;i<uv.count;i++) uv.setX(i, u0 + uv.getX(i)*(u1 - u0)); return geo; };
+  const poly = (pts, u0, u1, w)=>{ const geo = new THREE.ShapeGeometry(new THREE.Shape(pts.map(p=> new THREE.Vector2(p[0], p[1])))), P = geo.attributes.position, uv = geo.attributes.uv;
+    for(let i=0;i<P.count;i++) uv.setXY(i, u0 + Math.max(0, Math.min(1, P.getX(i)/w))*(u1 - u0), Math.max(0, Math.min(1, (P.getY(i) + .72)/1.05)));
+    geo.rotateX(Math.PI/2); geo.computeVertexNormals(); return geo; };                      // (x, y) → (x, 0, y)。+y が前
+  const inner = [[0,.2],[.3,.32],[.65,.33],[.95,.28],[.95,-.62],[.82,-.55],[.7,-.68],[.56,-.6],[.42,-.7],[.28,-.6],[.14,-.64],[0,-.45]];
+  const outer = [[0,.28],[.34,.27],[.64,.2],[.95,.07],[1.2,-.06],[.93,-.13],[1.18,-.26],[.88,-.29],[1.06,-.46],[.76,-.43],[.86,-.64],[.56,-.52],[.54,-.72],[.3,-.57],[.2,-.68],[0,-.62]];
   for(const s of [-1,1]){
-    const root = new THREE.Group(), mid = new THREE.Group(), side = new THREE.Group(); side.scale.x = s; side.position.set(s*.3, .18, .08); g.add(side); side.add(root);
-    add(root, plane(.95, .95, 0, .48), A.wing, 0, 0, 0, 1, 1, 1); mid.position.x = .93; root.add(mid); add(mid, plane(1.15, .95, .48, 1), A.wing, 0, 0, 0, 1, 1, 1);
-    add(root, sph, A.body, .46, 0, .16, .52, .085, .17); add(mid, sph, A.body, .3, 0, .15, .42, .06, .12);      // 前縁の肉づき
+    const root = new THREE.Group(), mid = new THREE.Group(), side = new THREE.Group(); side.scale.x = s; side.position.set(s*.27, .2, .06); g.add(side); side.add(root);
+    add(root, poly(inner, 0, .48, .95), A.wing, 0, 0, 0, 1, 1, 1); mid.position.x = .93; root.add(mid); add(mid, poly(outer, .48, 1, 1.2), A.wing, 0, 0, 0, 1, 1, 1);
+    add(root, sph, A.body, .46, 0, .2, .52, .08, .14); add(mid, sph, A.body, .28, 0, .18, .4, .055, .1);      // 前縁の肉づき
     root.rotation.x = -.32;                                              // 前の縁を起こして、正面からも翼が見えるように
     wings.push({root, mid});
   }
-  for(let k=-2;k<=2;k++) add(g, plane(.7, .3, .05, .5), A.wing, k*.08, -.06 - Math.abs(k)*.015, -.52, 1, 1, 1, 0, Math.PI/2 + k*.2, 0);      // 尾
+  for(let k=-3;k<=3;k++) add(g, poly([[0,.08],[.28,.1],[.46,.07],[.52,0],[.46,-.07],[.28,-.1],[0,-.08]], .05, .5, .52), A.wing, k*.035, -.34 - Math.abs(k)*.008, -.45, 1, 1, 1, -.18, Math.PI/2 + k*.17, 0);      // 扇形の短い尾
   // 足と鉤爪
   const legs = new THREE.Group(); g.add(legs);
   for(const s of [-1,1]){

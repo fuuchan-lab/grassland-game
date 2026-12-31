@@ -1,0 +1,237 @@
+// ===== 巫女: 神社に1〜3人。清めと賽銭をすませて、リンゴ10個とニンジン10本を渡すと仲間になる（神弓で戦う）=====
+const MIKO_HP = 20, MIKO_VALID = 600, MIKO_GIFT = 10, MIKO_SAISEN = 300, MIKO_SAISEN_STEP = 100;
+const mikos = [], _mkSlots = new Map(), _mk = {now:0, purify:-1e9, tickets:[], spawnT:0, el:null};
+const _mkPurified = ()=> _mk.now - _mk.purify < MIKO_VALID;
+const _mkTickets = ()=> (_mk.tickets = _mk.tickets.filter(t=> _mk.now - t < MIKO_VALID)).length;      // 有効な賽銭（1口で1人）
+const _mkCompanions = ()=> mikos.filter(o=> o.companion && !o.dead && !o.gone);
+const _mkPrice = ()=> MIKO_SAISEN + MIKO_SAISEN_STEP*(_mkCompanions().length + _mkTickets());
+function _mkLocal(g, lx, lz){ const c = Math.cos(g.yaw), s = Math.sin(g.yaw); return {x:g.x + lx*c + lz*s, z:g.z - lx*s + lz*c}; }
+function _mkCount(g){ return 1 + (Math.abs(Math.round(g.x*7.3 + g.z*3.1)) % 3); }
+const _MK_SPOTS = [[2.6,12],[-2.6,6],[5,2],[-6,16],[10,9],[-9,7],[3,19],[-3,1.5],[8,-1],[-14,-3],[14,-10]];
+let _mkRed = null;
+function _mkRedTex(){                                                      // 緋袴: ひだの入った緋色
+  if(_mkRed) return _mkRed;
+  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 128; const c = cv.getContext('2d');
+  c.fillStyle = '#c4231b'; c.fillRect(0, 0, 128, 128);
+  for(let x=0;x<128;x+=16){ c.fillStyle = 'rgba(70,0,0,.45)'; c.fillRect(x, 0, 2, 128); c.fillStyle = 'rgba(255,150,120,.22)'; c.fillRect(x + 3, 0, 3, 128); }
+  _mkRed = new THREE.CanvasTexture(cv); _mkRed.wrapS = _mkRed.wrapT = THREE.RepeatWrapping; return _mkRed;
+}
+const _mkHT = {};
+function _mkHairTex(kind){                                                 // 黒髪の質感: 細い毛筋の束、頭を一周するつやの輪（天使の輪）、毛先は筋ごとに分かれる
+  if(_mkHT[kind]) return _mkHT[kind];
+  const cv = document.createElement('canvas'), W = 512, H = 512; cv.width = W; cv.height = H; const c = cv.getContext('2d'), rnd = (a, b)=> a + Math.random()*(b - a);
+  c.fillStyle = '#0c0a0e'; c.fillRect(0, 0, W, H);
+  const strand = (x, y0, y1, w, style)=>{ c.strokeStyle = style; c.lineWidth = w; c.beginPath(); c.moveTo(x, y0); c.bezierCurveTo(x + rnd(-5,5), y0 + (y1 - y0)*.33, x + rnd(-7,7), y0 + (y1 - y0)*.66, x + rnd(-4,4), y1); c.stroke(); };
+  for(let i=0;i<70;i++) strand(rnd(0,W), 0, H, rnd(5,14), `rgba(${Math.random() < .5 ? '0,0,0' : '42,34,44'},${rnd(.3,.6)})`);      // 毛束の明暗
+  for(let i=0;i<1100;i++){ const y = rnd(-80,H); strand(rnd(0,W), y, y + rnd(90,330), rnd(.5,1.4), Math.random() < .6 ? `rgba(92,78,92,${rnd(.18,.5)})` : `rgba(0,0,0,${rnd(.4,.8)})`); }      // 1本1本の毛筋
+  const ry = kind === 'tail' ? H*.16 : H*.4;
+  for(let x=0;x<W;x+=2){ const h = rnd(14,48), y = ry + Math.sin(x*.05)*9 + rnd(-7,7), gr = c.createLinearGradient(0, y - h, 0, y + h), a = rnd(.15,.75);      // つやの輪: 毛筋ごとに長さが違う、ぎざぎざの帯
+    gr.addColorStop(0, 'rgba(150,140,175,0)'); gr.addColorStop(.5, `rgba(166,156,192,${a})`); gr.addColorStop(1, 'rgba(150,140,175,0)'); c.fillStyle = gr; c.fillRect(x, y - h, rnd(1,2.2), h*2); }
+  if(kind === 'bang' || kind === 'lock'){ c.globalCompositeOperation = 'destination-out'; c.fillStyle = '#000';      // 毛先: 筋の間にすき間を入れて、ばらつかせる
+    for(let x=0;x<W;x+=rnd(7,17)){ const d = rnd(20, kind === 'bang' ? 120 : 90), w = rnd(2,7); c.beginPath(); c.moveTo(x - w, H); c.lineTo(x, H - d); c.lineTo(x + w, H); c.fill(); } c.globalCompositeOperation = 'source-over'; }
+  let src = cv;
+  if(kind === 'tail'){ src = document.createElement('canvas'); src.width = H; src.height = W; const d = src.getContext('2d'); d.translate(0, W); d.rotate(-Math.PI/2); d.drawImage(cv, 0, 0); }      // 束ねた髪は、筋を長さの向きに（TubeGeometry の u が長さ）
+  const t = new THREE.CanvasTexture(src); t.anisotropy = 4; return _mkHT[kind] = t;
+}
+function _mkHair(o){                                                       // 黒髪: 前髪と、頬にかかる髪を残し、後ろで一つに結って垂らす
+  const g = o.g, hb = o.bones['J_Bip_C_Head']; if(!hb) return;                      // 侍の髪と同じく、_vrmClone の中（頭を大きくする前）で呼ぶ
+  g.updateMatrixWorld(true);
+  let face = null; g.traverse(n=>{ if(n.isMesh && !face && /Face_00_SKIN/.test([].concat(n.material)[0].name || '')) face = n; }); if(!face) return;      // 顔の肌のメッシュで頭の大きさを測る
+  g.traverse(n=>{ if(!n.isMesh) return; if(n.name === 'Hair'){ n.visible = false; return; }          // もとの短い髪はかくす
+    const ms = Array.isArray(n.material) ? n.material : [n.material]; if(ms.some(m=> /HairBack/.test(m.name || ''))){ const out = ms.map(m=>{ if(!/HairBack/.test(m.name || '')) return m; return new THREE.MeshLambertMaterial({name:m.name, color:0x0e0c11, skinning:true, side:THREE.DoubleSide}); }); n.material = Array.isArray(n.material) ? out : out[0]; } });      // 後ろ髪の下地（頭の形そのもの）は黒髪にして残す
+  const bb = new THREE.Box3().setFromObject(face), c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
+  const rx = sz.x/2*1.09, ry = sz.y/2*1.04, rz = sz.z/2*1.09, cy = bb.min.y + sz.y*.49, H = sz.y;
+  const HM = kind=> new THREE.MeshPhongMaterial({map:_mkHairTex(kind), specular:0x34303e, shininess:55, side:THREE.DoubleSide, alphaTest:.5}), hair = HM('head'), bangM = HM('bang'), lockM = HM('lock'), tailM = HM('tail'), white = new THREE.MeshLambertMaterial({color:0xf7f4ec, emissive:0x222220}), red = new THREE.MeshLambertMaterial({color:0xc4231b});
+  const put = (geo, mat)=>{ const p = geo.attributes.position, v = new THREE.Vector3(); for(let i=0;i<p.count;i++){ v.fromBufferAttribute(p, i); v.applyMatrix4(g.matrixWorld); hb.worldToLocal(v); p.setXYZ(i, v.x, v.y, v.z); } p.needsUpdate = true; geo.computeVertexNormals(); const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; hb.add(m); return m; };
+  const L = g.worldToLocal(c.clone()), y0 = L.y - c.y + cy, x = L.x, z = L.z;                        // 体の座標での頭の中心
+  const dome = new THREE.SphereGeometry(1, 32, 18, 0, Math.PI*2, 0, 1.75); dome.scale(rx, ry, rz); dome.rotateX(-.46); dome.translate(x, y0 + ry*.1, z - sz.z*.03); put(dome, hair);      // 頭のかぶさり
+  const bang = new THREE.SphereGeometry(1, 28, 8, Math.PI*.24, Math.PI*.52, .5, .66); bang.scale(rx*1.03, ry*1.02, rz*1.05);      // 眉の上で切りそろえた前髪
+  { const p = bang.attributes.position; for(let i=0;i<p.count;i++){ const u = p.getX(i)/rx, v = Math.floor(i/29)/8;      // 切りそろえない: 分け目は上がり、こめかみへ斜めに長くなり、毛先は不ぞろい
+      const lift = .1*Math.exp(-(u - .18)*(u - .18)*14) - .09*u*u + .028*Math.sin(u*19) + .018*Math.sin(u*43 + 1);
+      p.setY(i, p.getY(i) + v*v*H*lift); } }
+  bang.translate(x, y0 + ry*.06, z); put(bang, bangM);
+  const flow = (pts, r0, mat, fx, fz)=>{ const cv = new THREE.CatmullRomCurve3(pts.map(p=> new THREE.Vector3(p[0], p[1], p[2]))), N = 24, geo = new THREE.TubeGeometry(cv, N, r0, 10, false), P = geo.attributes.position;      // 平たく、曲がりながら細くなる毛束
+    for(let i=0;i<P.count;i++){ const u = Math.floor(i/11)/N, q = cv.getPointAt(u), k = 1 - u*u*.8; P.setXYZ(i, q.x + (P.getX(i) - q.x)*k*fx, q.y + (P.getY(i) - q.y)*k, q.z + (P.getZ(i) - q.z)*k*fz); }
+    put(geo, mat); };
+  for(const s of [-1,1]) for(const [dx, dz, len, w, fz] of [[.9, .2, 1.05, .17, 1], [.95, -.14, .95, .16, 1], [.84, .44, .74, .07, .8]])      // 頬にかかる髪: 顔の丸みに沿い、毛先がゆるく内へ
+    flow([[x + s*rx*dx*.8, y0 + ry*.56, z + rz*dz*.8], [x + s*rx*(dx + .05), y0 + ry*.1, z + rz*dz], [x + s*rx*(dx + .02), y0 - H*len*.36, z + rz*(dz + .03)], [x + s*rx*(dx + .05), y0 - H*len*.6, z + rz*dz], [x + s*rx*(dx - .08), y0 - H*len*.76, z + rz*(dz + .08)]], sz.x*w, lockM, .28, fz);
+  for(const [u0, u1, drop] of [[-.05, -.62, .1], [.06, .52, .12], [.1, .78, .2], [-.12, -.82, .22]]){      // 分け目から左右へ流れる前髪（頭の丸みに沿わせる）
+    const P = (u, t)=> [x + rx*u, y0 + ry*(t + .1), z + rz*1.02*Math.sqrt(Math.max(.05, 1 - u*u*.85 - t*t*.6))];
+    flow([P(u0, .66), P(u0*.4 + u1*.6, .57), P(u1, .39), P(u1*1.1, .3 - drop)], sz.x*.085, lockM, 1, .22); }
+  for(const [u0, u1, end, w] of [[.2, -.12, .16, .034], [.2, -.34, .2, .04], [.16, .36, .24, .03], [.22, .6, .1, .04], [-.3, -.58, .08, .032], [.02, -.2, .27, .024]]){      // ひたいにかかる、長さのちがう毛束（斜めに流れる）
+    const P = (u, t)=> [x + rx*u, y0 + ry*(t + .08), z + rz*1.08*Math.sqrt(Math.max(.05, 1 - u*u*.85 - t*t*.6))];
+    flow([P(u0, .66), P(u0*.6 + u1*.4, .54), P(u1*.92, .4), P(u1*1.04, end)], sz.x*w, lockM, 1, .3); }
+  const bz = z - rz*.92, knotY = y0 - H*.34;
+  const nape = new THREE.SphereGeometry(1, 20, 14); nape.scale(rx*.82, ry*.72, rz*.5); nape.translate(x, y0 - H*.14, z - rz*.52); put(nape, hair);      // うなじへまとまる髪
+  const curve = new THREE.CatmullRomCurve3([[0, .14, .16], [0, -.06, 0], [.07, -.36, -.14], [-.05, -.7, -.06], [-.09, -1.0, .06], [.02, -1.3, -.06]].map(p=> new THREE.Vector3(x + p[0]*H, knotY + p[1]*H, bz + p[2]*rz*1.6)));      // ゆるく波打つ
+  const tail = new THREE.TubeGeometry(curve, 24, sz.x*.17, 10, false);
+  { const p = tail.attributes.position, per = 11; for(let i=0;i<p.count;i++){ const u = Math.floor(i/per)/24, q = curve.getPointAt(u), k = u < .3 ? .8 + u : 1.1*(1 - (u - .3)/.7*.72); p.setXYZ(i, q.x + (p.getX(i) - q.x)*k*1.1, q.y + (p.getY(i) - q.y)*k, q.z + (p.getZ(i) - q.z)*k*.62); } }      // 背中に垂れて、先へ細くなる
+  put(tail, tailM);
+  for(let i=0;i<14;i++){ const a = i/14*Math.PI*2, r = sz.x*.045*(i % 3 ? 1 : .4), e = curve.getPointAt(1), q = curve.getPointAt(.84);      // 毛先は細い束に分かれる
+    const tip = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(q.x + Math.cos(a)*r, q.y, q.z + Math.sin(a)*r*.5), new THREE.Vector3(e.x + Math.cos(a)*r*1.3, e.y - H*(.02 + (i*7 % 5)*.035), e.z + Math.sin(a)*r*.6)]), 2, sz.x*.012, 4, false); put(tip, hair); }
+  const tie = new THREE.CylinderGeometry(sz.x*.165, sz.x*.155, H*.17, 14); tie.scale(1.15, 1, .72); tie.translate(x, knotY - H*.02, bz - rz*.005); put(tie, white);      // 白い丈長
+  const band = new THREE.CylinderGeometry(sz.x*.172, sz.x*.172, H*.03, 14); band.scale(1.16, 1, .74); band.translate(x, knotY - H*.02, bz - rz*.005); put(band, red);      // 赤い水引
+  for(const s of [-1,1]){ const wing = new THREE.BoxGeometry(sz.x*.2, H*.09, sz.x*.03); wing.rotateZ(s*.5); wing.translate(x + s*sz.x*.24, knotY + H*.03, bz - rz*.07); put(wing, white); }      // 結び目の端
+}
+function _mkBow(o){                                                        // 神弓: 白木に朱の握り、金の弭
+  const B = buildBowObj(), white = new THREE.MeshLambertMaterial({color:0xf4eedc, emissive:0x3a3420}), red = new THREE.MeshLambertMaterial({color:0xc4231b}), gold = new THREE.MeshLambertMaterial({color:0xe0b23a, emissive:0x4a3406});
+  let k = 0; B.g.traverse(m=>{ if(!m.isMesh) return; if(m === B.limb) m.material = white; else if(m.geometry.type === 'SphereGeometry') m.material = gold; else if(m.geometry.type === 'CylinderGeometry' && k++ === 0) m.material = red; });
+  B.set(.07, 0, false); B.g.scale.setScalar(1.05); o.g.add(B.g); o.bow = B;
+}
+function _hkBody(g){                                                       // 着物の胴（腕と袖をのぞく）の頂点。袴の腰まわりを合わせるのに使う
+  const out = [], v = new THREE.Vector3(); g.updateMatrixWorld(true);
+  g.traverse(n=>{ if(!n.isSkinnedMesh || !n.geometry.index) return; const ms = [].concat(n.material), G = n.geometry, P = G.attributes.position, SI = G.attributes.skinIndex, SW = G.attributes.skinWeight, idx = G.index.array;
+    for(const q of (G.groups.length ? G.groups : [{start:0, count:idx.length, materialIndex:0}])){ if(!/Tops/.test((ms[q.materialIndex] || {}).name || '')) continue;
+      for(let k=q.start;k<q.start+q.count;k++){ const i = idx[k]; let bi = 0, bw = -1; for(let j=0;j<4;j++){ const w = SW.array[i*4+j]; if(w > bw){ bw = w; bi = SI.array[i*4+j]; } }
+        if(/Arm|Hand|Thumb|Index|Middle|Ring|Little|Shoulder/.test(n.skeleton.bones[bi].name)) continue;
+        v.fromBufferAttribute(P, i).applyMatrix4(n.matrixWorld); out.push(v.x, v.y, v.z); } } });
+  return out;
+}
+function _mkEyes(g){                                                       // 目つき: 丸く大きい目を、少し切れ長の落ち着いた目に
+  const list = []; g.traverse(n=>{ if(n.isSkinnedMesh && /^Face/.test(n.name)) list.push(n); });
+  const name = n=> [].concat(n.material)[0].name || '', iris = list.find(n=> /EyeIris/.test(name(n))); if(!iris) return;
+  const eye = [null, null], P0 = iris.geometry.attributes.position, used = iris.geometry.index ? iris.geometry.index.array : null, N = used ? used.length : P0.count;
+  for(let k=0;k<N;k++){ const i = used ? used[k] : k, x = P0.getX(i), y = P0.getY(i), s = x > 0 ? 1 : 0, e = eye[s] || (eye[s] = [x, x, y, y]); e[0] = Math.min(e[0], x); e[1] = Math.max(e[1], x); e[2] = Math.min(e[2], y); e[3] = Math.max(e[3], y); }
+  if(!eye[0] || !eye[1]) return;
+  for(const n of list){ const geo = n.geometry = n.geometry.clone(), P = geo.attributes.position = geo.attributes.position.clone(), isIris = /EyeIris|EyeHighlight/.test(name(n)), brow = /Brow/.test(name(n));
+    for(let i=0;i<P.count;i++){ const x = P.getX(i), y = P.getY(i), e = eye[x > 0 ? 1 : 0], cx = (e[0] + e[1])/2, cy = (e[2] + e[3])/2, w = e[1] - e[0], h = e[3] - e[2];
+      const r = Math.hypot((x - cx)/(w*1.7), (y - cy)/(h*1.55)); if(r >= 1) continue;
+      const k = Math.min(1, (1 - r)*2.2), out = Math.max(-1, Math.min(1, (x - cx)/w))*(x > 0 ? 1 : -1);
+      let ny = cy + (y - cy)*(1 - (brow ? .08 : .3)*k); ny += out*h*.13*k; if(!brow && !isIris && y > cy) ny -= h*.05*k; P.setY(i, ny); }
+    geo.computeBoundingSphere(); }
+}
+function _mkMerge(g){                                                       // 軽くする: 同じ骨についた同じ見た目の部品を、1つにまとめて描く
+  const bones = []; g.traverse(n=>{ if(n.isBone) bones.push(n); });
+  const key = m=> [m.type, m.color.getHex(), m.emissive ? m.emissive.getHex() : 0, m.map ? m.map.uuid : '', m.side, m.alphaTest, m.polygonOffsetFactor || 0].join();
+  for(const b of bones){ const groups = {};
+    for(const m of b.children){ if(!m.isMesh || m.isSkinnedMesh || Array.isArray(m.material) || !m.material.color || m.children.length || !m.visible) continue; m.updateMatrix(); (groups[key(m.material)] = groups[key(m.material)] || []).push(m); }
+    for(const list of Object.values(groups)){ if(list.length < 2) continue;
+      const parts = list.map(m=>{ const geo = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone(); geo.applyMatrix4(m.matrix); if(!geo.attributes.normal) geo.computeVertexNormals(); return geo; });
+      const out = new THREE.BufferGeometry();
+      for(const [name, size] of [['position', 3], ['normal', 3], ['uv', 2]]){ let n = 0; for(const p of parts) n += p.attributes.position.count; const a = new Float32Array(n*size); let k = 0; for(const p of parts){ if(p.attributes[name]) a.set(p.attributes[name].array, k); k += p.attributes.position.count*size; } out.setAttribute(name, new THREE.BufferAttribute(a, size)); }
+      const one = new THREE.Mesh(out, list[0].material); one.frustumCulled = false; b.add(one); list.forEach(m=> b.remove(m)); } }
+}
+function makeMiko(shrine, slot){
+  if(!_vrm.man || !_vrm.wom) return null;
+  const m = _vrmClone(true, 'miko'); if(!m) return null;
+  const sp = _MK_SPOTS[(slot*4 + 1) % _MK_SPOTS.length], p = _mkLocal(shrine, sp[0], sp[1]);
+  const o = Object.assign(m, {kind:'miko', name:'巫女', role:null, shrine, slot, x:p.x, z:p.z, tx:p.x, tz:p.z, yaw:Math.random()*6.283, wait:Math.random()*4, ph:Math.random()*6, idx:slot + 1, hp:MIKO_HP, maxHp:MIKO_HP, dead:false, deadT:0, gone:false, mode:'day', v:{_rs:[]}, eatP:0, eater:null, scared:0, companion:false, cd:1, aim:0, stuck:0});
+  o.g.rotation.order = 'YXZ'; o.g.position.set(o.x, heightAt(o.x, o.z), o.z); scene.add(o.g); mikos.push(o);
+  return o;
+}
+const _mkHostile = c=> !!c && !c.dead && (c.kind === 'oni' || c.kind === 'witch' || c.kind === 'goblin' || c.kind === 'spider' || (c.kind === 'skel' && c.state !== 'rise') || (c.kind === 'owl' && (tod > .73 || tod < .25)) || ((c.kind === 'bear' || c.kind === 'boar') && !!c.provoked));
+function _mkTarget(o){
+  let best = null, bd = 20;
+  for(const c of targetsList()){ if(!_mkHostile(c)) continue; const d = Math.hypot(c.x - o.x, c.z - o.z); if(d < bd && Math.hypot(c.x - player.pos.x, c.z - player.pos.z) < 30){ best = c; bd = d; } }
+  return best;
+}
+function _mkShoot(o, T){
+  const from = new THREE.Vector3(o.x + Math.sin(o.yaw)*.6, heightAt(o.x, o.z) + 1.35, o.z + Math.cos(o.yaw)*.6), to = centerOf(T), v = 50, t = from.distanceTo(to)/v;
+  const vel = to.clone().sub(from).divideScalar(t); vel.y += 2*t;                 // 矢の落ちる分（重力 4）を見こむ
+  const mesh = buildArrowObj(); mesh.position.copy(from); mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), vel.clone().normalize()); scene.add(mesh);
+  BW.arrows.push({mesh, vel, life:1.4, dmg:+(bowDmg(1)*1.05).toFixed(2), stuck:0, p:1, fire:false, holy:true});      // 神弓: ふつうの弓の1.05倍
+  if(Math.hypot(o.x - player.pos.x, o.z - player.pos.z) < 30) Snd.sfx('swing', .5);
+}
+function _mkStep(o, tx, tz, spd, dt){
+  const dx = tx - o.x, dz = tz - o.z, d = Math.hypot(dx, dz); if(d < .2) return false;
+  const st = Math.min(d, spd*dt); o.x += dx/d*st; o.z += dz/d*st;
+  for(const tr of trees){ const ex = o.x - tr.x; if(ex > 4 || ex < -4) continue; const ez = o.z - tr.z, e = Math.hypot(ex, ez), m = tr.r + .3; if(e < m && e > 1e-3){ o.x = tr.x + ex/e*m + (-ez/e)*st*.8; o.z = tr.z + ez/e*m + (ex/e)*st*.8; } }      // 木や建物はよけて回る
+  let da = Math.atan2(dx, dz) - o.yaw; da = Math.atan2(Math.sin(da), Math.cos(da)); o.yaw += da*Math.min(1, dt*8);
+  return true;
+}
+function _mkFace(o, x, z, dt){ let da = Math.atan2(x - o.x, z - o.z) - o.yaw; da = Math.atan2(Math.sin(da), Math.cos(da)); o.yaw += da*Math.min(1, dt*8); }
+function _mkOne(o, dt){
+  if(o.dead){
+    if(o.bow) o.bow.g.visible = false;
+    if(o.held && o.eater && !o.eater.dead && !o.eater.gone && o.eater.state === 'eat') return;
+    if(o.held){ o.held = false; o.g.scale.setScalar(o.sc0 || 1); o.g.rotation.order = 'XYZ'; if(o._fall) o._fall.done = false; }
+    o.deadT += dt; _fallVil(o); if(o.deadT > 60 && !o.eater) removeVillager(o); return;
+  }
+  const px = player.pos.x, pz = player.pos.z, pd = Math.hypot(o.x - px, o.z - pz);
+  let speed = 0, T = null;
+  if(o.companion){
+    const gy = heightAt(px, pz);
+    if(pd > 40 && player.pos.y > gy - 3){ const a = player.yaw + (o.slot % 3 - 1)*.6; o.x = px + Math.sin(a)*3.5; o.z = pz + Math.cos(a)*3.5; }      // はぐれたら、後ろに追いつく
+    o.cd -= dt; o.aim = Math.max(0, o.aim - dt);
+    T = _mkTarget(o);
+    const stop = 2.6 + _mkCompanions().indexOf(o)*1.1;
+    if(pd > stop + (T ? 6 : 0)){ speed = pd > 9 ? Math.min(11, pd*.7) : 3; _mkStep(o, px, pz, speed, dt); }
+    if(T && speed < 4){ _mkFace(o, T.x, T.z, dt); if(o.cd <= 0){ o.cd = 3; o.aim = .7; o.shot = false; } if(o.aim > 0 && o.aim < .2 && !o.shot){ o.shot = true; _mkShoot(o, T); } }
+    else if(!speed) _mkFace(o, px, pz, dt);
+  } else {
+    if(pd < 3.4){ _mkFace(o, px, pz, dt); }
+    else if(o.wait > 0) o.wait -= dt;
+    else if(Math.hypot(o.tx - o.x, o.tz - o.z) > .6){ speed = .9; _mkStep(o, o.tx, o.tz, speed, dt); o.stuck += dt; if(o.stuck > 16){ o.tx = o.x; o.tz = o.z; } }
+    else { const sp = _MK_SPOTS[Math.floor(Math.random()*_MK_SPOTS.length)], p = _mkLocal(o.shrine, sp[0], sp[1]); o.tx = p.x; o.tz = p.z; o.wait = 2 + Math.random()*6; o.stuck = 0; }
+  }
+  o.g.visible = pd < 90;
+  if(!o.g.visible) return;
+  if(speed > 0) o.ph += dt*Math.min(10, 3 + speed*1.6);
+  o.g.position.set(o.x, heightAt(o.x, o.z), o.z); o.g.rotation.set(0, o.yaw, 0); o.g.updateMatrixWorld(true);
+  _vrmPose(o, speed > 0 ? Math.sin(o.ph)*Math.min(.2, .12 + speed*.015) : 0, false, speed > 0 ? 1 : 0);
+  if(o.bow){
+    o.bow.g.visible = true;
+    const aim = o.aim > 0;
+    if(aim){
+      _vaim(o, 'J_Bip_L_UpperArm', 'J_Bip_L_LowerArm', .15, 0, 1); _vaim(o, 'J_Bip_L_LowerArm', 'J_Bip_L_Hand', .05, 0, 1);
+      _vaim(o, 'J_Bip_R_UpperArm', 'J_Bip_R_LowerArm', -.9, .05, -.2); _vaim(o, 'J_Bip_R_LowerArm', 'J_Bip_R_Hand', .9, 0, .25); }
+    else { _vaim(o, 'J_Bip_L_UpperArm', 'J_Bip_L_LowerArm', .2, -1, .1); _vaim(o, 'J_Bip_L_LowerArm', 'J_Bip_L_Hand', .1, -.5, .8); }
+    const hand = o.bones['J_Bip_L_Hand']; if(hand){ o.g.updateMatrixWorld(true); hand.getWorldPosition(o.bow.g.position); o.g.worldToLocal(o.bow.g.position); o.bow.g.position.x += .035; }
+    o.bow.set(aim ? .07 + .34*Math.min(1, (.7 - o.aim)*2)*(o.shot ? 0 : 1) : .07, aim && !o.shot ? 1 : 0, aim && !o.shot);
+  }
+}
+function updateMikos(dt){
+  _mk.now += dt;
+  _mk.spawnT -= dt;
+  if(_mk.spawnT <= 0 && RUINS_ON){
+    _mk.spawnT = 1.5;
+    for(const g of cedarGroves(player.pos.x, player.pos.z)){
+      const d = Math.hypot(player.pos.x - g.x, player.pos.z - g.z), key = Math.round(g.x) + ',' + Math.round(g.z);
+      let S = _mkSlots.get(key); if(!S){ S = Array.from({length:_mkCount(g)}, ()=> ({o:null, t:0})); _mkSlots.set(key, S); }
+      S.forEach((q, i)=>{
+        if(q.o && q.o.dead && !q.dead){ q.dead = true; q.t = _mk.now + 300; }      // たおれたら、5分後に神社へ新しい巫女
+        if(q.o && q.o.gone && !q.o.dead && !q.o.companion) q.o = null;
+        if(q.dead && _mk.now > q.t && (!q.o || q.o.gone)){ q.dead = false; q.o = null; }
+        if(!q.o && d < 110) q.o = makeMiko(g, i);
+      });
+    }
+    for(const o of mikos) if(!o.companion && !o.dead && !o.gone && Math.hypot(o.x - player.pos.x, o.z - player.pos.z) > 170) removeVillager(o);
+  }
+  for(let i=mikos.length-1;i>=0;i--){ const o = mikos[i]; if(o.gone){ mikos.splice(i,1); continue; } _mkOne(o, dt); }
+}
+// ---- 手水舎・賽銭箱・巫女に話しかける（F キー）----
+function _mkNear(){
+  if(!playing || bagOpen || pstat.dead) return null;
+  let best = null, bd = 3; for(const o of mikos){ if(o.dead || o.gone) continue; const d = Math.hypot(o.x - player.pos.x, o.z - player.pos.z); if(d < bd){ bd = d; best = o; } }
+  return best;
+}
+function _mkShow(o, text){
+  if(!_mk.el){ _mk.el = document.createElement('div'); _mk.el.style.cssText = 'position:fixed;left:50%;bottom:7%;transform:translateX(-50%);width:min(660px,92vw);background:rgba(26,19,10,.94);border:2px solid #b8893a;border-radius:12px;color:#f4e8d0;font:16px/1.7 sans-serif;padding:16px 22px;z-index:45'; document.body.appendChild(_mk.el); }
+  const btn = 'margin:10px 10px 0 0;padding:8px 16px;font:15px sans-serif;border-radius:8px;border:1px solid #b8893a;background:#4a3418;color:#fff3d6;cursor:pointer';
+  const can = _mkPurified() && _mkTickets() > 0 && (inv.apple || 0) >= MIKO_GIFT && inv.carrot >= MIKO_GIFT;
+  let html = `<div style="color:#ffd27a;font-weight:700;margin-bottom:2px">巫女</div><div>${text}</div>`;
+  if(!o.companion) html += `<div style="margin-top:8px;opacity:.85">リンゴ <b>${inv.apple || 0}</b>　ニンジン <b>${inv.carrot}</b></div><button id="mkGive" style="${btn}" ${can ? '' : 'disabled'}>神社の備え: リンゴ${MIKO_GIFT}個とニンジン${MIKO_GIFT}本を渡す</button>`;
+  html += `<br><button id="mkClose" style="${btn}">閉じる</button>`;
+  _mk.el.innerHTML = html; _mk.el.style.display = 'block';
+  const give = document.getElementById('mkGive'); if(give) give.onclick = ()=>{
+    if(!(_mkPurified() && _mkTickets() > 0 && (inv.apple || 0) >= MIKO_GIFT && inv.carrot >= MIKO_GIFT)) return;
+    inv.apple -= MIKO_GIFT; inv.carrot -= MIKO_GIFT; _mk.tickets.shift(); o.companion = true; _mkBow(o); renderGear(); Snd.sfx('coin'); _mkShow(o, '「お供えをありがとうございます。この神弓とともに、お供いたします」');
+  };
+  document.getElementById('mkClose').onclick = ()=>{ _mk.el.style.display = 'none'; talkOpen = false; bagOpen = false; };
+}
+function tryMiko(){
+  if(!playing || bagOpen || pstat.dead) return false;
+  const o = _mkNear();
+  if(o){ talkOpen = true; bagOpen = true; for(const k in keys) keys[k] = false;
+    _mkShow(o, o.companion ? '「どこまでもお供いたします」' : _mkPurified() && _mkTickets() > 0 ? '「ようこそお参りくださいました。神社の備えを分けていただけるのでしたら……」' : '「ようこそ。まずは手水で身を清め、神さまにお参りください」'); return true; }
+  for(const g of cedarGroves(player.pos.x, player.pos.z)){
+    const at = (lx, lz, r)=>{ const p = _mkLocal(g, lx, lz); return Math.hypot(player.pos.x - p.x, player.pos.z - p.z) < r; };
+    const temizu = at(-8, 18, 3.2), saisen = at(0, -1.6, 3.2);
+    if(!temizu && !saisen) continue;
+    if(tod > .73 || tod < .25){ toast('夜はお参りできない'); return true; }
+    if(temizu){ _mk.purify = _mk.now; Snd.sfx('squish', .5); toast('手を清めた（10分間）'); return true; }
+    const cost = _mkPrice(); if(inv.gold < cost){ toast(`金貨が足りない（賽銭 ${cost}枚）`); return true; }
+    inv.gold -= cost; _mk.tickets.push(_mk.now); renderGear(); Snd.sfx('coin'); toast(`金貨${cost}枚を賽銭箱に納めた（10分間）`); return true;
+  }
+  return false;
+}
