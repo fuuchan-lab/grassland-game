@@ -1,0 +1,224 @@
+[
+[
+"2.5.1",
+"2026-12-30",
+"釣りで掛けた魚が、少しずつ手前に寄ってくるようになった",
+"A hooked fish is now drawn gradually closer to you"
+],
+[
+"2.5",
+"2026-12-30",
+"釣りの赤いしるしをやめた。ときどき画面が一瞬赤くなり、そのときに押すと逃げられる",
+"The red mark is gone. The screen now flashes red at times, and clicking during the flash loses the fish"
+],
+[
+"2.4.2",
+"2026-12-30",
+"釣りの赤いしるしが、続けて出すぎないようにした",
+"The red fishing mark no longer comes back so quickly"
+],
+[
+"2.4.1",
+"2026-12-30",
+"釣りの赤いしるしは、左右の端に交互に出る",
+"The red fishing mark now alternates between the two ends of the meter"
+],
+[
+"2.4",
+"2026-12-30",
+"海にボラの群れが現れるようになった。釣り竿でも釣れる",
+"Schools of mullet now swim in the sea and can be caught with a fishing rod"
+],
+[
+"2.3.4",
+"2026-12-30",
+"釣りの赤いしるしは、針が一往復するたびに出るかが決まる",
+"The red fishing mark can now appear on every round trip of the needle"
+],
+[
+"2.3.3",
+"2026-12-30",
+"釣りの赤いしるしが、小さい魚でも少し出やすくなった",
+"The red fishing mark now appears a little more often on small fish"
+],
+[
+"2.3.2",
+"2026-12-30",
+"釣りは、遠くに投げるほど合わせる回数が増える",
+"The farther you cast, the more hits you need to land the fish"
+],
+[
+"2.3.1",
+"2026-12-30",
+"釣りで赤いしるしが出ている間も、緑が出るようにした",
+"The green zone now stays visible while the red mark is showing"
+],
+[
+"2.3",
+"2026-12-30",
+"釣りのメーターの端に、赤いしるしが出ることがある。一往復の間に赤で押せないと逃げられる",
+"A red mark can appear at the end of the fishing meter. Miss it within one round trip and the fish escapes"
+],
+[
+"2.2.7",
+"2026-12-30",
+"生き物の出る数を少し減らした。人魚は、決まった海の場所に集まって出る",
+"Slightly fewer creatures appear. Mermaids now gather at particular spots in the sea"
+],
+[
+"2.2.6",
+"2026-12-30",
+"生き物が多い場所の動きを軽くした",
+"Made places crowded with creatures run faster"
+],
+[
+"2.2.5",
+"2026-12-30",
+"歩くと剣や刀が手から離れていたのを直した。刀は、ふだんも両手で構える",
+"Fixed the sword and katana drifting out of your hand while walking. The katana is now held in both hands at all times"
+],
+[
+"2.2.4",
+"2026-12-30",
+"服が体をすき間なく包むようにした。足を大きく動かしても、スカートから足が突き抜けない。袖から腕がはみ出たり、上着がぎざぎざになったりするのを直した。遠くの草花や木を軽い形で描き、画面の外の魚や鯉の計算をはぶいて、全体を軽くした。遊んでいる途中で Google にログインしても、大きなデータの予備を Google ドライブに置くようにした",
+"Clothes now wrap the body properly: legs no longer poke through skirts, arms no longer show through sleeves, and jackets no longer look jagged. The game runs lighter: distant plants and trees use simpler shapes, and fish and koi outside the view are skipped. Backup copies of large data are now saved to Google Drive even if you sign in while playing."
+],
+[
+"2.2.3",
+"2026-12-30",
+"スマホの画面に、視点を切り替える👁ボタンを足した。⏸は、最初の画面に戻る🏠ボタンにした。広範囲斬撃は、頭の上から弧を描いて下ろし、左から右へ水平に両手で切り抜けるようにした。剣を振ると髪がなびく。剣の刃を薄く鋭くした。手首が反対に折れないようにした。両手は雑巾を絞るように内へ絞る。目を閉じると、ふくらみのある自然なまぶたになる",
+"Phone controls: added a 👁 button to change the view; the pause button is now a 🏠 button back to the title screen. The wide slash now comes down from overhead in an arc and cuts through level from left to right with both hands. Hair sways when you swing, the sword blade is thinner and sharper, wrists no longer bend backwards, both hands wring inward on the hilt, and closed eyes have natural rounded lids"
+],
+[
+"2.2.2",
+"2026-12-30",
+"ふだんは腕を下ろして剣先を下げ（歩くときは少し上向き）、切るときは左手を添えて振りかぶり、切り下ろすように。走るときは左手を握る。指が突き抜けていたのも直し、処理を軽くした",
+"Carry the sword tip-down (slightly raised while moving); raise it with both hands and cut downward, then let go with the left hand. The left hand is closed while running. Lighter processing. Fixed fingers poking through the grip"
+],
+[
+"2.2.1",
+"2026-12-30",
+"タイトル画面に公式YouTubeと公式Xへのボタンを追加",
+"Added buttons to the official YouTube and X on the title screen"
+],
+[
+"2.2",
+"2026-12-30",
+"剣と刀の振りを、腰・首・手首を使う動きに。続けて切ると3つの切り方がつながる。戦闘中は真剣な顔つきに。動きも軽くなった",
+"Sword and katana cuts now drive from the hips, neck and wrists, and chain through three different strikes. Your face turns serious in battle. The game also runs smoother"
+],
+[
+"2.1.1",
+"2026-12-30",
+"馬とイルカにまたがり、フライングレイに正座で乗るように。体の突き抜けを修正",
+"You now sit astride horses and dolphins and kneel on the flying ray, without clipping through them"
+],
+[
+"2.1",
+"2026-12-29",
+"海岸線に入り江や岬を追加。岩の磯と、打ちつける波ができた",
+"Coves and capes along the coast, plus rocky reefs with crashing waves"
+],
+[
+"2.0.2",
+"2026-12-29",
+"森の中の不自然な空き地をなくした",
+"Removed odd empty patches inside forests"
+],
+[
+"2.0.1",
+"2026-12-29",
+"森のシダと笹を増やした",
+"Denser ferns and sasa in forests"
+],
+[
+"2.0",
+"2026-12-29",
+"鶏小屋の柵を閉じた。森にシダと笹、食べられるキイチゴを追加。竹からアイテムが出る割合を5%に",
+"Closed coop fences, ferns, sasa and edible raspberries in forests, bamboo item chance now 5%"
+],
+[
+"1.9",
+"2026-12-29",
+"2回目からは端末に保存したデータで起動。端末の速さに合わせて画質を自動で調整（設定で変更可）",
+"Starts from data stored on your device after the first visit. Graphics now adapt to your device (change it in Settings)"
+],
+[
+"1.8",
+"2026-12-29",
+"農民の取引を変更。きゅうりとサツマイモを追加",
+"New farmer trades, cucumbers and sweet potatoes"
+],
+[
+"1.7.1",
+"2026-12-28",
+"題名の表記を「レイメイ紡険譚」に修正",
+"Fixed a kanji in the Japanese title"
+],
+[
+"1.7",
+"2026-12-27",
+"ホーム画面に追加して使っていても、新しい版に更新されるように",
+"Home screen app now updates itself to new versions"
+],
+[
+"1.6",
+"2026-12-27",
+"サブタイトルの区切りを空きに。狭い画面ではそこで改行",
+"Subtitle now breaks neatly on narrow screens"
+],
+[
+"1.5",
+"2026-12-27",
+"英語表示で、村人の会話や本などもすべて英語に",
+"English mode now covers villager chat, books and all other text"
+],
+[
+"1.4",
+"2026-12-27",
+"更新履歴を見られるようにした",
+"Added this version history"
+],
+[
+"1.3",
+"2026-12-27",
+"画面の外の草花などを描かないようにして軽くした",
+"Lighter drawing: plants outside the view are skipped"
+],
+[
+"1.2",
+"2026-12-27",
+"アドレスが変わっても、端末のセーブを引き継げるようにした",
+"Saves on your device carry over when the address changes"
+],
+[
+"1.1",
+"2026-12-27",
+"アドレスを reimei.doitmyself.net に変更",
+"Moved to reimei.doitmyself.net"
+],
+[
+"1.0",
+"2026-12-27",
+"スマホで視点が勝手に回る不具合を修正。版の番号を1.0から数え直し",
+"Fixed the view turning by itself on phones; version numbers restart at 1.0"
+],
+[
+"9.1",
+"2026-12-27",
+"題名を「レイメイ紡険譚」に変更",
+"Renamed to Reimei Chronicle"
+],
+[
+"8.6–9.0",
+"2026-12-27",
+"アプリのアイコンを追加。起動と動きを軽くした",
+"App icon added; faster startup and play"
+],
+[
+"8.0–8.5",
+"2026-12-27",
+"軽量化。ワールドのQRコードを追加。イルカが岩を突き抜けないように修正",
+"Optimizations, world QR code, dolphins no longer pass through rocks"
+]
+]

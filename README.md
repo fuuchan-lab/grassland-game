@@ -51,6 +51,7 @@ python3 site_src/build.py      （Windows は  py site_src/build.py）
 | 文章 | `site_src/pages/ja/` と `site_src/pages/en/` | そのページ |
 | 生物図鑑 | `site_src/zukan.json`（日英が並ぶ）、絵は `site/img/zukan/` | `zukan.html` と `en/zukan.html` |
 
+- 紹介ページの「更新履歴」はゲーム内の履歴と同じもの。版を上げたら `index.html` を作ったあとに `build.py` を実行すると取り込まれる（控えは `site_src/history.json`）。
 - 公開するには、作り直した `site/`（`.htaccess` 以外）を `gh-pages` の `info/` にコピーして push する。
 - 旧 https://www.doitmyself.net/reimei/ は `server/redirect/.htaccess`（バリューサーバー）で転送する。
 - 日本語の文章を直したら、`pages/en/` の同じ所も直す。プライバシーポリシーと利用規約の英文は `pages/en/` が元で、日本語ページの下にも自動で入る。

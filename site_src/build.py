@@ -45,6 +45,22 @@ def zukan(lang):
         out.append(f'<section class="group" id="{g["id"]}"><h2>{tr(g["title"])} <small>{L["count"].format(n=len(cards))}</small></h2><div class="grid">\n' + '\n'.join(cards) + '\n</div></section>')
     return f'<div class="chips">{chips}</div>\n' + '\n'.join(out)
 
+def history_data():
+    """ゲーム内の更新履歴(patch145 の HISTORY)。組み立てた index.html があれば取り込み直し、history.json に控える"""
+    game, cache = SRC.parent/'index.html', SRC/'history.json'
+    if game.exists():
+        m = re.search(r'var HISTORY\s*=\s*\[(.*?)\];', game.read_text('utf-8'), re.S)
+        rows = re.findall(r"\[\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'\s*\]", m.group(1)) if m else []
+        if not rows: sys.exit('index.html から更新履歴を読めません')
+        text = json.dumps(rows, ensure_ascii=False, indent=0) + '\n'
+        if not cache.exists() or cache.read_text('utf-8') != text: cache.write_text(text, 'utf-8')
+    return json.loads(cache.read_text('utf-8'))
+
+def history(lang):
+    def rows(a): return ''.join(f'<li><p class="v"><b>v{html.escape(v)}</b> <span>{d}</span></p><p>{html.escape(e if lang == "en" else j, quote=False)}</p></li>' for v, d, j, e in a)
+    h = history_data(); more = {'ja': f'これまでの更新をすべて見る（ほか{len(h)-5}件）', 'en': f'Show all earlier updates ({len(h)-5} more)'}[lang]
+    return f'<ol class="history">{rows(h[:5])}</ol>\n<details class="history-more"><summary>{more}</summary><ol class="history">{rows(h[5:])}</ol></details>'
+
 def read_page(meta, body, lang):
     """見出しに id を付け、目次を作る"""
     n = [0]; toc = []
@@ -61,6 +77,7 @@ for lang in ('ja', 'en'):
     L = C[lang]; root = '' if lang == 'ja' else '../'
     for k in C['pages']:
         meta, body = load(lang, k); kind = meta['kind']
+        if '{{history}}' in body: body = body.replace('{{history}}', history(lang))
         if '{{english}}' in body:   # 日本語の規約類の下に、英語ページの本文をそのまま載せる
             em, eb = load('en', k); eb = re.sub(r'<h2 id="qr">.*?</figure>|<h2>Contact</h2>\s*<p>DoItMyself.*?</p>$' if k == 'terms' else r'<h2 id="qr">.*?</figure>', '', eb, flags=re.S).strip()
             eb = re.sub(r'<h2[^>]*>(.*?)</h2>', r'<h3>\1</h3>', eb)
