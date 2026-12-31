@@ -76,4 +76,8 @@ rep("  return {g, vrm:true, bones, rest:src.userData.rest, female, vrole:role};"
   return {g, vrm:true, bones, rest:src.userData.rest, female, vrole:role};`);
 rep("const _vvCache = {};", "const _vvCache = {};\nconst _AN_HAIR = ['#25252a', '#5a3a28', '#8a5a34', '#c9a468', '#38466e', '#6a3346', '#7d7f8a', '#3f5a4e', '#b5663c'], _AN_EYES = ['#8a5a30', '#3d6fb4', '#3f8a62', '#a8454c', '#7453a8', '#b8862c'];");
 rep("イービルオウルはフクロウらしい姿になった'", "イービルオウルはフクロウらしい姿になった。人の顔つきはアニメ調になり、村人の髪と瞳の色が増えた'");
+// 巫女は切れ長の目
+rep("_mkMerge(g);", "_mkKireme(g, bones); _mkMerge(g);");
+rep("const mat = new THREE.MeshBasicMaterial({color:0xffffff}); mat.polygonOffset = true;", "const mat = new THREE.MeshBasicMaterial({color:0xffffff}); mat.name = 'anHi'; mat.polygonOffset = true;");
+rep("acc.push({bone:\"J_Bip_C_Head\", geo:g, mat:new THREE.MeshBasicMaterial({color:0x1c1012, side:THREE.DoubleSide})});", "acc.push({bone:\"J_Bip_C_Head\", geo:g, mat:Object.assign(new THREE.MeshBasicMaterial({color:0x1c1012, side:THREE.DoubleSide}), {name:'anLash'})});");
 fs.writeFileSync(f, t); console.log('OK');

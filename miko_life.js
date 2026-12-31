@@ -55,8 +55,8 @@ function _mkHair(o){                                                       // �
   // 前髪: 分け目（少し右）から左右へ流れる毛束。長さと向きをそろえない
   for(const [u0, um, u1, end, w, lift] of [[.16, .02, -.14, -.04, .24, .03], [.1, -.22, -.36, .03, .26, 0], [.02, -.42, -.62, -.08, .25, .02], [-.12, -.66, -.9, -.32, .22, -.01], [.2, .14, .02, .08, .18, .045], [.2, .24, .22, -.02, .22, .015], [.24, .44, .48, .05, .24, .02], [.3, .66, .76, -.14, .24, 0], [.34, .8, .93, -.36, .2, -.01]])
     lock([E(u0, 1.0, lift), E((u0 + um)*.5, .9, lift + .02), E(um, .66, lift + .02), E((um + u1*2)/3, (end + .66)*.5, lift + .01), E(u1, end, lift)], rx*w, lockM);
-  for(const s of [-1,1]) for(const [dx, dz, len, w] of [[.98, .12, 1.02, .2], [1.0, -.2, .92, .22], [.9, .42, .72, .1]])      // 頬にかかる髪: 顔の丸みに沿い、毛先がゆるく内へ
-    lock([[x + s*rx*dx*.6, y0 + ry*.82, z + rz*dz*.7], [x + s*rx*(dx + .04), y0 + ry*.3, z + rz*dz], [x + s*rx*(dx + .06), y0 - H*len*.3, z + rz*(dz + .04)], [x + s*rx*(dx + .02), y0 - H*len*.58, z + rz*dz], [x + s*rx*(dx - .14), y0 - H*len*.8, z + rz*(dz + .1)]], sz.x*w*.55, lockM);
+  for(const s of [-1,1]) for(const [dx, dz, len, w] of [[.86, .14, 1.02, .2], [.92, -.18, .92, .22], [.8, .42, .72, .1]])      // 頬にかかる髪: 顔の丸みに沿い、毛先がゆるく内へ
+    lock([[x + s*rx*dx*.66, y0 + ry*.82, z + rz*dz*.7], [x + s*rx*(dx + .04), y0 + ry*.3, z + rz*(dz + .02)], [x + s*rx*(dx - .03), y0 - H*len*.3, z + rz*(dz + .12)], [x + s*rx*(dx - .17), y0 - H*len*.58, z + rz*(dz + .2)], [x + s*rx*(dx - .36), y0 - H*len*.78, z + rz*(dz + .34)]], sz.x*w*.55, lockM);
   const bz = z - rz*.92, knotY = y0 - H*.34;
   const nape = new THREE.SphereGeometry(1, 20, 14); nape.scale(rx*.82, ry*.72, rz*.5); nape.translate(x, y0 - H*.14, z - rz*.52); put(nape, hair);      // うなじへまとまる髪
   const curve = new THREE.CatmullRomCurve3([[0, .14, .16], [0, -.06, 0], [.07, -.36, -.14], [-.05, -.7, -.06], [-.09, -1.0, .06], [.02, -1.3, -.06]].map(p=> new THREE.Vector3(x + p[0]*H, knotY + p[1]*H, bz + p[2]*rz*1.6)));      // ゆるく波打つ
@@ -82,6 +82,25 @@ function _hkBody(g){                                                       // �
         if(/Arm|Hand|Thumb|Index|Middle|Ring|Little|Shoulder/.test(n.skeleton.bones[bi].name)) continue;
         v.fromBufferAttribute(P, i).applyMatrix4(n.matrixWorld); out.push(v.x, v.y, v.z); } } });
   return out;
+}
+function _mkKireme(g, bones){                                             // 切れ長の目: 上下をせばめ、横に長くして、目じりを上げる（黒目は変えず、まぶたがかぶさる）
+  const hb = bones['J_Bip_C_Head']; if(!hb) return; g.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(hb.matrixWorld).invert(), v = new THREE.Vector3(), name = m=> [].concat(m.material)[0].name || '';
+  const face = [], extra = []; g.traverse(n=>{ if(!n.isMesh) return; if(n.isSkinnedMesh && /^Face/.test(n.name)) face.push(n); else if(n.parent === hb && /^an(Lash|Hi)$/.test(name(n))) extra.push(n); });
+  const toHead = n=> new THREE.Matrix4().multiplyMatrices(inv, n.matrixWorld);
+  const white = face.find(n=> /EyeWhite/.test(name(n))); if(!white) return;
+  const eye = [null, null], W = toHead(white), ix = white.geometry.index.array, P0 = white.geometry.attributes.position;
+  for(let k=0;k<ix.length;k++){ v.fromBufferAttribute(P0, ix[k]).applyMatrix4(W); const s = v.x > 0 ? 1 : 0, e = eye[s] || (eye[s] = [v.x, v.x, v.y, v.y]); e[0] = Math.min(e[0], v.x); e[1] = Math.max(e[1], v.x); e[2] = Math.min(e[2], v.y); e[3] = Math.max(e[3], v.y); }
+  if(!eye[0] || !eye[1]) return;
+  const warp = (n, M, brow)=>{ const back = new THREE.Matrix4().copy(M).invert(), geo = n.geometry = n.geometry.clone(), P = geo.attributes.position = geo.attributes.position.clone();
+    for(let i=0;i<P.count;i++){ v.fromBufferAttribute(P, i).applyMatrix4(M); const e = eye[v.x > 0 ? 1 : 0], cx = (e[0] + e[1])/2, cy = (e[2] + e[3])/2, w = e[1] - e[0], h = e[3] - e[2], sg = v.x > 0 ? 1 : -1;
+      const r = Math.hypot((v.x - cx)/(w*1.25), (v.y - cy)/(h*1.5)); if(r >= 1) continue;
+      const k = Math.min(1, (1 - r)*2.4), out = Math.max(-.7, Math.min(1, (v.x - cx)*sg/(w*.5)));
+      v.y = cy + (v.y - cy)*(1 - (brow ? .05 : .34)*k) + out*h*(brow ? .08 : .17)*k; if(out > 0 && !brow) v.x += sg*w*.12*out*k;
+      v.applyMatrix4(back); P.setXYZ(i, v.x, v.y, v.z); }
+    geo.computeBoundingSphere(); };
+  for(const n of face) if(!/EyeIris|EyeHighlight/.test(name(n))) warp(n, toHead(n), /Brow/.test(name(n)));
+  for(const n of extra){ n.updateMatrix(); warp(n, n.matrix, false); }
 }
 function _mkMerge(g){                                                       // 軽くする: 同じ骨についた同じ見た目の部品を、1つにまとめて描く
   const bones = []; g.traverse(n=>{ if(n.isBone) bones.push(n); });
