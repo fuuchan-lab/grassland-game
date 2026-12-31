@@ -90,12 +90,13 @@ function _mkKireme(g, bones){                                             // 切
   const toHead = n=> new THREE.Matrix4().multiplyMatrices(inv, n.matrixWorld);
   const white = face.find(n=> /EyeWhite/.test(name(n))); if(!white) return;
   const eye = [null, null], W = toHead(white), ix = white.geometry.index.array, P0 = white.geometry.attributes.position;
-  for(let k=0;k<ix.length;k++){ v.fromBufferAttribute(P0, ix[k]).applyMatrix4(W); const s = v.x > 0 ? 1 : 0, e = eye[s] || (eye[s] = [v.x, v.x, v.y, v.y]); e[0] = Math.min(e[0], v.x); e[1] = Math.max(e[1], v.x); e[2] = Math.min(e[2], v.y); e[3] = Math.max(e[3], v.y); }
+  for(let k=0;k<ix.length;k++){ v.fromBufferAttribute(P0, ix[k]).applyMatrix4(W); const s = v.x > 0 ? 1 : 0, e = eye[s] || (eye[s] = [v.x, v.x, v.y, v.y, v.z]); e[4] = Math.max(e[4], v.z); e[0] = Math.min(e[0], v.x); e[1] = Math.max(e[1], v.x); e[2] = Math.min(e[2], v.y); e[3] = Math.max(e[3], v.y); }
   if(!eye[0] || !eye[1]) return;
   const warp = (n, M, brow)=>{ const back = new THREE.Matrix4().copy(M).invert(), geo = n.geometry = n.geometry.clone(), P = geo.attributes.position = geo.attributes.position.clone();
     for(let i=0;i<P.count;i++){ v.fromBufferAttribute(P, i).applyMatrix4(M); const e = eye[v.x > 0 ? 1 : 0], cx = (e[0] + e[1])/2, cy = (e[2] + e[3])/2, w = e[1] - e[0], h = e[3] - e[2], sg = v.x > 0 ? 1 : -1;
       const r = Math.hypot((v.x - cx)/(w*1.25), (v.y - cy)/(h*1.5)); if(r >= 1) continue;
-      const k = Math.min(1, (1 - r)*2.4), out = Math.max(-.7, Math.min(1, (v.x - cx)*sg/(w*.5)));
+      const front = Math.max(0, Math.min(1, (v.z - eye[v.x > 0 ? 1 : 0][4] + .045)/.015)); if(!front) continue;      // 耳やこめかみ（奥）は動かさない
+      const k = Math.min(1, (1 - r)*2.4)*front, out = Math.max(-.7, Math.min(1, (v.x - cx)*sg/(w*.5)));
       v.y = cy + (v.y - cy)*(1 - (brow ? .05 : .34)*k) + out*h*(brow ? .08 : .17)*k; if(out > 0 && !brow) v.x += sg*w*.12*out*k;
       v.applyMatrix4(back); P.setXYZ(i, v.x, v.y, v.z); }
     geo.computeBoundingSphere(); };
@@ -175,13 +176,14 @@ function _mkShutEyes(g, bones){                                           // 閉
   const toHead = n=> new THREE.Matrix4().multiplyMatrices(inv, n.matrixWorld);
   const white = face.find(n=> /EyeWhite/.test(name(n))), skin = face.find(n=> /Face_00_SKIN/.test(name(n))); if(!white || !skin) return;
   const eye = [null, null], W = toHead(white), ix = white.geometry.index.array, P0 = white.geometry.attributes.position;
-  for(let k=0;k<ix.length;k++){ v.fromBufferAttribute(P0, ix[k]).applyMatrix4(W); const s = v.x > 0 ? 1 : 0, e = eye[s] || (eye[s] = [v.x, v.x, v.y, v.y]); e[0] = Math.min(e[0], v.x); e[1] = Math.max(e[1], v.x); e[2] = Math.min(e[2], v.y); e[3] = Math.max(e[3], v.y); }
+  for(let k=0;k<ix.length;k++){ v.fromBufferAttribute(P0, ix[k]).applyMatrix4(W); const s = v.x > 0 ? 1 : 0, e = eye[s] || (eye[s] = [v.x, v.x, v.y, v.y, v.z]); e[4] = Math.max(e[4], v.z); e[0] = Math.min(e[0], v.x); e[1] = Math.max(e[1], v.x); e[2] = Math.min(e[2], v.y); e[3] = Math.max(e[3], v.y); }
   if(!eye[0] || !eye[1]) return;
-  const E = eye.map(e=> ({cx:(e[0] + e[1])/2, cy:(e[2] + e[3])/2, w:e[1] - e[0], h:e[3] - e[2]}));
+  const E = eye.map(e=> ({cx:(e[0] + e[1])/2, cy:(e[2] + e[3])/2, w:e[1] - e[0], h:e[3] - e[2], z:e[4]}));
   const lid = (e, x)=>{ const u = Math.max(-1.2, Math.min(1.2, (x - e.cx)/(e.w*.5))); return e.cy - e.h*.3 + e.h*.36*u*u; };      // まぶたの合わせ目（︶の形）
   const swap = [], M = toHead(skin), back = new THREE.Matrix4().copy(M).invert(), geo = skin.geometry = skin.geometry.clone(), open = geo.attributes.position, shut = open.clone(), pts = [];
   for(let i=0;i<shut.count;i++){ v.fromBufferAttribute(shut, i).applyMatrix4(M); const e = E[v.x > 0 ? 1 : 0], r = Math.hypot((v.x - e.cx)/(e.w*((v.x - e.cx)*e.cx < 0 ? .95 : 1.25)), (v.y - e.cy)/(e.h*1.5));      // 鼻すじ側は狭く
-    if(r < 1){ v.y += (lid(e, v.x) - v.y)*Math.min(1, (1 - r)*4.5); pts.push([v.x, v.y, v.z]); v.applyMatrix4(back); shut.setXYZ(i, v.x, v.y, v.z); } }
+    const front = Math.max(0, Math.min(1, (v.z - e.z + .045)/.015));      // 耳やこめかみ（奥）は動かさない
+    if(r < 1 && front){ v.y += (lid(e, v.x) - v.y)*Math.min(1, (1 - r)*4.5)*front; pts.push([v.x, v.y, v.z]); v.applyMatrix4(back); shut.setXYZ(i, v.x, v.y, v.z); } }
   swap.push({geo, open, shut});
   const zAt = (x, y)=>{ let w = 0, z = 0; for(const p of pts){ const d = (p[0]-x)*(p[0]-x) + (p[1]-y)*(p[1]-y) + 4e-6, k = 1/(d*d*d); w += k; z += p[2]*k; } let top = w ? z/w : .08; for(const p of pts) if(p[2] > top && Math.hypot(p[0]-x, p[1]-y) < .006) top = p[2]; return top; };      // 肌に埋もれないよう、近くでいちばん手前に合わせる
   const lids = E.map(e=>{ const N = 16, pos = [], idx = [], sg = e.cx > 0 ? 1 : -1, at = (x, y)=> [x, y, zAt(x, y) + .0022];
