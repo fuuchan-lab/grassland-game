@@ -47,18 +47,18 @@ function _anDepth(e, x, y, z){
 }
 // 口: 女性は小さく開いた笑み（口の中と舌）、男性は口角の上がった一本線。zAt(x) は口の高さの顔の表面
 function _anMouth(ly, zAt, fem){
-  const N = 14, hw = fem ? .0128 : .0138, parts = [];
+  const N = 14, hw = fem ? .0182 : .019, parts = [];
   const strip = (color, lift, top, bot, half)=>{ const pos = [], idx = [];
     for(let k=0;k<=N;k++){ const u = k/N*2 - 1, x = u*half; pos.push(x, top(u), zAt(x) + lift, x, bot(u), zAt(x) + lift); }
     for(let k=0;k<N;k++){ const a = k*2; idx.push(a, a+1, a+2, a+2, a+1, a+3); }
     parts.push({pos, idx, color}); };
-  const smile = u=> ly + .0034*u*u - .0005;
+  const smile = u=> ly + .0048*u*u - .0007;
   if(fem){
-    const low = u=> smile(u) - .0082*Math.pow(Math.max(0, 1 - u*u), .7);
+    const low = u=> smile(u) - .0122*Math.pow(Math.max(0, 1 - u*u), .7);
     strip(0x7a2630, .0017, smile, low, hw*.86);
-    strip(0xf2828a, .0021, u=> low(u*.6) + .0034*Math.max(0, 1 - u*u), u=> low(u*.6) + .0002, hw*.52);
+    strip(0xf2828a, .0021, u=> low(u*.6) + .005*Math.max(0, 1 - u*u), u=> low(u*.6) + .0002, hw*.52);
   }
-  strip(0x5a2028, .0024, u=> smile(u) + .0008*(1 - u*u*.6), u=> smile(u) - .0005*(1 - u*u*.6), hw);
+  strip(0x5a2028, .0024, u=> smile(u) + .001*(1 - u*u*.6), u=> smile(u) - .0007*(1 - u*u*.6), hw);
   return parts;
 }
 function _anMouthMat(c){ const col = new THREE.Color(c); return new THREE.MeshLambertMaterial({color:col, emissive:col.clone().multiplyScalar(.35), side:THREE.DoubleSide, polygonOffset:true, polygonOffsetFactor:-4, polygonOffsetUnits:-4}); }
