@@ -351,9 +351,31 @@ function owlVoice(c, out, t0, cry, amp){                                  // 鳴
     for(const [at, d] of [[0, .42], [.7, .95]]) for(const [k, g] of [[1, .72], [2, .2], [3, .06]]) tone('sine', at, d, [370*k, 340*k, 325*k], g);
     return;
   }
-  const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 850; bp.Q.value = .8; bp.connect(out);
-  const lfo = c.createOscillator(), depth = c.createGain(); lfo.frequency.value = 30; depth.gain.value = 70; lfo.connect(depth); lfo.start(t0); lfo.stop(t0 + .95);     // しわがれた震え
-  for(const [f, g] of [[1, .75], [1.49, .4]]) depth.connect(tone('sawtooth', 0, .85, [420*f, 720*f, 540*f, 300*f], g, bp).frequency);
+  _owlScream(c, out, t0, amp);
+}
+function _owlScream(c, out, t0, amp){                                    // 生き物の叫び: 毎回少し違う、かすれて息の混じった声
+  const sr = c.sampleRate, dur = .8, n = sr*dur|0, buf = c.createBuffer(1, n, sr), d = buf.getChannelData(0);
+  const base = .92 + Math.random()*.16, P = [[0, 430], [.12, 760], [.45, 660], [1, 330]];      // 声の高さ: せり上がって、尻下がり
+  let ph = 0, jit = 0, jt = 0, shim = 1, sub = 1, br = 0, rough = 1, rt = 0;
+  for(let i=0;i<n;i++){
+    const u = i/n; let k = 1; while(k < P.length - 1 && u > P[k][0]) k++;
+    const f0 = P[k-1][1] + (P[k][1] - P[k-1][1])*(u - P[k-1][0])/(P[k][0] - P[k-1][0]);
+    if(i % 220 === 0) jt = (Math.random() - .5)*.16;                    // 高さの不規則な揺れ
+    jit += (jt - jit)*.012; ph += f0*base*(1 + jit)/sr;
+    if(ph >= 1){ ph -= 1; shim = .65 + Math.random()*.7; sub = -sub; }  // ひと波ごとに強さが違い、1つおきに弱くなる（しわがれ）
+    if(i % 700 === 0) rt = .55 + Math.random()*.45;
+    rough += (rt - rough)*.008;
+    const voice = (Math.pow(1 - ph, 3)*2 - .5)*shim*(sub > 0 ? 1 : .55);
+    br += (Math.random()*2 - 1 - br)*.45;                              // 息の雑音
+    const env = Math.min(1, u/.07)*Math.min(1, (1 - u)/.35);
+    d[i] = (voice*.75 + br*(.5 + .5*u))*rough*env;
+  }
+  const src = c.createBufferSource(); src.buffer = buf;
+  const sat = c.createWaveShaper(), lim = c.createGain(); sat.curve = Float32Array.from({length:513}, (_, i)=> Math.tanh((i/256 - 1)*3.2)); lim.gain.value = .9*amp; sat.connect(lim); lim.connect(out);      // 音を詰めて、大きく聞こえるように
+  for(const [type, f, q, g] of [['bandpass', 1050, 2.6, 1.9], ['bandpass', 2300, 4, 1.1], ['lowpass', 700, .7, .35]]){      // くちばしと喉の響き
+    const bq = c.createBiquadFilter(), gn = c.createGain(); bq.type = type; bq.frequency.value = f; bq.Q.value = q; gn.gain.value = g*1.3; src.connect(bq); bq.connect(gn); gn.connect(sat);
+  }
+  src.start(t0);
 }
 function owlHoot(o, cry){
   const s = Snd.ctxGet && Snd.ctxGet(); if(!s || s.ctx.state === 'suspended' || s.master.gain.value === 0) return;
