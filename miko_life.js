@@ -168,9 +168,26 @@ function _mkHealStep(o, dt){                                               // �
   for(const c of targetsList()){ if(c.dead || c.kind === 'oni' || !_mkHostile(c)) continue;           // 鬼はもとから巫女にも当たる
     if(Math.hypot(c.x - o.x, c.z - o.z) < 2.6){ o.hitT = 1.5; _vilHurt(o, c.atk || 2, c); break; } }
 }
-function _mkPrayPose(o){                                                   // 胸の前で手を合わせ、少しうつむく
-  _vaim(o, 'J_Bip_L_UpperArm', 'J_Bip_L_LowerArm', .2, -1, .3); _vaim(o, 'J_Bip_L_LowerArm', 'J_Bip_L_Hand', -.62, .5, .6);
-  _vaim(o, 'J_Bip_R_UpperArm', 'J_Bip_R_LowerArm', -.2, -1, .3); _vaim(o, 'J_Bip_R_LowerArm', 'J_Bip_R_Hand', .62, .5, .6);
+function _mkPrayPose(o){                                                   // 合掌: 胸の前で両の手のひらを合わせ、指を上に向けて、少しうつむく
+  const B = o.bones, V = THREE.Vector3; o.g.updateMatrixWorld(true);
+  const at = n=> o.g.worldToLocal(B[n].getWorldPosition(new V()));
+  const sL = at('J_Bip_L_UpperArm'), sR = at('J_Bip_R_UpperArm'), mid = sL.clone().add(sR).multiplyScalar(.5), wid = Math.abs(sL.x - sR.x);
+  for(const [S, sg, sh] of [['L', 1, sL], ['R', -1, sR]]){
+    const up = 'J_Bip_' + S + '_UpperArm', low = 'J_Bip_' + S + '_LowerArm', hand = 'J_Bip_' + S + '_Hand';
+    const la = sh.distanceTo(at(low)), lb = at(low).distanceTo(at(hand));
+    const T = new V(mid.x + sg*wid*.055, mid.y - wid*.5, mid.z + wid*.72), d = T.clone().sub(sh), L = Math.min(d.length(), (la + lb)*.999); d.normalize();      // 手首の位置
+    const x = (la*la - lb*lb + L*L)/(2*L), h = Math.sqrt(Math.max(0, la*la - x*x)), pole = new V(sg*.7, -1, -.1); pole.addScaledVector(d, -pole.dot(d)).normalize();      // ひじは下の外側
+    const E = sh.clone().addScaledVector(d, x).addScaledVector(pole, h), u = E.clone().sub(sh), f = T.clone().sub(E);
+    _vaim(o, up, low, u.x, u.y, u.z); _vaim(o, low, hand, f.x, f.y, f.z);
+    const mf = 'J_Bip_' + S + '_Middle1', ix = 'J_Bip_' + S + '_Index1', li = 'J_Bip_' + S + '_Little1';
+    if(!B[mf] || !B[ix] || !B[li]) continue;
+    _vaim(o, hand, mf, 0, 1, .22); const q = o.g.getWorldQuaternion(new THREE.Quaternion());
+    const axis = at(mf).sub(at(hand)).normalize(), palm = axis.clone().cross(at(ix).sub(at(li))).multiplyScalar(sg).normalize(), want = new V(-sg, 0, 0);
+    palm.addScaledVector(axis, -palm.dot(axis)).normalize(); want.addScaledVector(axis, -want.dot(axis)).normalize();
+    const ang = Math.atan2(palm.clone().cross(want).dot(axis), palm.dot(want));                                // 手のひらが向かい合うように、指の軸でひねる
+    const wq = B[hand].getWorldQuaternion(new THREE.Quaternion()).premultiply(new THREE.Quaternion().setFromAxisAngle(axis.clone().applyQuaternion(q), ang));
+    B[hand].quaternion.copy(B[hand].parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(wq)); B[hand].updateMatrixWorld(true);
+  }
   _vset(o, 'J_Bip_C_Head', .24, 0, 0); o.g.updateMatrixWorld(true);
 }
 function _mkOne(o, dt){
