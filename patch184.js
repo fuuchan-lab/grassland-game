@@ -114,4 +114,6 @@ rep("o.laughAt = now + 3500; witchLaugh(", "o.laughAt = now + 3500; o.mouthT = 1
 rep("o.cape.rotation.x = .06 + ", "o.mouthT = Math.max(0, (o.mouthT || 0) - dt); if(o.rig.setMouth) o.rig.setMouth((o.mouthT > 0 || o.chant > 0) && Math.sin(t*17) > -.35);\n  o.cape.rotation.x = .06 + ");
 // 魔女: 細めた目に合わせて、ハイライトも目の中へ寄せる
 rep("_wiGear(o);", "const hl = rig.hlMeshes || []; for(let i=0;i+1<hl.length;i+=2){ const a = hl[i], b = hl[i+1], cx = (a.position.x + b.position.x)/2, cy = (a.position.y + b.position.y)/2, sg = Math.sign(cx); for(const m of [a, b]){ const dx = m.position.x - cx; m.position.y = cy + (m.position.y - cy)*.45 + .2*dx*sg; m.scale.multiplyScalar(.8); } }\n  _wiGear(o);");
+// 巫女: 祈るあいだに使う閉じ目
+rep("_mkKireme(g, bones); _mkMerge(g);", "_mkKireme(g, bones); _mkShutEyes(g, bones); _mkMerge(g);");
 fs.writeFileSync(f, t); console.log('OK');

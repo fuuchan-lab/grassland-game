@@ -168,6 +168,46 @@ function _mkHealStep(o, dt){                                               // �
   for(const c of targetsList()){ if(c.dead || c.kind === 'oni' || !_mkHostile(c)) continue;           // 鬼はもとから巫女にも当たる
     if(Math.hypot(c.x - o.x, c.z - o.z) < 2.6){ o.hitT = 1.5; _vilHurt(o, c.atk || 2, c); break; } }
 }
+function _mkShutEyes(g, bones){                                           // 閉じ目を用意する: 目のまわりの肌をまぶたの線へ寄せた形と、下にふくらむまつげの線（_vrmClone の中、_mkKireme のあとで呼ぶ）
+  const hb = bones['J_Bip_C_Head']; if(!hb) return; g.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(hb.matrixWorld).invert(), v = new THREE.Vector3(), name = m=> [].concat(m.material)[0].name || '';
+  const face = []; g.traverse(n=>{ if(n.isSkinnedMesh && /^Face/.test(n.name)) face.push(n); });
+  const toHead = n=> new THREE.Matrix4().multiplyMatrices(inv, n.matrixWorld);
+  const white = face.find(n=> /EyeWhite/.test(name(n))), skin = face.find(n=> /Face_00_SKIN/.test(name(n))); if(!white || !skin) return;
+  const eye = [null, null], W = toHead(white), ix = white.geometry.index.array, P0 = white.geometry.attributes.position;
+  for(let k=0;k<ix.length;k++){ v.fromBufferAttribute(P0, ix[k]).applyMatrix4(W); const s = v.x > 0 ? 1 : 0, e = eye[s] || (eye[s] = [v.x, v.x, v.y, v.y]); e[0] = Math.min(e[0], v.x); e[1] = Math.max(e[1], v.x); e[2] = Math.min(e[2], v.y); e[3] = Math.max(e[3], v.y); }
+  if(!eye[0] || !eye[1]) return;
+  const E = eye.map(e=> ({cx:(e[0] + e[1])/2, cy:(e[2] + e[3])/2, w:e[1] - e[0], h:e[3] - e[2]}));
+  const lid = (e, x)=>{ const u = Math.max(-1.2, Math.min(1.2, (x - e.cx)/(e.w*.5))); return e.cy - e.h*.3 + e.h*.36*u*u; };      // まぶたの合わせ目（︶の形）
+  const swap = [], M = toHead(skin), back = new THREE.Matrix4().copy(M).invert(), geo = skin.geometry = skin.geometry.clone(), open = geo.attributes.position, shut = open.clone(), pts = [];
+  for(let i=0;i<shut.count;i++){ v.fromBufferAttribute(shut, i).applyMatrix4(M); const e = E[v.x > 0 ? 1 : 0], r = Math.hypot((v.x - e.cx)/(e.w*((v.x - e.cx)*e.cx < 0 ? .95 : 1.25)), (v.y - e.cy)/(e.h*1.5));      // 鼻すじ側は狭く
+    if(r < 1){ v.y += (lid(e, v.x) - v.y)*Math.min(1, (1 - r)*4.5); pts.push([v.x, v.y, v.z]); v.applyMatrix4(back); shut.setXYZ(i, v.x, v.y, v.z); } }
+  swap.push({geo, open, shut});
+  const zAt = (x, y)=>{ let w = 0, z = 0; for(const p of pts){ const d = (p[0]-x)*(p[0]-x) + (p[1]-y)*(p[1]-y) + 4e-6, k = 1/(d*d*d); w += k; z += p[2]*k; } let top = w ? z/w : .08; for(const p of pts) if(p[2] > top && Math.hypot(p[0]-x, p[1]-y) < .006) top = p[2]; return top; };      // 肌に埋もれないよう、近くでいちばん手前に合わせる
+  const lids = E.map(e=>{ const N = 16, pos = [], idx = [], sg = e.cx > 0 ? 1 : -1, at = (x, y)=> [x, y, zAt(x, y) + .0022];
+    for(let k=0;k<=N;k++){ const u = k/N*2 - 1, x = e.cx + u*e.w*.56, y = lid(e, x), t = .00045 + .0021*(1 - u*u) + .0007*Math.max(0, u*sg)*(1 - u*u*.5); pos.push(...at(x, y + t*.55), ...at(x, y - t)); }      // 中ほどが太い ︶ の弧
+    for(let k=0;k<N;k++){ const a = k*2; idx.push(a, a+1, a+2, a+2, a+1, a+3); }
+    for(const [u, len] of [[.95, .0085], [.72, .0075], [.48, .006]]){ const x = e.cx + sg*u*e.w*.56, y = lid(e, x), n = pos.length/3;      // 目じり側のまつげ（下と外へ）
+      const z = zAt(x, y) + .0045; pos.push(x - sg*.0017, y - .0006, z, x + sg*.0017, y + .0006, z, x + sg*len*.6, y - len*.85, z + .001); idx.push(n, n+1, n+2); }
+    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); lg.setIndex(idx); lg.computeVertexNormals();
+    const m = new THREE.Mesh(lg, new THREE.MeshBasicMaterial({color:0x1c1012, side:THREE.DoubleSide, name:'anShutEye', polygonOffset:true, polygonOffsetFactor:-8, polygonOffsetUnits:-8})); m.visible = false; m.frustumCulled = false; hb.add(m); return m; });
+  g.userData.shut = {swap, lids};
+}
+function _mkEyesShut(o, on){
+  if(!!o._shut === on) return; o._shut = on; let D = null; o.g.traverse(n=>{ if(n.userData.shut) D = n.userData.shut; }); if(!D) return;
+  for(const s of D.swap) s.geo.setAttribute('position', on ? s.shut : s.open);
+  for(const m of D.lids) m.visible = on;
+  o.g.traverse(n=>{ if(n.isMesh && /EyeIris|EyeHighlight|EyeWhite|Eyeline|^anLash$|^anHi$/.test([].concat(n.material)[0].name || '')) n.visible = !on; });
+}
+const _MK_FINGERS = ['Index', 'Middle', 'Ring', 'Little'];
+function _mkFingers(o, straight){                                          // 合掌のあいだは指をまっすぐ伸ばす（ふだんはモデルの自然な曲がりに戻す）
+  if(!!o._straight === straight && !straight) return; o._straight = straight;
+  for(const S of ['L', 'R']) for(const f of _MK_FINGERS.concat('Thumb')) for(let k=1;k<=3;k++){
+    const n = 'J_Bip_' + S + '_' + f + k, b = o.bones[n]; if(!b || !o.rest[n]) continue;
+    if(!straight){ b.quaternion.copy(o.rest[n]); continue; }
+    let next = o.bones['J_Bip_' + S + '_' + f + (k + 1)] || b.children.find(c=> c.isBone); if(!next) continue;
+    _vaim(o, n, next.name, 0, 1, .22); }
+}
 function _mkPrayPose(o){                                                   // 合掌: 胸の前で両の手のひらを合わせ、指を上に向けて、少しうつむく
   const B = o.bones, V = THREE.Vector3; o.g.updateMatrixWorld(true);
   const at = n=> o.g.worldToLocal(B[n].getWorldPosition(new V()));
@@ -188,7 +228,7 @@ function _mkPrayPose(o){                                                   // �
     const wq = B[hand].getWorldQuaternion(new THREE.Quaternion()).premultiply(new THREE.Quaternion().setFromAxisAngle(axis.clone().applyQuaternion(q), ang));
     B[hand].quaternion.copy(B[hand].parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(wq)); B[hand].updateMatrixWorld(true);
   }
-  _vset(o, 'J_Bip_C_Head', .24, 0, 0); o.g.updateMatrixWorld(true);
+  _mkFingers(o, true); _vset(o, 'J_Bip_C_Head', .24, 0, 0); o.g.updateMatrixWorld(true);
 }
 function _mkOne(o, dt){
   if(o.dead){
@@ -225,7 +265,8 @@ function _mkOne(o, dt){
   if(speed > 0) o.ph += dt*Math.min(10, 3 + speed*1.6);
   o.g.position.set(o.x, heightAt(o.x, o.z), o.z); o.g.rotation.set(0, o.yaw, 0); o.g.updateMatrixWorld(true);
   _vrmPose(o, speed > 0 ? Math.sin(o.ph)*Math.min(.2, .12 + speed*.015) : 0, false, speed > 0 ? 1 : 0);
-  if(o.praying) _mkPrayPose(o);
+  _mkEyesShut(o, o.praying);
+  if(o.praying) _mkPrayPose(o); else _mkFingers(o, false);
   if(o.bow){
     o.bow.g.visible = !o.praying;
     const aim = o.aim > 0;
