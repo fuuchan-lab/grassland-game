@@ -1,5 +1,5 @@
-// ===== 巫女: 神社に1〜3人。清めと賽銭をすませて、リンゴ10個とニンジン10本を渡すと仲間になる（神弓で戦う）=====
-const MIKO_HP = 20, MIKO_VALID = 600, MIKO_GIFT = 10, MIKO_SAISEN = 300, MIKO_SAISEN_STEP = 100;
+// ===== 巫女: 神社に1〜3人。清めと賽銭をすませて、リンゴ15個か桃15個かニンジン20本を渡すと仲間になる（神弓で戦う）=====
+const MIKO_HP = 20, MIKO_VALID = 600, MIKO_SAISEN = 300, MIKO_SAISEN_STEP = 100;
 const mikos = [], _mkSlots = new Map(), _mk = {now:0, purify:-1e9, tickets:[], spawnT:0, el:null};
 const _mkPurified = ()=> _mk.now - _mk.purify < MIKO_VALID;
 const _mkTickets = ()=> (_mk.tickets = _mk.tickets.filter(t=> _mk.now - t < MIKO_VALID)).length;      // 有効な賽銭（1口で1人）
@@ -311,25 +311,27 @@ function _mkNear(){
   let best = null, bd = 3; for(const o of mikos){ if(o.dead || o.gone) continue; const d = Math.hypot(o.x - player.pos.x, o.z - player.pos.z); if(d < bd){ bd = d; best = o; } }
   return best;
 }
+const _MK_GIFTS = [['apple','リンゴ',15,'個'], ['peach','桃',15,'個'], ['carrot','ニンジン',20,'本']];      // 神社の備え: どれか一つ
+const _mkGiftText = id=>{ const g = _MK_GIFTS.find(x=> x[0] === id); return g ? g[1] + g[2] + g[3] : ''; };
 function _mkShow(o, text){
   if(!_mk.el){ _mk.el = document.createElement('div'); _mk.el.style.cssText = 'position:fixed;left:50%;bottom:7%;transform:translateX(-50%);width:min(660px,92vw);background:rgba(26,19,10,.94);border:2px solid #b8893a;border-radius:12px;color:#f4e8d0;font:16px/1.7 sans-serif;padding:16px 22px;z-index:45'; document.body.appendChild(_mk.el); }
   const btn = 'margin:10px 10px 0 0;padding:8px 16px;font:15px sans-serif;border-radius:8px;border:1px solid #b8893a;background:#4a3418;color:#fff3d6;cursor:pointer';
-  const can = _mkPurified() && _mkTickets() > 0 && (inv.apple || 0) >= MIKO_GIFT && inv.carrot >= MIKO_GIFT;
+  const ready = _mkPurified() && _mkTickets() > 0;
   let html = `<div style="color:#ffd27a;font-weight:700;margin-bottom:2px">巫女</div><div>${text}</div>`;
-  if(!o.companion) html += `<div style="margin-top:8px;opacity:.85">リンゴ <b>${inv.apple || 0}</b>　ニンジン <b>${inv.carrot}</b></div><button id="mkGive" style="${btn}" ${can ? '' : 'disabled'}>神社の備え: リンゴ${MIKO_GIFT}個とニンジン${MIKO_GIFT}本を渡す</button>`;
+  if(!o.companion) html += `<div style="margin-top:8px;opacity:.85">${_MK_GIFTS.map(([id, name])=> `${name} <b>${inv[id] || 0}</b>`).join('　')}</div>` + _MK_GIFTS.map(([id, name, n, unit])=> `<button id="mkGive_${id}" style="${btn}" ${ready && (inv[id] || 0) >= n ? '' : 'disabled'}>神社の備え: ${name}${n}${unit}を渡す</button>`).join('');
   html += `<br><button id="mkClose" style="${btn}">閉じる</button>`;
   _mk.el.innerHTML = html; _mk.el.style.display = 'block';
-  const give = document.getElementById('mkGive'); if(give) give.onclick = ()=>{
-    if(!(_mkPurified() && _mkTickets() > 0 && (inv.apple || 0) >= MIKO_GIFT && inv.carrot >= MIKO_GIFT)) return;
-    inv.apple -= MIKO_GIFT; inv.carrot -= MIKO_GIFT; _mk.tickets.shift(); o.companion = true; _mkBow(o); renderGear(); Snd.sfx('coin'); _mkShow(o, '「お供えをありがとうございます。この神弓とともに、お供いたします」');
-  };
+  for(const [id, , n] of _MK_GIFTS){ const give = document.getElementById('mkGive_' + id); if(give) give.onclick = ()=>{
+    if(!(_mkPurified() && _mkTickets() > 0 && (inv[id] || 0) >= n)) return;
+    inv[id] -= n; _mk.tickets.shift(); o.companion = true; o.gift = id; _mkBow(o); renderGear(); Snd.sfx('coin'); _mkShow(o, `「神社への備え、${_mkGiftText(id)}をたしかに受け取りました。この神弓とともに、お供いたします」`);
+  }; }
   document.getElementById('mkClose').onclick = ()=>{ _mk.el.style.display = 'none'; talkOpen = false; bagOpen = false; };
 }
 function tryMiko(){
   if(!playing || bagOpen || pstat.dead) return false;
   const o = _mkNear();
   if(o){ talkOpen = true; bagOpen = true; for(const k in keys) keys[k] = false;
-    _mkShow(o, o.companion ? '「どこまでもお供いたします」' : _mkPurified() && _mkTickets() > 0 ? '「ようこそお参りくださいました。神社の備えを分けていただけるのでしたら……」' : '「ようこそ。まずは手水で身を清め、神さまにお参りください」'); return true; }
+    _mkShow(o, o.companion ? `「神社への備え${o.gift ? '（' + _mkGiftText(o.gift) + '）' : ''}は、たしかに受け取りました。どこまでもお供いたします」` : _mkPurified() && _mkTickets() > 0 ? '「ようこそお参りくださいました。神社の備えを分けていただけるのでしたら……」' : '「ようこそ。まずは手水で身を清め、神さまにお参りください」'); return true; }
   for(const g of cedarGroves(player.pos.x, player.pos.z)){
     const at = (lx, lz, r)=>{ const p = _mkLocal(g, lx, lz); return Math.hypot(player.pos.x - p.x, player.pos.z - p.z) < r; };
     const temizu = at(-8, 18, 3.2), saisen = at(0, -1.6, 3.2);
