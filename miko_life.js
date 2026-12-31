@@ -142,6 +142,37 @@ function _mkStep(o, tx, tz, spd, dt){
   return true;
 }
 function _mkFace(o, x, z, dt){ let da = Math.atan2(x - o.x, z - o.z) - o.yaw; da = Math.atan2(Math.sin(da), Math.cos(da)); o.yaw += da*Math.min(1, dt*8); }
+// ---- 夜の結界と、回復の祈り ----
+const MK_WARD = 30, MK_HEAL_FROM = .5, MK_HEAL_TO = .8, MK_HEAL_SEC = 1.5;                    // 結界は境内の広さ。体力が半分以下で祈りはじめ、8割まで
+const _mkNight = ()=> tod > .73 || tod < .25;
+const _mkMonster = c=> /^(oni|witch|goblin|spider|skel|owl|slime|flower|matango|bear)$/.test(c.kind) || (c.kind === 'boar' && !!c.provoked);
+function _mkWard(){                                                        // 夜、社務所の前で祈る巫女がいる神社には、モンスターが入れない
+  if(!_mkNight()) return;
+  for(const g of cedarGroves(player.pos.x, player.pos.z)){
+    if(!mikos.some(o=> o.praying && !o.companion && !o.dead && !o.gone && o.shrine.id === g.id)) continue;
+    for(const c of targetsList()){ if(c.dead || !_mkMonster(c)) continue;
+      const dx = c.x - g.x, dz = c.z - g.z, d = Math.hypot(dx, dz); if(d >= MK_WARD || d < .01) continue;
+      const k = (MK_WARD + .2)/d; c.x = g.x + dx*k; c.z = g.z + dz*k; if(c.g){ c.g.position.x = c.x; c.g.position.z = c.z; }
+      if(_mk.now - (c.warded || 0) > 1){ c.warded = _mk.now; burst(new THREE.Vector3(c.x, heightAt(c.x, c.z) + 1.2, c.z), 0xfff2c0, 10, 2); } }
+  }
+}
+function _mkHealPick(){                                                    // 体力が減ったら、そばの仲間の巫女がひとり祈る
+  let h = _mk.healer;
+  if(h && (h.dead || h.gone || !h.companion || pstat.dead || pstat.hp >= pstat.maxHp*MK_HEAL_TO || Math.hypot(h.x - player.pos.x, h.z - player.pos.z) > 8)) h = null;
+  if(!h && !pstat.dead && pstat.hp <= pstat.maxHp*MK_HEAL_FROM){ h = _mkCompanions().find(o=> Math.hypot(o.x - player.pos.x, o.z - player.pos.z) < 6) || null; if(h){ h.healT = 0; h.hitT = 0; h.aim = 0; } }
+  _mk.healer = h;
+}
+function _mkHealStep(o, dt){                                               // 祈っているあいだは動けず、弓も引けない（そばのモンスターの攻撃が当たる）
+  o.healT += dt; if(o.healT >= MK_HEAL_SEC){ o.healT = 0; pstat.hp = Math.min(pstat.maxHp, pstat.hp + 1); renderHp(); popText(new THREE.Vector3(o.x, heightAt(o.x, o.z) + 1.9, o.z), '体力 +1', '#aaffc0'); }
+  o.hitT -= dt; if(o.hitT > 0) return;
+  for(const c of targetsList()){ if(c.dead || c.kind === 'oni' || !_mkHostile(c)) continue;           // 鬼はもとから巫女にも当たる
+    if(Math.hypot(c.x - o.x, c.z - o.z) < 2.6){ o.hitT = 1.5; _vilHurt(o, c.atk || 2, c); break; } }
+}
+function _mkPrayPose(o){                                                   // 胸の前で手を合わせ、少しうつむく
+  _vaim(o, 'J_Bip_L_UpperArm', 'J_Bip_L_LowerArm', .2, -1, .3); _vaim(o, 'J_Bip_L_LowerArm', 'J_Bip_L_Hand', -.62, .5, .6);
+  _vaim(o, 'J_Bip_R_UpperArm', 'J_Bip_R_LowerArm', -.2, -1, .3); _vaim(o, 'J_Bip_R_LowerArm', 'J_Bip_R_Hand', .62, .5, .6);
+  _vset(o, 'J_Bip_C_Head', .24, 0, 0); o.g.updateMatrixWorld(true);
+}
 function _mkOne(o, dt){
   if(o.dead){
     if(o.bow) o.bow.g.visible = false;
@@ -151,7 +182,9 @@ function _mkOne(o, dt){
   }
   const px = player.pos.x, pz = player.pos.z, pd = Math.hypot(o.x - px, o.z - pz);
   let speed = 0, T = null;
-  if(o.companion){
+  o.praying = false;
+  if(o.companion && o === _mk.healer){ o.praying = true; _mkFace(o, px, pz, dt); _mkHealStep(o, dt); if(o.dead) return; }
+  else if(o.companion){
     const gy = heightAt(px, pz);
     if(pd > 40 && player.pos.y > gy - 3){ const a = player.yaw + (o.slot % 3 - 1)*.6; o.x = px + Math.sin(a)*3.5; o.z = pz + Math.cos(a)*3.5; }      // はぐれたら、後ろに追いつく
     o.cd -= dt; o.aim = Math.max(0, o.aim - dt);
@@ -160,6 +193,10 @@ function _mkOne(o, dt){
     if(pd > stop + (T ? 6 : 0)){ speed = pd > 9 ? Math.min(11, pd*.7) : 3; _mkStep(o, px, pz, speed, dt); }
     if(T && speed < 4){ _mkFace(o, T.x, T.z, dt); if(o.cd <= 0){ o.cd = 3; o.aim = .7; o.shot = false; } if(o.aim > 0 && o.aim < .2 && !o.shot){ o.shot = true; _mkShoot(o, T); } }
     else if(!speed) _mkFace(o, px, pz, dt);
+  } else if(_mkNight()){                                                 // 夜は社務所の前へ行って祈る
+    const p = _mkLocal(o.shrine, 12, 6.4 + o.slot*2.4);
+    if(Math.hypot(p.x - o.x, p.z - o.z) > .6){ speed = 2.2; _mkStep(o, p.x, p.z, speed, dt); o.stuck += dt; if(o.stuck > 20){ o.x = p.x; o.z = p.z; o.stuck = 0; } }
+    else { o.stuck = 0; const f = _mkLocal(o.shrine, 17, 6.4 + o.slot*2.4); _mkFace(o, f.x, f.z, dt); o.praying = true; }
   } else {
     if(pd < 3.4){ _mkFace(o, px, pz, dt); }
     else if(o.wait > 0) o.wait -= dt;
@@ -171,8 +208,9 @@ function _mkOne(o, dt){
   if(speed > 0) o.ph += dt*Math.min(10, 3 + speed*1.6);
   o.g.position.set(o.x, heightAt(o.x, o.z), o.z); o.g.rotation.set(0, o.yaw, 0); o.g.updateMatrixWorld(true);
   _vrmPose(o, speed > 0 ? Math.sin(o.ph)*Math.min(.2, .12 + speed*.015) : 0, false, speed > 0 ? 1 : 0);
+  if(o.praying) _mkPrayPose(o);
   if(o.bow){
-    o.bow.g.visible = true;
+    o.bow.g.visible = !o.praying;
     const aim = o.aim > 0;
     if(aim){
       _vaim(o, 'J_Bip_L_UpperArm', 'J_Bip_L_LowerArm', .15, 0, 1); _vaim(o, 'J_Bip_L_LowerArm', 'J_Bip_L_Hand', .05, 0, 1);
@@ -199,7 +237,9 @@ function updateMikos(dt){
     }
     for(const o of mikos) if(!o.companion && !o.dead && !o.gone && Math.hypot(o.x - player.pos.x, o.z - player.pos.z) > 170) removeVillager(o);
   }
+  _mkHealPick();
   for(let i=mikos.length-1;i>=0;i--){ const o = mikos[i]; if(o.gone){ mikos.splice(i,1); continue; } _mkOne(o, dt); }
+  _mkWard();
 }
 // ---- 手水舎・賽銭箱・巫女に話しかける（F キー）----
 function _mkNear(){
