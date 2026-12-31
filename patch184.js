@@ -95,8 +95,8 @@ rep("if(/Face_00_SKIN|FaceMouth/.test(o.nm) && dir > 0){", "if(dir > 0) p.setZ(v
   const at = new Map(); all.forEach((v, n)=> at.set(v, n));
   const zf = _anMouthZ(face.map(v=>{ const n = at.get(v); return n === undefined ? [base[v*3], base[v*3+1], base[v*3+2]] : [shut[n*3], shut[n*3+1], shut[n*3+2]]; }), ly);
   rig.root.updateMatrixWorld(true); const hp = rig.by.head.getWorldPosition(new THREE.Vector3()), rp = rig.root.getWorldPosition(new THREE.Vector3()); hp.sub(rp);
-  const line = new THREE.Group();
-  for(const q of _anMouth(ly, zf, false)){ const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(q.pos, 3)); lg.setIndex(q.idx); lg.translate(-hp.x, -hp.y, -hp.z); lg.computeVertexNormals(); line.add(new THREE.Mesh(lg, _anMouthMat(q.color))); }
+  const line = new THREE.Group(), shutG = new THREE.Group(), openG = new THREE.Group(); line.add(shutG, openG); openG.visible = false;
+  for(const open of [false, true]) for(const q of _anMouth(ly, zf, open)){ const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(q.pos, 3)); lg.setIndex(q.idx); lg.translate(-hp.x, -hp.y, -hp.z); lg.computeVertexNormals(); (open ? openG : shutG).add(new THREE.Mesh(lg, _anMouthMat(q.color))); }
   ` + t.slice(b); }
 // 口のまわりに影の輪ができないように、法線は整えたもののままにする
 rep("    nShut.set([m.x, m.y, m.z], n*3);\n", "");
@@ -104,4 +104,14 @@ rep("    nShut.set([m.x, m.y, m.z], n*3);\n", "");
 rep("const m = new THREE.Mesh(a.geo, a.mat); m.frustumCulled = false; b.add(m);", "const m = new THREE.Mesh(a.geo, a.mat); m.frustumCulled = false; if(a.mat.name === 'anOpen') m.visible = false; b.add(m);");
 rep("function _vrmPose(o, sw, wave, want){", "function _vrmPose(o, sw, wave, want){\n  _anMouthSet(o, wave);");
 rep("function updateMikos(dt){", "function updateMikos(dt){\n  for(const m of mikos) m.talking = !!(_mk.el && _mk.el.style.display !== 'none') && Math.hypot(m.x - player.pos.x, m.z - player.pos.z) < 4;");
+// 魔女・人魚も同じ口: 歌う・笑う・唱えるときだけ開く
+rep("rig.setMouth = open=>{ if(!rig.hurt) put(!open); };", "rig.setMouth = open=>{ if(rig.hurt) return; openG.visible = !!open; shutG.visible = !open; };");
+// 魔女は切れ長の目
+rep("ookii:'大きめ'};", "ookii:'大きめ', kire:'切れ長'};");
+rep("else if(id === 'hoso'){ dy *= .74; }", "else if(id === 'hoso'){ dy *= .74; }\n      else if(id === 'kire'){ dy = dy*.7 + e.hw*.2*out; if(out > 0) dx *= 1 + .14*out; }");
+rep("rig.setHair('long'); if(rig.setEyeShape) rig.setEyeShape('tsuri');", "rig.setHair('long'); if(rig.setEyeShape) rig.setEyeShape('kire');");
+rep("o.laughAt = now + 3500; witchLaugh(", "o.laughAt = now + 3500; o.mouthT = 1.5; witchLaugh(");
+rep("o.cape.rotation.x = .06 + ", "o.mouthT = Math.max(0, (o.mouthT || 0) - dt); if(o.rig.setMouth) o.rig.setMouth((o.mouthT > 0 || o.chant > 0) && Math.sin(t*17) > -.35);\n  o.cape.rotation.x = .06 + ");
+// 魔女: 細めた目に合わせて、ハイライトも目の中へ寄せる
+rep("_wiGear(o);", "const hl = rig.hlMeshes || []; for(let i=0;i+1<hl.length;i+=2){ const a = hl[i], b = hl[i+1], cx = (a.position.x + b.position.x)/2, cy = (a.position.y + b.position.y)/2, sg = Math.sign(cx); for(const m of [a, b]){ const dx = m.position.x - cx; m.position.y = cy + (m.position.y - cy)*.45 + .2*dx*sg; m.scale.multiplyScalar(.8); } }\n  _wiGear(o);");
 fs.writeFileSync(f, t); console.log('OK');
