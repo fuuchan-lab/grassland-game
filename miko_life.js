@@ -44,23 +44,19 @@ function _mkHair(o){                                                       // �
   const HM = kind=> new THREE.MeshPhongMaterial({map:_mkHairTex(kind), specular:0x34303e, shininess:55, side:THREE.DoubleSide, alphaTest:.5}), hair = HM('head'), bangM = HM('bang'), lockM = HM('lock'), tailM = HM('tail'), white = new THREE.MeshLambertMaterial({color:0xf7f4ec, emissive:0x222220}), red = new THREE.MeshLambertMaterial({color:0xc4231b});
   const put = (geo, mat)=>{ const p = geo.attributes.position, v = new THREE.Vector3(); for(let i=0;i<p.count;i++){ v.fromBufferAttribute(p, i); v.applyMatrix4(g.matrixWorld); hb.worldToLocal(v); p.setXYZ(i, v.x, v.y, v.z); } p.needsUpdate = true; geo.computeVertexNormals(); const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; hb.add(m); return m; };
   const L = g.worldToLocal(c.clone()), y0 = L.y - c.y + cy, x = L.x, z = L.z;                        // 体の座標での頭の中心
-  const dome = new THREE.SphereGeometry(1, 32, 18, 0, Math.PI*2, 0, 1.75); dome.scale(rx, ry, rz); dome.rotateX(-.46); dome.translate(x, y0 + ry*.1, z - sz.z*.03); put(dome, hair);      // 頭のかぶさり
-  const bang = new THREE.SphereGeometry(1, 28, 8, Math.PI*.24, Math.PI*.52, .5, .66); bang.scale(rx*1.03, ry*1.02, rz*1.05);      // 眉の上で切りそろえた前髪
-  { const p = bang.attributes.position; for(let i=0;i<p.count;i++){ const u = p.getX(i)/rx, v = Math.floor(i/29)/8;      // 切りそろえない: 分け目は上がり、こめかみへ斜めに長くなり、毛先は不ぞろい
-      const lift = .1*Math.exp(-(u - .18)*(u - .18)*14) - .09*u*u + .028*Math.sin(u*19) + .018*Math.sin(u*43 + 1);
-      p.setY(i, p.getY(i) + v*v*H*lift); } }
-  bang.translate(x, y0 + ry*.06, z); put(bang, bangM);
-  const flow = (pts, r0, mat, fx, fz)=>{ const cv = new THREE.CatmullRomCurve3(pts.map(p=> new THREE.Vector3(p[0], p[1], p[2]))), N = 24, geo = new THREE.TubeGeometry(cv, N, r0, 10, false), P = geo.attributes.position;      // 平たく、曲がりながら細くなる毛束
-    for(let i=0;i<P.count;i++){ const u = Math.floor(i/11)/N, q = cv.getPointAt(u), k = 1 - u*u*.8; P.setXYZ(i, q.x + (P.getX(i) - q.x)*k*fx, q.y + (P.getY(i) - q.y)*k, q.z + (P.getZ(i) - q.z)*k*fz); }
-    put(geo, mat); };
-  for(const s of [-1,1]) for(const [dx, dz, len, w, fz] of [[.9, .2, 1.05, .17, 1], [.95, -.14, .95, .16, 1], [.84, .44, .74, .07, .8]])      // 頬にかかる髪: 顔の丸みに沿い、毛先がゆるく内へ
-    flow([[x + s*rx*dx*.8, y0 + ry*.56, z + rz*dz*.8], [x + s*rx*(dx + .05), y0 + ry*.1, z + rz*dz], [x + s*rx*(dx + .02), y0 - H*len*.36, z + rz*(dz + .03)], [x + s*rx*(dx + .05), y0 - H*len*.6, z + rz*dz], [x + s*rx*(dx - .08), y0 - H*len*.76, z + rz*(dz + .08)]], sz.x*w, lockM, .28, fz);
-  for(const [u0, u1, drop] of [[-.05, -.62, .1], [.06, .52, .12], [.1, .78, .2], [-.12, -.82, .22]]){      // 分け目から左右へ流れる前髪（頭の丸みに沿わせる）
-    const P = (u, t)=> [x + rx*u, y0 + ry*(t + .1), z + rz*1.02*Math.sqrt(Math.max(.05, 1 - u*u*.85 - t*t*.6))];
-    flow([P(u0, .66), P(u0*.4 + u1*.6, .57), P(u1, .39), P(u1*1.1, .3 - drop)], sz.x*.085, lockM, 1, .22); }
-  for(const [u0, u1, end, w] of [[.2, -.12, .16, .034], [.2, -.34, .2, .04], [.16, .36, .24, .03], [.22, .6, .1, .04], [-.3, -.58, .08, .032], [.02, -.2, .27, .024]]){      // ひたいにかかる、長さのちがう毛束（斜めに流れる）
-    const P = (u, t)=> [x + rx*u, y0 + ry*(t + .08), z + rz*1.08*Math.sqrt(Math.max(.05, 1 - u*u*.85 - t*t*.6))];
-    flow([P(u0, .66), P(u0*.6 + u1*.4, .54), P(u1*.92, .4), P(u1*1.04, end)], sz.x*w, lockM, 1, .3); }
+  const dome = new THREE.SphereGeometry(1, 32, 18, 0, Math.PI*2, 0, 1.75); dome.scale(rx, ry, rz); dome.rotateX(-.8); dome.translate(x, y0 + ry*.1, z - sz.z*.03); put(dome, hair);      // 頭のかぶさり（前は生えぎわまで）
+  // 平たい毛束: 頭の外側へ少しふくらみ、先がとがる（アニメ調の束感）。pts は根もと→毛先、w は幅の半分
+  const lock = (pts, w, mat)=>{ const cv = new THREE.CatmullRomCurve3(pts.map(p=> new THREE.Vector3(p[0], p[1], p[2]))), N = 16, pos = [], uv = [], idx = [], O = new THREE.Vector3(), W = new THREE.Vector3();
+    for(let i=0;i<=N;i++){ const v = i/N, q = cv.getPoint(v), tg = cv.getTangent(v); O.set(q.x - x, 0, q.z - z + rz*.2).normalize(); W.crossVectors(tg, O).normalize(); const k = w*Math.min(1, .55 + v*2.4)*Math.pow(1 - v, .6);
+      for(let j=0;j<=4;j++){ const u = j/4*2 - 1, bulge = (1 - u*u)*k*.38; pos.push(q.x + W.x*k*u + O.x*bulge, q.y + W.y*k*u, q.z + W.z*k*u + O.z*bulge); uv.push(.5 + u*.16 + (pts[0][0] - x)*3, 1 - v*.82); } }
+    for(let i=0;i<N;i++) for(let j=0;j<4;j++){ const a = i*5 + j; idx.push(a, a+5, a+1, a+1, a+5, a+6); }
+    const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g2.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g2.setIndex(idx); put(g2, mat); };
+  const E = (u, s, lift)=> [x + rx*u*1.03, y0 + ry*s, z + rz*1.07*Math.sqrt(Math.max(.03, 1 - u*u*.9 - s*s*.86)) + (lift || 0)*rz];
+  // 前髪: 分け目（少し右）から左右へ流れる毛束。長さと向きをそろえない
+  for(const [u0, um, u1, end, w, lift] of [[.16, .02, -.14, -.04, .24, .03], [.1, -.22, -.36, .03, .26, 0], [.02, -.42, -.62, -.08, .25, .02], [-.12, -.66, -.9, -.32, .22, -.01], [.2, .14, .02, .08, .18, .045], [.2, .24, .22, -.02, .22, .015], [.24, .44, .48, .05, .24, .02], [.3, .66, .76, -.14, .24, 0], [.34, .8, .93, -.36, .2, -.01]])
+    lock([E(u0, 1.0, lift), E((u0 + um)*.5, .9, lift + .02), E(um, .66, lift + .02), E((um + u1*2)/3, (end + .66)*.5, lift + .01), E(u1, end, lift)], rx*w, lockM);
+  for(const s of [-1,1]) for(const [dx, dz, len, w] of [[.98, .12, 1.02, .2], [1.0, -.2, .92, .22], [.9, .42, .72, .1]])      // 頬にかかる髪: 顔の丸みに沿い、毛先がゆるく内へ
+    lock([[x + s*rx*dx*.6, y0 + ry*.82, z + rz*dz*.7], [x + s*rx*(dx + .04), y0 + ry*.3, z + rz*dz], [x + s*rx*(dx + .06), y0 - H*len*.3, z + rz*(dz + .04)], [x + s*rx*(dx + .02), y0 - H*len*.58, z + rz*dz], [x + s*rx*(dx - .14), y0 - H*len*.8, z + rz*(dz + .1)]], sz.x*w*.55, lockM);
   const bz = z - rz*.92, knotY = y0 - H*.34;
   const nape = new THREE.SphereGeometry(1, 20, 14); nape.scale(rx*.82, ry*.72, rz*.5); nape.translate(x, y0 - H*.14, z - rz*.52); put(nape, hair);      // うなじへまとまる髪
   const curve = new THREE.CatmullRomCurve3([[0, .14, .16], [0, -.06, 0], [.07, -.36, -.14], [-.05, -.7, -.06], [-.09, -1.0, .06], [.02, -1.3, -.06]].map(p=> new THREE.Vector3(x + p[0]*H, knotY + p[1]*H, bz + p[2]*rz*1.6)));      // ゆるく波打つ
@@ -86,19 +82,6 @@ function _hkBody(g){                                                       // �
         if(/Arm|Hand|Thumb|Index|Middle|Ring|Little|Shoulder/.test(n.skeleton.bones[bi].name)) continue;
         v.fromBufferAttribute(P, i).applyMatrix4(n.matrixWorld); out.push(v.x, v.y, v.z); } } });
   return out;
-}
-function _mkEyes(g){                                                       // 目つき: 丸く大きい目を、少し切れ長の落ち着いた目に
-  const list = []; g.traverse(n=>{ if(n.isSkinnedMesh && /^Face/.test(n.name)) list.push(n); });
-  const name = n=> [].concat(n.material)[0].name || '', iris = list.find(n=> /EyeIris/.test(name(n))); if(!iris) return;
-  const eye = [null, null], P0 = iris.geometry.attributes.position, used = iris.geometry.index ? iris.geometry.index.array : null, N = used ? used.length : P0.count;
-  for(let k=0;k<N;k++){ const i = used ? used[k] : k, x = P0.getX(i), y = P0.getY(i), s = x > 0 ? 1 : 0, e = eye[s] || (eye[s] = [x, x, y, y]); e[0] = Math.min(e[0], x); e[1] = Math.max(e[1], x); e[2] = Math.min(e[2], y); e[3] = Math.max(e[3], y); }
-  if(!eye[0] || !eye[1]) return;
-  for(const n of list){ const geo = n.geometry = n.geometry.clone(), P = geo.attributes.position = geo.attributes.position.clone(), isIris = /EyeIris|EyeHighlight/.test(name(n)), brow = /Brow/.test(name(n));
-    for(let i=0;i<P.count;i++){ const x = P.getX(i), y = P.getY(i), e = eye[x > 0 ? 1 : 0], cx = (e[0] + e[1])/2, cy = (e[2] + e[3])/2, w = e[1] - e[0], h = e[3] - e[2];
-      const r = Math.hypot((x - cx)/(w*1.7), (y - cy)/(h*1.55)); if(r >= 1) continue;
-      const k = Math.min(1, (1 - r)*2.2), out = Math.max(-1, Math.min(1, (x - cx)/w))*(x > 0 ? 1 : -1);
-      let ny = cy + (y - cy)*(1 - (brow ? .08 : .3)*k); ny += out*h*.13*k; if(!brow && !isIris && y > cy) ny -= h*.05*k; P.setY(i, ny); }
-    geo.computeBoundingSphere(); }
 }
 function _mkMerge(g){                                                       // 軽くする: 同じ骨についた同じ見た目の部品を、1つにまとめて描く
   const bones = []; g.traverse(n=>{ if(n.isBone) bones.push(n); });
