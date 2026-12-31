@@ -6,7 +6,7 @@ Three.js (r128) で作った、1ファイル完結の3Dブラウザゲームで�
 `index.html` をブラウザで開きます（three.js を cdnjs から読むのでネット接続が必要）。`#seed=32` のように URL に付けると、同じ世界に入れます。
 
 ## 公開
-公開先は https://reimei.doitmyself.net/ （GitHub Pages、`gh-pages` ブランチ）。`gh-pages` には `index.html` `testworld.html` `CNAME` `.nojekyll` と紹介サイト `info/` を置きます。
+公開先は https://reimei.doitmyself.net/ （GitHub Pages、`gh-pages` ブランチ）。`gh-pages` には `index.html` `testworld.html` `CNAME` `.nojekyll` `robots.txt` `sitemap.xml`（元は `webroot/`）と紹介サイト `info/` を置きます。
 - `CNAME`（中身は `reimei.doitmyself.net`）を消すと、独自ドメインが外れます。公開のたびに必ず残してください。
 - ドメインを変えるときは、旧ドメインに `move/` の引っ越しページを置く（端末内のセーブが新しいドメインへ移る。手順は `move/README.md`）。
 - ゲーム紹介・遊び方・プライバシーポリシー・利用規約は https://reimei.doitmyself.net/info/ （WordPress とは別の独立した HTML。元ファイルは `site/`、`gh-pages` の `info/` に置く。タイトル画面からリンク、patch121）。扱う情報や接続先、権限を変えたら、内容と最終更新日も直します。
