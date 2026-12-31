@@ -302,6 +302,19 @@
     "tip": {"ja": "群れの中心をねらう。", "en": "Aim for the middle of the school."}
    },
    {
+    "image": "mullet.jpg",
+    "danger": 0,
+    "name": {"ja": "ボラ", "en": "Mullet"},
+    "hp": "3",
+    "attack": {"ja": "なし", "en": "None"},
+    "score": "8",
+    "text": {"ja": "銀色の腹にしま模様。群れで泳ぎ回る。", "en": "Striped silvery fish that roams in schools."},
+    "place": {"ja": "海（群れ）", "en": "Sea (in schools)"},
+    "time": {"ja": "いつでも", "en": "Any time"},
+    "drop": {"ja": "魚肉 0〜1", "en": "0–1 fish meat"},
+    "tip": {"ja": "釣り竿でも釣れる。素朴な釣り竿でもねらえる。", "en": "Can also be caught with a fishing rod, even the simple one."}
+   },
+   {
     "image": "sea-bream.jpg",
     "danger": 0,
     "name": {"ja": "タイ", "en": "Sea bream"},

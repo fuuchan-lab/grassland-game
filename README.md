@@ -9,7 +9,7 @@ Three.js (r128) で作った、1ファイル完結の3Dブラウザゲームで�
 公開先は https://reimei.doitmyself.net/ （GitHub Pages、`gh-pages` ブランチ）。`gh-pages` には `index.html` `testworld.html` `CNAME` `.nojekyll` を置きます。
 - `CNAME`（中身は `reimei.doitmyself.net`）を消すと、独自ドメインが外れます。公開のたびに必ず残してください。
 - ドメインを変えるときは、旧ドメインに `move/` の引っ越しページを置く（端末内のセーブが新しいドメインへ移る。手順は `move/README.md`）。
-- ゲーム紹介・遊び方・プライバシーポリシー・利用規約は https://www.doitmyself.net/reimei/ （WordPress とは別の独立した HTML。元ファイルは `site/`、バリューサーバーの `reimei` フォルダーに置く。タイトル画面からリンク、patch121）。扱う情報や接続先、権限を変えたら、内容と最終更新日も直します。
+- ゲーム紹介・遊び方・プライバシーポリシー・利用規約は https://www.doitmyself.net/reimei/ （WordPress とは別の独立した HTML。元ファイルは `site/`、GitHub の `main` から `server/reimei/` の中継で配信する。タイトル画面からリンク、patch121）。扱う情報や接続先、権限を変えたら、内容と最終更新日も直します。
 
 ## ビルド（index.html の作り方）
 `index.html` は生成物です。土台の `index_before_v1_6.html` に、`patch10.js` 〜 `patchNN.js` を番号順に当てて作ります。
@@ -43,7 +43,7 @@ Three.js (r128) で作った、1ファイル完結の3Dブラウザゲームで�
 ```
 python3 site_src/build.py      （Windows は  py site_src/build.py）
 ```
-| 直したいもの | 直すファイル | サーバーに上げるもの |
+| 直したいもの | 直すファイル | 変わる出力 |
 |---|---|---|
 | 色・書体・余白など見た目 | `site_src/theme/theme.css`（色は先頭の `:root`） | `theme/theme.css` の1つだけ |
 | 火の粉・目次・しぼり込みの動き | `site_src/theme/theme.js` | `theme/theme.js` の1つだけ |
@@ -51,7 +51,8 @@ python3 site_src/build.py      （Windows は  py site_src/build.py）
 | 文章 | `site_src/pages/ja/` と `site_src/pages/en/` | そのページ |
 | 生物図鑑 | `site_src/zukan.json`（日英が並ぶ）、絵は `site/img/zukan/` | `zukan.html` と `en/zukan.html` |
 
-- 最後に出る「変わったファイル」だけを上げればよい。アップロードはブラウザ側の Claude が行う。
+- サーバーへのアップロードは不要。作り直した `site/` を `main` に入れると、約5分で https://www.doitmyself.net/reimei/ に反映される。
+- バリューサーバーの `reimei` フォルダーに置くのは `server/reimei/` の `.htaccess` と `_gh.php` だけ（URL を変えずに GitHub の中身を返す中継）。
 - 日本語の文章を直したら、`pages/en/` の同じ所も直す。プライバシーポリシーと利用規約の英文は `pages/en/` が元で、日本語ページの下にも自動で入る。
 - 見出しに新しい漢字を使うときは `pip install fonttools brotli` をしておくと、見出しの書体も自動で作り直される。日本語の見出しは筆文字の Yuji Syuku、英字は Zen Antique（どちらも SIL OFL 1.1、`site_src/theme/font/`）。書体を替えるときは `heading-source.woff2` を差し替えて作り直す。
 - モチーフ: 黎明・冒険・日本・和の心・魂。考え方は `theme.css` の先頭に書いてある。
