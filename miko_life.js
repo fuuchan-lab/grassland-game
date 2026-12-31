@@ -37,11 +37,15 @@ function _mkHair(o){                                                       // �
   const g = o.g, hb = o.bones['J_Bip_C_Head']; if(!hb) return;                      // 侍の髪と同じく、_vrmClone の中（頭を大きくする前）で呼ぶ
   g.updateMatrixWorld(true);
   let face = null; g.traverse(n=>{ if(n.isMesh && !face && /Face_00_SKIN/.test([].concat(n.material)[0].name || '')) face = n; }); if(!face) return;      // 顔の肌のメッシュで頭の大きさを測る
-  g.traverse(n=>{ if(!n.isMesh) return; if(n.name === 'Hair'){ n.visible = false; return; }          // もとの短い髪はかくす
-    const ms = Array.isArray(n.material) ? n.material : [n.material]; if(ms.some(m=> /HairBack/.test(m.name || ''))){ const out = ms.map(m=>{ if(!/HairBack/.test(m.name || '')) return m; return new THREE.MeshLambertMaterial({name:m.name, color:0x0e0c11, skinning:true, side:THREE.DoubleSide}); }); n.material = Array.isArray(n.material) ? out : out[0]; } });      // 後ろ髪の下地（頭の形そのもの）は黒髪にして残す
+  g.traverse(n=>{ if(!n.isMesh) return; if(n.name === 'Hair'){ n.visible = false; return; } });          // もとの短い髪はかくす
   const bb = new THREE.Box3().setFromObject(face), c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
   const rx = sz.x/2*1.09, ry = sz.y/2*1.04, rz = sz.z/2*1.09, cy = bb.min.y + sz.y*.49, H = sz.y;
   const HM = kind=> new THREE.MeshPhongMaterial({map:_mkHairTex(kind), specular:0x34303e, shininess:55, side:THREE.DoubleSide, alphaTest:.5}), hair = HM('head'), bangM = HM('bang'), lockM = HM('lock'), tailM = HM('tail'), white = new THREE.MeshLambertMaterial({color:0xf7f4ec, emissive:0x222220}), red = new THREE.MeshLambertMaterial({color:0xc4231b});
+  // 後ろ髪の下地（頭の形そのもの）: 頭を一周する向きで座標をつけ直し、毛筋とつやの輪のある黒髪にする（継ぎ目は顔の側）
+  g.traverse(n=>{ if(!n.isMesh || n.name === 'Hair') return; const ms = [].concat(n.material); if(!ms.some(m=> /HairBack/.test(m.name || ''))) return;
+    const geo = n.geometry = n.geometry.clone(), p = geo.attributes.position, uv = geo.attributes.uv = geo.attributes.uv.clone(), v = new THREE.Vector3();
+    for(let i=0;i<p.count;i++){ v.fromBufferAttribute(p, i).applyMatrix4(n.matrixWorld); uv.setXY(i, .5 + Math.atan2(c.x - v.x, c.z - v.z)/(Math.PI*2), Math.max(0, Math.min(1, .6 + (v.y - cy - H*.12)/(H*1.5)))); }
+    const out = ms.map(m=> /HairBack/.test(m.name || '') ? new THREE.MeshPhongMaterial({name:m.name, map:_mkHairTex('head'), specular:0x34303e, shininess:55, skinning:true, side:THREE.DoubleSide}) : m); n.material = Array.isArray(n.material) ? out : out[0]; });
   const put = (geo, mat)=>{ const p = geo.attributes.position, v = new THREE.Vector3(); for(let i=0;i<p.count;i++){ v.fromBufferAttribute(p, i); v.applyMatrix4(g.matrixWorld); hb.worldToLocal(v); p.setXYZ(i, v.x, v.y, v.z); } p.needsUpdate = true; geo.computeVertexNormals(); const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; hb.add(m); return m; };
   const L = g.worldToLocal(c.clone()), y0 = L.y - c.y + cy, x = L.x, z = L.z;                        // 体の座標での頭の中心
   const dome = new THREE.SphereGeometry(1, 32, 18, 0, Math.PI*2, 0, 1.75); dome.scale(rx, ry, rz); dome.rotateX(-.8); dome.translate(x, y0 + ry*.1, z - sz.z*.03); put(dome, hair);      // 頭のかぶさり（前は生えぎわまで）
