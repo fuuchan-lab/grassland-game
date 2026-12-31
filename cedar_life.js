@@ -71,13 +71,13 @@ function shrineNear(x, z, r){
   return false;
 }
 const SHRINE_SPOTS = [[0,-11.5,13.5,10.5], [0,-25.5,5.4,3.4], [17,9,4.6,6.4], [-8,18,2.2,2], [-12,5,1.2,2.6], [-18,-8,2.8,2.8], [19,-12,2.4,2.4], [0,22,4.2,1.2]];   // [横, 奥行き, 半幅, 半奥行き]
-function shrineClear(x, z, m){                                            // まっすぐの参道と社殿の場所（ここ以外は草と木が生える）
+function shrineClear(x, z, m, bm = m){                                            // まっすぐの参道と社殿の場所（ここ以外は草と木が生える）
   if(!RUINS_ON) return false;
   for(const g of cedarGroves(x, z)){
     const dx = x - g.x, dz = z - g.z; if(dx > 46 || dx < -46 || dz > 46 || dz < -46) continue;
     const c = Math.cos(g.yaw), s = Math.sin(g.yaw), lx = dx*c - dz*s, lz = dx*s + dz*c;
     if(Math.abs(lx) < 1.4 + m && lz > -2 && lz < 40 + m) return true;        // 参道
-    for(const [a, b, hx, hz] of SHRINE_SPOTS) if(Math.abs(lx - a) < hx + m && Math.abs(lz - b) < hz + m) return true;
+    for(const [a, b, hx, hz] of SHRINE_SPOTS) if(Math.abs(lx - a) < hx + bm && Math.abs(lz - b) < hz + bm) return true;
   }
   return false;
 }
@@ -142,7 +142,7 @@ function buildChunkCedar(cx, cz){
       const x = x0 + (i % N + .5)*c + (Math.random() - .5)*c*.7, z = z0 + (Math.floor(i/N) + .5)*c + (Math.random() - .5)*c*.7, pick = Math.random(), a = [Math.random(), Math.random(), Math.random(), Math.random()];
       const w = cedarAt(x, z); if(w <= 0 || pick > w*.95) continue;
       const y = heightAt(x, z);
-      if(y < WATER + .9 || y > 34 || bambooAt(x, z) > 0 || riverLat(x, z) < RIVER_W + 6 || seaD(x, z) > -SAND_W || shrineClear(x, z, 2.2) || nearRuin(x, z, 17) || inVillage(x, z, 4) || caveWaterHide(x, z)) continue;
+      if(y < WATER + .9 || y > 34 || bambooAt(x, z) > 0 || riverLat(x, z) < RIVER_W + 6 || seaD(x, z) > -SAND_W || shrineClear(x, z, 2.2, 6) || nearRuin(x, z, 17) || inVillage(x, z, 4) || caveWaterHide(x, z)) continue;
       const H = 17 + a[0]*10, t = {x, z, gy:y, sc:1, ys:1, H, r:.16 + H*.012 + a[1]*.08, rot:a[2]*6.283, tone:a[3], cedar:true};
       list.push(t); lit.push({x, z, ry:t.rot, s:.7 + a[1]*.7});
     }
