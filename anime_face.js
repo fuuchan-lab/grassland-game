@@ -38,3 +38,27 @@ function _anBlush(face, eyes){
   const m = new THREE.MeshBasicMaterial({map:_anBlushT, transparent:true, depthWrite:false, side:THREE.DoubleSide, polygonOffset:true, polygonOffsetFactor:-4, polygonOffsetUnits:-4});
   return {geo:g, mat:m};
 }
+// 顔の凹凸: 目の高さがへこんで見えないように前へ出し、口元は少し引いて、鼻先だけ小さく残す。e は目の中心と奥行き
+function _anDepth(e, x, y, z){
+  if(!e) return z;
+  const w = Math.max(0, Math.min(1, (z - e.z + .045)/.03)); if(!w) return z;
+  const g = t=> t < 1 ? (1 - t*t)*(1 - t*t) : 0, fx = 1 - Math.max(0, Math.min(1, (Math.abs(x) - .045)/.04));
+  return z + w*(.0085*g(Math.abs(y - e.cy)/.05)*fx - .0042*g(Math.abs(y - e.cy + .05)/.024)*g(Math.abs(x)/.04) + .0028*g(Math.hypot(x/.011, (y - e.cy + .027)/.012)));
+}
+// 口: 女性は小さく開いた笑み（口の中と舌）、男性は口角の上がった一本線。zAt(x) は口の高さの顔の表面
+function _anMouth(ly, zAt, fem){
+  const N = 14, hw = fem ? .0095 : .0105, parts = [];
+  const strip = (color, lift, top, bot, half)=>{ const pos = [], idx = [];
+    for(let k=0;k<=N;k++){ const u = k/N*2 - 1, x = u*half; pos.push(x, top(u), zAt(x) + lift, x, bot(u), zAt(x) + lift); }
+    for(let k=0;k<N;k++){ const a = k*2; idx.push(a, a+1, a+2, a+2, a+1, a+3); }
+    parts.push({pos, idx, color}); };
+  const smile = u=> ly + .0026*u*u - .0004;
+  if(fem){
+    const low = u=> smile(u) - .0058*Math.pow(Math.max(0, 1 - u*u), .7);
+    strip(0x7a2630, .0017, smile, low, hw*.86);
+    strip(0xf2828a, .0021, u=> low(u*.6) + .0024*Math.max(0, 1 - u*u), u=> low(u*.6) + .0002, hw*.52);
+  }
+  strip(0x5a2028, .0024, u=> smile(u) + .00065*(1 - u*u*.6), u=> smile(u) - .0004*(1 - u*u*.6), hw);
+  return parts;
+}
+function _anMouthMat(c){ const col = new THREE.Color(c); return new THREE.MeshLambertMaterial({color:col, emissive:col.clone().multiplyScalar(.35), side:THREE.DoubleSide, polygonOffset:true, polygonOffsetFactor:-4, polygonOffsetUnits:-4}); }

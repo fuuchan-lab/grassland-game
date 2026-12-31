@@ -9,7 +9,7 @@ rep("return [e.cx + dx*k, e.cy + dy*k];", "return [e.cx + dx*k, e.cy + dy*(1 + (
 // あごを細く（目より下を内側へ）。顔の前面だけで、奥へ行くほど弱める
 rep("function faceTweak(D, idx, pos, base, nor){", `function _anJaw(e, x, y, z){ if(!e) return x; const t = Math.max(0, Math.min(1, (e.cy - .022 - y)/.055)), w = Math.max(0, Math.min(1, (z - e.z + .075)/.05)); return x*(1 - .045*t*w); }
 function _anChin(e, y, z){ if(!e) return y; const lim = e.cy - .046; if(y >= lim) return y; const w = Math.max(0, Math.min(1, (z - e.z + .075)/.05)); return y + Math.min(.0085, (lim - y)*.24)*w; }
-function _anSoft(e, x, y, z){ if(!e) return 0; const w = Math.max(0, Math.min(1, (z - e.z + .035)/.025)); return .6*w*Math.max(0, 1 - Math.hypot(x/.07, (y - e.cy + .03)/.075)); }
+function _anSoft(e, x, y, z){ if(!e) return 0; const w = Math.max(0, Math.min(1, (z - e.z + .035)/.025)); return .85*w*Math.max(0, Math.min(1, (1.15 - Math.hypot(x/.075, (y - e.cy + .02)/.085))*2.2)); }
 function faceTweak(D, idx, pos, base, nor){`);
 rep("    for(const v of group(/Face_00_SKIN|EyeWhite|EyeIris|EyeHighlight|FaceBrow|FaceEyeline/)){ const c = _eyeWarp(eyes, pos[v*3], pos[v*3+1], pos[v*3+2], 1); if(c){ pos[v*3] = base[v*3] = c[0]; pos[v*3+1] = base[v*3+1] = c[1]; } } }",
   "    for(const v of group(/Face_00_SKIN|EyeWhite|EyeIris|EyeHighlight|FaceBrow|FaceEyeline/)){ const c = _eyeWarp(eyes, pos[v*3], pos[v*3+1], pos[v*3+2], 1); if(c){ pos[v*3] = base[v*3] = c[0]; pos[v*3+1] = base[v*3+1] = c[1]; } }\n    for(const v of group(/Face_00_SKIN|FaceMouth/)){ const x = pos[v*3], y = pos[v*3+1], z = pos[v*3+2]; pos[v*3] = base[v*3] = _anJaw(eyes[0], x, y, z); pos[v*3+1] = base[v*3+1] = _anChin(eyes[0], y, z); if(nor){ const a = _anSoft(eyes[0], x, y, z); if(a > 0){ const nx = nor[v*3]*(1 - a), ny = nor[v*3+1]*(1 - a), nz = nor[v*3+2]*(1 - a) + a, l = Math.hypot(nx, ny, nz) || 1; nor[v*3] = nx/l; nor[v*3+1] = ny/l; nor[v*3+2] = nz/l; } } } }");
@@ -80,4 +80,23 @@ rep("イービルオウルはフクロウらしい姿になった'", "イービ�
 rep("_mkMerge(g);", "_mkKireme(g, bones); _mkMerge(g);");
 rep("const mat = new THREE.MeshBasicMaterial({color:0xffffff}); mat.polygonOffset = true;", "const mat = new THREE.MeshBasicMaterial({color:0xffffff}); mat.name = 'anHi'; mat.polygonOffset = true;");
 rep("acc.push({bone:\"J_Bip_C_Head\", geo:g, mat:new THREE.MeshBasicMaterial({color:0x1c1012, side:THREE.DoubleSide})});", "acc.push({bone:\"J_Bip_C_Head\", geo:g, mat:Object.assign(new THREE.MeshBasicMaterial({color:0x1c1012, side:THREE.DoubleSide}), {name:'anLash'})});");
+// 顔の奥行き（プレイヤー）
+rep("    for(const v of group(/Face_00_SKIN|FaceMouth/)){ const x = pos[v*3]", "    for(const v of group(/Face_00_SKIN|FaceMouth|EyeWhite|EyeIris|EyeHighlight|FaceBrow|FaceEyeline/)) pos[v*3+2] = base[v*3+2] = _anDepth(eyes[0], pos[v*3], pos[v*3+1], pos[v*3+2]);\n    for(const v of group(/Face_00_SKIN|FaceMouth/)){ const x = pos[v*3]");
+// 顔の奥行き（村人）
+rep("if(/Face_00_SKIN|FaceMouth/.test(o.nm) && dir > 0){", "if(dir > 0) p.setZ(v, _anDepth(eyes[0], p.getX(v), p.getY(v), p.getZ(v)));\n      if(/Face_00_SKIN|FaceMouth/.test(o.nm) && dir > 0){");
+// 口（村人）
+{ const a = t.indexOf("      const N = 12, lp = [], li = [];\n      for(let k=0;k<=N;k++){ const u = k/N*2 - 1, x = u*lw*.92"), m = "polygonOffsetFactor:-3, polygonOffsetUnits:-3}));\n", b = t.indexOf(m, a);
+  if(a < 0 || b < 0 || b - a > 900) throw new Error('FAIL patch184 vrm mouth');
+  t = t.slice(0, a) + "      for(const q of _anMouth(ly + bend(0), x=> zAt(x*.6), fem)) push(face, q.pos, q.idx, _anMouthMat(q.color));\n" + t.slice(b + m.length); }
+// 口（プレイヤー）
+{ const a = t.indexOf("  // 閉じた口の線（両はしが細くなる、平らな一本線）"), m = "line.name = 'mouthLine'; rig.by.head.add(line); rig.mouthLine = line;", b = t.indexOf(m, a);
+  if(a < 0 || b < 0 || b - a > 1400) throw new Error('FAIL patch184 player mouth');
+  t = t.slice(0, a) + `  // 閉じた口のかわりに、アニメ調の口を描く
+  const zAt = x=>{ let z = -9, bd = 9; all.forEach((v, n)=>{ if(!lip.has(key(v))) return; const d = Math.abs(shut[n*3] - x*.6); if(d < bd){ bd = d; z = shut[n*3+2]; } }); return z; };
+  rig.root.updateMatrixWorld(true); const hp = rig.by.head.getWorldPosition(new THREE.Vector3()), rp = rig.root.getWorldPosition(new THREE.Vector3()); hp.sub(rp);
+  const line = new THREE.Group();
+  for(const q of _anMouth(ly, zAt, !!D.nb)){ const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(q.pos, 3)); lg.setIndex(q.idx); lg.translate(-hp.x, -hp.y, -hp.z); lg.computeVertexNormals(); line.add(new THREE.Mesh(lg, _anMouthMat(q.color))); }
+  ` + t.slice(b); }
+// 口のまわりに影の輪ができないように、法線は整えたもののままにする
+rep("    nShut.set([m.x, m.y, m.z], n*3);\n", "");
 fs.writeFileSync(f, t); console.log('OK');
