@@ -119,6 +119,19 @@
     "time": {"ja": "夜（夜明けに去る）", "en": "Night (leaves at dawn)"},
     "drop": {"ja": "干し肉10、金貨25", "en": "10 dried meat, 25 gold"},
     "tip": {"ja": "初めは戦わず、家の中か焚き火のそばへ逃げる。", "en": "Do not fight it early on. Run into a house or to a campfire."}
+   },
+   {
+    "image": "evilowl.jpg",
+    "danger": 4,
+    "name": {"ja": "イービルオウル", "en": "Evil Owl"},
+    "hp": "45",
+    "attack": "3",
+    "score": "150",
+    "text": {"ja": "針葉樹の森にすむ大きなフクロウ。夜は目が赤く光り、つかみ上げて落とす。", "en": "A huge owl of the cedar forest. At night its eyes glow red; it snatches you up and drops you."},
+    "place": {"ja": "針葉樹の森（森からは出ない）", "en": "The cedar forest (never leaves it)"},
+    "time": {"ja": "襲ってくるのは夜", "en": "Attacks only at night"},
+    "drop": {"ja": "フクロウの羽", "en": "Owl feather"},
+    "tip": {"ja": "つかまれても、10ダメージ与えると放す。", "en": "If it grabs you, deal 10 damage and it lets go."}
    }
   ]
  },
@@ -481,6 +494,25 @@
     "time": {"ja": "昼", "en": "Day"},
     "drop": {"ja": "なし", "en": "None"},
     "tip": {"ja": "夜は鳥たちも休む。", "en": "Birds rest at night, too."}
+   }
+  ]
+ },
+ {
+  "id": "ally",
+  "title": {"ja": "仲間", "en": "Companions"},
+  "items": [
+   {
+    "image": "miko.jpg",
+    "danger": 0,
+    "name": {"ja": "巫女", "en": "Shrine maiden"},
+    "hp": "20",
+    "attack": {"ja": "神弓", "en": "Sacred bow"},
+    "score": "—",
+    "text": {"ja": "神社を守る巫女。仲間にすると神弓で一緒に戦い、傷ついたあなたを祈りで癒やす。", "en": "Keeper of the shrine. As a companion she fights beside you with a sacred bow and heals you with prayer."},
+    "place": {"ja": "針葉樹の森の神社（1〜3人）", "en": "The shrine in the cedar forest (1 to 3)"},
+    "time": {"ja": "いつでも。夜は祈ってモンスターを寄せつけない", "en": "Any time. At night her prayer keeps monsters away"},
+    "drop": {"ja": "—", "en": "—"},
+    "tip": {"ja": "手水舎で身を清め、翡翠・フクロウの羽・鬼の角・真珠のどれか1つを奉納すると仲間になる。", "en": "Purify yourself at the water basin, then offer a jade, owl feather, oni horn or pearl to make her your companion."}
    }
   ]
  }

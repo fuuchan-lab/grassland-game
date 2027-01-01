@@ -155,7 +155,7 @@ code{padding:2px 7px;border-radius:5px;background:var(--glass);font-size:.92em}
 /* 絵の地の色を、すみかの空と水の色に染める */
 .pic{border-radius:4px 40px 4px 4px;overflow:hidden;background:var(--sky)}
 .pic img{width:100%;mix-blend-mode:multiply}
-#mon{--sky:linear-gradient(#a294d6,#ffc79a)}#beast{--sky:linear-gradient(#b5dcf5,#d5ec9d)}#sea{--sky:linear-gradient(#bff0f5,#5fb4e0)}#river{--sky:linear-gradient(#e2f7d4,#7fd0c0)}#sky{--sky:linear-gradient(#8fc4f7,#fbe9d2)}
+#mon{--sky:linear-gradient(#a294d6,#ffc79a)}#beast{--sky:linear-gradient(#b5dcf5,#d5ec9d)}#sea{--sky:linear-gradient(#bff0f5,#5fb4e0)}#river{--sky:linear-gradient(#e2f7d4,#7fd0c0)}#sky{--sky:linear-gradient(#8fc4f7,#fbe9d2)}#ally{--sky:linear-gradient(#f6d7d2,#fff3dc)}
 .card h3{font-size:25px;margin-top:12px}
 .d{font-size:14px;color:var(--haze)}.d b{color:var(--ember);letter-spacing:.08em}.d i{font-style:normal;opacity:.35;letter-spacing:.08em}.d.safe{color:#b9e08a}
 .st{display:flex;gap:22px;margin:8px 0;padding:8px 0;border-block:1px solid var(--line)}
