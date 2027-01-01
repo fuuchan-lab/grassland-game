@@ -11,4 +11,6 @@ cp "$(dirname "$0")/sw.js" "$D/sw.js"
 V=$(sed -n "s/.*const GAME_VERSION *= *[\"']\([0-9.]*\)[\"'].*/\1/p" "$D/index.html" | head -1)
 [ -n "$V" ] || { echo "index.html の版が読めません"; exit 1; }
 B=$(sed -n "s/.*window.__BUILD = '\([0-9a-f]*\)'.*/\1/p" "$D/index.html" | head -1)
+# 以前 2.4.1 を開いた端末にも更新が届くように、この番号は 2.4.1 より下げない（画面の版とは別。中身が同じかは build で比べる）
+V=$(printf '%s\n2.4.1\n' "$V" | sort -V | tail -1)
 printf '{"version":"%s","build":"%s"}\n' "$V" "$B" > "$D/version.json"
