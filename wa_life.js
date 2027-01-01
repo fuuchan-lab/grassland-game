@@ -137,15 +137,15 @@ function _waSurf(rig, top){                                           // (x, y) 
       if(u < -.01 || v < -.01 || w < -.01) continue; const z = u*A[2] + v*B[2] + w*C[2]; f = Math.max(f, z); b = Math.min(b, z); }
     return f < -8 ? null : [f, b]; };
 }
-function _waEri(surf, path, off, width, lift){                        // path: [x, y, 面（-1 後ろ, 0 横, 1 前）]
+function _waEri(surf, path, off, width, lift, s){                     // path: [x, y, 面（-1 後ろ, 0 横, 1 前）, 衣紋の抜き]  s: 衿の外側の向き
   const pts = [], pos = [], idx = [];
-  for(let k=0;k<path.length-1;k++) for(let i=0;i<(k === path.length-2 ? 9 : 8);i++){ const u = i/8; pts.push(path[k].map((v, n)=> v + (path[k+1][n] - v)*u)); }
+  for(let k=0;k<path.length-1;k++) for(let i=0;i<(k === path.length-2 ? 13 : 12);i++){ const u = i/12; pts.push(path[k].map((v, n)=> v + (path[k+1][n] - v)*u)); }
   let last = [.06, -.06];
   pts.forEach((p, i)=>{ const a = pts[Math.max(0, i-1)], b = pts[Math.min(pts.length-1, i+1)]; let dx = b[0]-a[0], dy = b[1]-a[1]; const l = Math.hypot(dx, dy) || 1; let nx = -dy/l, ny = dx/l;
-    if(nx*p[0] + ny*.01 < 0){ nx = -nx; ny = -ny; }                       // 幅は首から外向きに取る
+    if(nx*s < 0){ nx = -nx; ny = -ny; }                                   // 幅は首から外向きに取る（交差の先でも同じ側）
     const bw = Math.max(0, Math.min(1, -p[2])); nx *= 1 - bw; ny = ny*(1 - bw) - bw; const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;   // うしろは下向きにそろえる
     for(let j=0;j<=3;j++){ const d = off + width*j/3, x = p[0] + nx*d, y = p[1] + ny*d, sy = y - .03*bw, q = surf(x, sy) || surf(x*.7, sy) || surf(x*.7, sy - .02) || last; last = q;
-      const t = (p[2] + 1)/2, z = q[1] + (q[0] - q[1])*t; pos.push(x, y, z + (t*2 - 1)*lift); } });
+      const t = (p[2] + 1)/2, z = q[1] + (q[0] - q[1])*t; pos.push(x, y, z + (t*2 - 1)*lift - (p[3] || 0)); } });
   for(let i=0;i<pts.length-1;i++) for(let j=0;j<3;j++){ const q = i*4 + j; idx.push(q, q+4, q+1, q+1, q+4, q+5); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
@@ -154,12 +154,16 @@ function _waNeckline(top, neck){                                      // 型紙�
   for(let i=0;i<P.count;i++){ const x = Math.abs(P.getX(i)), y = P.getY(i); if(y < neck - .05 || x > .07 || _waIsArm(top, i)) continue; if(x > .03) side = Math.max(side, y); else if(P.getZ(i) < 0) back = Math.max(back, y); }
   return [side, back];
 }
-function _waCollar(surf, [ys, yb], endY, mats, lift, add){
-  const cross = ys - .15, path = (s, end)=>[[0, yb - .004, -1], [s*.036, yb - .002, -.8], [s*.052, ys - .006, 0], [s*.044, ys - .045, 1], [s*.022, ys - .105, 1]].concat(end);
-  for(const [s, end, up] of [[-1, [[-.004, cross, 1]], 0], [1, [[-.012, cross, 1], [-.062, endY, 1]], .008]]){
-    add(_waEri(surf, path(s, end), -.006, .018, lift + up), mats[0]);                   // 白い半衿（内側）
-    add(_waEri(surf, path(s, end), .009, .032, lift + up + .002), mats[1]);             // 掛け衿
-    add(_waEri(surf, path(s, end), .039, .003, lift + up + .003), mats[2]);             // ふちの線
+// 参考: 衿は首の横からまっすぐ斜めに下りて交差する。女性は喉のくぼみで合わせて衣紋を抜き、男性は少し低く合わせて首に沿わせる
+function _waCollar(surf, [n], endY, fem, mats, lift, add, nape){
+  const cross = n - (fem ? .065 : .115), ex = fem ? .082 : .062;
+  const path = s=> fem ? [[0, n - .032, -1, .022], [s*.036, n - .022, -.85, .016], [s*.054, n + .002, 0, 0], [s*.04, n - .02, 1, 0], [0, cross, 1, 0]]
+                      : [[0, n - .018, -1, 0], [s*.036, n - .01, -.8, 0], [s*.053, n - .002, 0, 0], [s*.042, n - .038, 1, 0], [0, cross, 1, 0]];
+  if(nape) add(_waEri(surf, [[-.066, n + .002, -1, 0], [0, n - .016, -1, 0], [.066, n + .002, -1, 0]], 0, .085, lift - .003, 0), nape);   // えりあしの下をふさぐ布
+  for(const s of [-1, 1]){
+    const p = path(s).concat(s > 0 ? [[-ex, endY, 1, 0]] : [[.016, cross - (endY < cross ? .022 : 0), 1, 0]]), up = s > 0 ? .007 : 0;   // 右前: 向かって右の衿が上
+    let off = -.006;
+    for(const [w, m] of mats){ add(_waEri(surf, p, off, w, lift + up + (off + .006)*.04, s), m); off += w; }
   }
 }
 // 袂: 腕に沿った上の辺から、いつも下へ垂れる布。毎コマ作り直す
@@ -221,7 +225,8 @@ function waWear(rig, o){
     const obiTex = _waObiTex(L.obiColor), obiM = _waCloth(obiTex);
     { const P = top.geometry.attributes.position, keep = []; for(let k=0;k<P.count;k+=3) if((P.getY(k) + P.getY(k+1) + P.getY(k+2))/3 > obiY - .02) keep.push(k, k+1, k+2); top.geometry.setIndex(keep); }
     const skinMat = (c, e)=> _waMat({color:c, emissive:e}), onTor = (g, m)=>{ g.translate(0, -torY, -torZ); const q = new THREE.Mesh(g, m); tor.add(q); parts.push(q); };
-    _waCollar(_waSurf(rig, top), _waNeckline(top, neck), obiY + obiH/2 + .034, [skinMat(0xfbf7ee, 0x44423c), skinMat(new THREE.Color(L.furiColor).multiplyScalar(.6).getHex(), 0x1a0408), skinMat(0xe8c260, 0x3a2c08)], .007, onTor);
+    _waCollar(_waSurf(rig, top), _waNeckline(top, neck), obiY + obiH/2 + .02, true,           // 白い半衿・重ね衿・掛け衿（着物と同じ色）
+      [[.014, skinMat(0xfbf7ee, 0x44423c)], [.006, skinMat(0xe8c260, 0x3a2c08)], [.03, skinMat(new THREE.Color(L.furiColor).multiplyScalar(.82).getHex(), 0x24060c)], [.003, skinMat(new THREE.Color(L.furiColor).multiplyScalar(.45).getHex(), 0x0c0203)]], .007, onTor);
     const wear = [top, skirt], mid = _waRing(wear, obiY, 0), a = mid.a + .012, zf = mid.zf, zb = mid.zb;
     const oy0 = oy;
     band(wear, oy0, oy1, .007, obiM, 1, wid);
@@ -249,7 +254,7 @@ function waWear(rig, o){
     parts.push(_waTorso(rig, haori, .012, y=> .045 + Math.max(0, y - (neck - .16))*.25));
     const w0 = _waRing([top], obiY + .035, 0), h0 = _waRing([top], hips - .03, 0), wc = w0.cz, hc = h0.cz, hf = h0.zf - hc + .006, hb = hc - h0.zb + .022, ha = h0.a + .022;
     parts.push(_waSkirt(rig, [[obiY + .05, w0.a + .02, wc - w0.zb + .022, 0, w0.zf - wc + .018, wc], [hips - .05, ha + .028, hb + .024, 0, hf + .022, hc], [_waY(rig, 'thighL') - .22, ha + .04, hb + .03, 0, hf + .024, hc]], haori.clone(), {gap:.42, follow:.45}));
-    _waCollar(surf, _waNeckline(top, neck), obiY + .05, [skinMat(0xf6f3ea, 0x3a3a36), skinMat(0x2a2a31, 0x0a0a0d), skinMat(0x45454e, 0x101014)], .015, onTor);
+    _waCollar(surf, _waNeckline(top, neck), obiY + .05, false, [[.014, skinMat(0xf6f3ea, 0x3a3a36)], [.032, skinMat(0x24242b, 0x0a0a0d)], [.003, skinMat(0x4a4a54, 0x101014)]], .015, onTor, skinMat(0x111114, 0x060608));
     // 袴: 前は平らに、ひだは裾にかけて開く
     const st = _waStripeTex();
     const hk = _waSkirt(rig, [[obiY + .035, w0.a + .006, wc - w0.zb + .008, 0, w0.zf - wc + .006, wc], [hips - .05, ha, hb, .012, hf, hc], [_waY(rig, 'shinL'), .17, .135, .045, hf + .004, hc], [.105, .2, .155, .06, hf + .016, hc]], _waCloth(st), {rep:1, vTop:true}); parts.push(hk);
