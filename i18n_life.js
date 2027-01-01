@@ -44,7 +44,7 @@
     ['平らな草原','Flat grassland'], ['なだらかな丘','Gentle hills'], ['山岳地帯','Mountains'], ['丘陵','Hills'], ['砂浜','Beach'], ['竹林','Bamboo grove'], ['標高','Elev.'],
     ['M: 地図','M: Map'], ['N: 音のON/OFF','N: Sound ON/OFF'], ['👁 一人称視点','👁 First person'], ['🧍 三人称視点（背後）','🧍 Third person (behind)'], ['🧍 三人称視点（正面）','🧍 Third person (front)'], ['F3で切り替え','F3 to switch'],
     ['ワールド番号','World no. '], ['（同じ世界に入るには、URLの末尾に','(To enter the same world, add '], ['を付ける）',' to the end of the URL)'], ['現在のキャラ:','Current character:'], ['標準','Standard'],
-    ['はじめから（セーブを消す）','New game (delete save)'], ['セーブして終了しました。このまま閉じても大丈夫です。','Saved and quit. You can safely close this page.'], ['セーブできませんでした（ブラウザの保存領域を確認してください）','Could not save (check the browser storage).'],
+    ['はじめから（セーブを消す）','New game (delete save)'], ['別の世界のセーブがあるので、この世界は自動でセーブしません','Another world is already saved, so this world is not saved automatically'], ['セーブして終了しました。このまま閉じても大丈夫です。','Saved and quit. You can safely close this page.'], ['セーブできませんでした（ブラウザの保存領域を確認してください）','Could not save (check the browser storage).'],
     ['💀 力尽きた…','💀 You collapsed…'], ['新しい世界で再挑戦','Try again in a new world'],
     ['⬆ 強化ポイントが貯まった！ B キーのバッグで強化できる','⬆ Upgrade points gained! Upgrade in the bag (B)'], ['　⬆ 強化できます（B）','  ⬆ Upgrade available (B)'],
     ['馬がなついた！ 鞍をつけた  G キーで乗れる','The horse trusts you! Saddle on. Press G to ride'], ['馬はニンジンをぽりぽり食べた…  まだ警戒している','The horse munched the carrot… still wary'], ['馬に蹴られた！  ニンジン（1〜5個）をあげるとなつく','Kicked by the horse! Give it 1–5 carrots to tame it'],

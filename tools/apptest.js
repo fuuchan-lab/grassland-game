@@ -1,0 +1,21 @@
+// スマホの自動セーブと「戻る」ボタンの確認。使い方: node tools/apptest.js （index.html を作ってから）
+const {chromium}=require('playwright');const fs=require('fs'),path=require('path');const R=path.join(__dirname,'..');
+(async()=>{const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});let bad=0;const ok=(n,v)=>{console.log(v?'ok  ':'NG  ',n);if(!v)bad++;};
+const page=async(ctx,hash)=>{const p=await ctx.newPage();p.errs=[];p.on('pageerror',e=>p.errs.push(e.message));
+  await p.route(/^https?:/,r=>{const u=r.request().url();return u.includes('three.min.js')?r.fulfill({body:fs.readFileSync(R+'/three.min.js'),contentType:'application/javascript'}):u.startsWith('http://game.test/')&&!/version/.test(u)?r.fulfill({body:fs.readFileSync(R+'/index.html'),contentType:'text/html'}):r.abort();});
+  await p.addInitScript(()=>{const q=window.requestAnimationFrame;window.__raf=q;window.requestAnimationFrame=cb=>setTimeout(()=>cb(performance.now()),200);});
+  await p.goto('http://game.test/'+hash,{waitUntil:'load',timeout:90000});await p.evaluate(()=>{renderer.render=()=>{};});return p;};
+const phone=await b.newContext({viewport:{width:412,height:915},hasTouch:true,isMobile:true}),p=await page(phone,'#seed=32');
+const ev=f=>p.evaluate(f),back=async()=>{await ev(()=>history.back());await p.waitForTimeout(250);};
+ok('はじめはセーブがない',await ev(()=>!localStorage.getItem('grass_save')));
+await p.tap('#msg');await p.waitForTimeout(300);ok('遊び始める',await ev(()=>playing&&history.state&&history.state.reimei===1));
+await ev(()=>toggleBag(true));await back();ok('戻る: バッグを閉じる',await ev(()=>!bagOpen&&playing));
+await ev(()=>toggleMap(true));await back();ok('戻る: 地図を閉じる',await ev(()=>!mapOpen&&playing));
+await ev(()=>{inv.stone=7;});await back();ok('戻る: 一時停止してセーブ',await ev(()=>!playing&&JSON.parse(localStorage.getItem('grass_save')).inv.stone===7));
+await p.tap('#msg');await p.waitForTimeout(200);ok('再開',await ev(()=>playing));
+await ev(()=>{inv.stone=9;Object.defineProperty(document,'visibilityState',{value:'hidden',configurable:true});document.dispatchEvent(new Event('visibilitychange'));});ok('別のアプリに移るとセーブ',await ev(()=>JSON.parse(localStorage.getItem('grass_save')).inv.stone===9));
+await ev(()=>{delete document.visibilityState;pstat.dead=true;localStorage.removeItem('grass_save');setPlaying(false);});ok('やられた後はセーブしない',await ev(()=>!localStorage.getItem('grass_save')));
+await ev(()=>{pstat.dead=false;localStorage.setItem('grass_save',JSON.stringify({v:2,seed:99}));setPlaying(true);setPlaying(false);});ok('別の世界のセーブは上書きしない',await ev(()=>JSON.parse(localStorage.getItem('grass_save')).seed===99));
+ok('エラーなし '+p.errs.join('|'),!p.errs.length);await phone.close();
+const pc=await b.newContext(),q=await page(pc,'#seed=32');await q.evaluate(()=>{setPlaying(true);setPlaying(false);});ok('PC は今までどおり（自動セーブなし・履歴を足さない）',await q.evaluate(()=>!localStorage.getItem('grass_save')&&!history.state));
+await b.close();process.exit(bad?1:0);})();
