@@ -1,5 +1,11 @@
 [
 [
+"2.4.5",
+"2027-01-02",
+"クマ・イノシシ・ウサギの姿を、毛並みのある本物らしいものに作り直した。クマの胸の月の輪が毛皮から浮いて見えたのを直した",
+"Bears, boars and rabbits now have realistic furry bodies. The crescent on the bear's chest no longer floats off its fur"
+],
+[
 "2.4.4",
 "2027-01-01",
 "スマホで、一時停止したときと別のアプリに移ったときに自動でセーブ。「戻る」ボタンは、画面を閉じる・一時停止に。森の中の動きを軽くした",
