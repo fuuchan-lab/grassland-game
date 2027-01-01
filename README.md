@@ -81,6 +81,11 @@ python3 site_src/build.py      （Windows は  py site_src/build.py）
 - `version.json` の `build` は中身の印。版の番号を上げ忘れても、中身が変われば届く
 - 作る: `node tools/build.js`。確かめる: `publish_icons.sh` 済みのフォルダーに `node tools/devicetest.js <フォルダ> store` と `drive`
 
+## スマホとAndroidアプリ
+- **自動セーブと「戻る」**（`app_life.js`、patch192）: スマホ画面では、一時停止したときと別のアプリに移ったときに保存する。「戻る」は、開いている画面を閉じる → 一時停止 → 終了。`node tools/apptest.js` で確かめる
+- **Android アプリ**（`android/`）: 公開中のページを Chrome の機能で全画面に開く（TWA）。作り方と Play ストアに出す手順は `android/README.md`
+- **近くの木だけを調べる**（`near_life.js`、patch192）: 木の当たり判定は `trees` を回さず `_treesNear(x, z)` を使う。`tools/perf/walkeq.js` で、生き物の動きが旧版と同じかを確かめる
+
 ## ルール
 - バージョンは index.html 内の `GAME_VERSION`（patch が書き換える）。
 - 版を上げる patch では、更新履歴（patch145 の `HISTORY`）の先頭に1行（日本語・英語）を足す。

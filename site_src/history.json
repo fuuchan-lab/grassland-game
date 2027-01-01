@@ -1,5 +1,47 @@
 [
 [
+"2.4.4",
+"2027-01-01",
+"スマホで、一時停止したときと別のアプリに移ったときに自動でセーブ。「戻る」ボタンは、画面を閉じる・一時停止に。森の中の動きを軽くした",
+"Phones now save automatically when you pause or switch apps. The Back button closes screens or pauses. Smoother in forests"
+],
+[
+"2.4.3",
+"2027-01-01",
+"一人称と三人称を初めて切り替えたときに一瞬止まるのを改善。指やブラウザで拡大したときの画質を改善。",
+"Removed the freeze when first switching views. Sharper picture when zoomed in"
+],
+[
+"2.4.2",
+"2027-01-01",
+"振袖の袖が、立っているときは体の脇にまっすぐ垂れ、動きに合わせて揺れるようになった。",
+"Furisode sleeves now hang straight when standing and sway as you move"
+],
+[
+"2.4",
+"2027-01-01",
+"着せ替えに、振袖（女性）と羽織袴（男性）が加わった。神社に巫女があらわれた。手を清めて、めずらしい品を捧げると、神弓を持って仲間になる。人の肌が白くなり、イービルオウルはフクロウらしい姿になった。人の顔つきはアニメ調になり、村人の髪と瞳の色が増えた",
+"Shrine maidens now serve at the shrine. Purify, offer and share supplies, and one will join you with a sacred bow. Skin tones are fairer, and the Evil Owl looks more like an owl"
+],
+[
+"2.4",
+"2026-12-31",
+"針葉樹の森と神社ができた。境内には拝殿や社務所などがある。森にはイービルオウルがいて、夜だけ襲う。竹林も葉が茂って薄暗くなった",
+"A cedar forest with a shrine has appeared, with a shrine hall, a shrine office and more. The Evil Owl guards the forest and attacks only at night. Bamboo groves are now thick and dim"
+],
+[
+"2.3.2",
+"2026-12-31",
+"鬼と魔女の曲は、相手に気づかれたときだけ流れる",
+"Oni and witch music now plays only when they have noticed you"
+],
+[
+"2.3.1",
+"2026-12-30",
+"画面がぼやけにくくなった。集落どうしが、これまでより離れた",
+"The picture is sharper, and villages are now farther apart"
+],
+[
 "2.5.1",
 "2026-12-30",
 "釣りで掛けた魚が、少しずつ手前に寄ってくるようになった",
