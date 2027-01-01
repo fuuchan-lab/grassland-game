@@ -168,26 +168,56 @@ function _waCollar(surf, [n], endY, fem, mats, lift, add, nape){
 }
 // 袂: 腕に沿った上の辺から、いつも下へ垂れる布。毎コマ作り直す
 function _waSleeve(rig, side, drop, tex, color){
-  const N = 10, M = 12, g = new THREE.BufferGeometry(), n = (N+1)*(M+1), pos = new Float32Array(n*2*3), uv = new Float32Array(n*2*2), idx = [];
+  const N = 10, M = 16, g = new THREE.BufferGeometry(), n = (N+1)*(M+1), pos = new Float32Array(n*2*3), uv = new Float32Array(n*2*2), idx = [];
   for(let l=0;l<2;l++){ const base = l*n; for(let j=0;j<=M;j++) for(let i=0;i<=N;i++){ const k = (base + j*(N+1) + i)*2; uv[k] = i/N*.9 + l*.5; uv[k+1] = 1 - j/M; }
     for(let j=0;j<M;j++) for(let i=0;i<N;i++){ const q = base + j*(N+1) + i; idx.push(q, q+N+1, q+1, q+1, q+N+1, q+N+2); } }
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx);
   const mat = tex ? _waCloth(tex) : _waMat({color, emissive:0x0b0b0d}), m = new THREE.Mesh(g, mat); m.frustumCulled = false; rig.root.add(m);
-  return {m, side, drop, N, M, lag:new THREE.Vector3(), last:null, kamon:null};
+  return {m, side, drop, N, M, sw:null, kamon:null};
 }
-const _waV = [0,1,2,3,4,5].map(()=> new THREE.Vector3());
+const _waV = [0,1,2,3,4,5].map(()=> new THREE.Vector3()), _waQ = new THREE.Quaternion();
+// 袖の揺れ: 手首の動きの変化を受ける重り2つ（中ほどと下端）。下ほど大きく、おくれて揺れる
+function _waSwing(rig, s, H, dt){
+  if(!s.sw) s.sw = {p:null, v:new THREE.Vector3(), a:new THREE.Vector3(), o:new THREE.Vector3(), ov:new THREE.Vector3(), q:new THREE.Vector3(), qv:new THREE.Vector3(), t:Math.random()*9};
+  const w = s.sw, W = rig.root.localToWorld(_waV[5].copy(H)); w.t += dt;
+  if(!w.p || w.p.distanceTo(W) > 2){ w.p = W.clone(); w.v.set(0, 0, 0); w.o.set(0, 0, 0); w.q.set(0, 0, 0); w.ov.set(0, 0, 0); w.qv.set(0, 0, 0); return w; }     // 瞬間移動は揺らさない
+  const v = W.clone().sub(w.p).divideScalar(Math.max(dt, 1e-3)); w.p.copy(W);
+  const a = v.clone().sub(w.v).divideScalar(Math.max(dt, 1e-3)); w.v.lerp(v, Math.min(1, dt*18)); a.clampLength(0, 14);
+  rig.root.getWorldQuaternion(_waQ).invert(); a.applyQuaternion(_waQ); const vl = v.clone().applyQuaternion(_waQ);
+  w.a.lerp(a, Math.min(1, dt*12)); vl.y = 0; vl.clampLength(0, 8);
+  const move = vl.length(), n = Math.max(1, Math.ceil(dt*90)), h = dt/n;
+  const tx = -vl.x*.018 + Math.sin(w.t*1.7)*.006, tz = -vl.z*.035 + Math.sin(w.t*1.3 + 1)*.008 + Math.sin(w.t*9)*Math.min(.03, move*.007);   // 進むとうしろへ流れ、歩く拍子ではためく
+  for(let i=0;i<n;i++){
+    w.ov.x += ((tx - w.o.x)*24 - w.a.x*.55 - w.ov.x*2.6)*h; w.ov.z += ((tz - w.o.z)*24 - w.a.z*.55 - w.ov.z*2.6)*h; w.o.addScaledVector(w.ov, h);
+    w.qv.x += ((w.o.x*1.35 - w.q.x)*30 - w.qv.x*2.4)*h; w.qv.z += ((w.o.z*1.35 - w.q.z)*30 - w.qv.z*2.4)*h; w.q.addScaledVector(w.qv, h);
+  }
+  w.o.clampLength(0, .2); w.q.clampLength(0, .28);
+  return w;
+}
 function _waSleeveTick(rig, s, dt){
-  const up = rig.by['upperArm' + s.side], fo = rig.by['foreArm' + s.side], [S, E, H, P, T, W] = _waV, sx = Math.sign(up.position.x) || 1;
+  const up = rig.by['upperArm' + s.side], fo = rig.by['foreArm' + s.side], [S, E, H, P, T] = _waV, sx = Math.sign(up.position.x) || 1, long = s.drop > .4;
   up.getWorldPosition(S); fo.getWorldPosition(E); fo.localToWorld(H.set(fo.position.x*.8, fo.position.y*.82, 0)); rig.root.worldToLocal(S); rig.root.worldToLocal(E); rig.root.worldToLocal(H);
-  rig.root.getWorldPosition(W); if(!s.last) s.last = W.clone();                // 歩くと、布はうしろへなびく
-  const move = s.last.distanceTo(W)/Math.max(dt, 1e-3); s.last.copy(W); s.lag.z += (Math.min(1, move/9) - s.lag.z)*Math.min(1, dt*5);
-  const len = H.distanceTo(S) || 1, vert = Math.min(1, Math.abs(H.y - S.y)/len), pos = s.m.geometry.attributes.position, {N, M} = s, ph = performance.now()/190;
+  const w = _waSwing(rig, s, H, dt), len = H.distanceTo(S) || 1, dn = Math.max(0, Math.min(1, ((S.y - H.y)/len - .45)/.47)), vert = dn*dn*(3 - 2*dn);   // 腕を下ろしているほど 1
+  const pos = s.m.geometry.attributes.position, {N, M} = s, k = long ? 1 : .35;
+  const yTop = S.y - .035, yBot = long ? Math.max(.2, H.y - s.drop*.78) : H.y - .13, wide = long ? .15 : .085;
+  const armAt = (y, out)=> y > E.y ? out.copy(E).lerp(S, Math.min(1, (y - E.y)/Math.max(.01, S.y - E.y))) : out.copy(H).lerp(E, Math.max(0, Math.min(1, (y - H.y)/Math.max(.01, E.y - H.y))));
   for(let l=0;l<2;l++) for(let j=0;j<=M;j++) for(let i=0;i<=N;i++){
-    const f = i/N, r = j/M, g = .25 + f*.75;                           // g: 肩(0)→手首(1)
-    if(g < .5) P.copy(S).lerp(E, g*2); else P.copy(E).lerp(H, (g - .5)*2);
-    const round = 1 - .16*Math.pow(Math.abs(f*2 - 1), 4), long = s.drop*Math.min(1, .3 + f*1.6)*round, open = Math.sin(Math.min(1, r*1.5)*Math.PI/2);
-    const y = Math.max(.1 + .02*f, P.y - long*r), back = (.03 + .09*(1 - f*.55))*open*vert + s.lag.z*r*r*.24, out = s.drop*.22*(1 - f*.35)*open*vert;
-    pos.setXYZ(l*(N+1)*(M+1) + j*(N+1) + i, P.x + sx*(.028 + .03*r + out + (l ? .016 : -.012)*Math.sin(r*Math.PI*.9 + .25)), y - (l ? .004 : 0), P.z - back + (l ? -1 : 1)*.014*Math.sin(r*Math.PI) + s.lag.z*r*.03*Math.sin(ph + f*3 + r*4));
+    const f = i/N, r = j/M, edge = Math.pow(Math.abs(f*2 - 1), 4), side = l ? 1 : -1;
+    // 腕を上げたとき: 腕の下辺からまっすぐ下がる
+    const g = .25 + f*.75; if(g < .5) P.copy(S).lerp(E, g*2); else P.copy(E).lerp(H, (g - .5)*2);
+    const ax = P.x + sx*(.028 + .02*r), ay = Math.max(.1, P.y - s.drop*Math.min(1, .3 + f*1.6)*(1 - .16*edge)*r), az = P.z - .04 - side*.012*Math.sin(r*Math.PI);
+    // 腕を下ろしたとき: 体の脇に垂れる、下の角が丸い長方形
+    const y = yTop + (yBot + .055*edge - yTop)*r, under = Math.max(0, Math.min(1, (H.y - y)/.14));
+    armAt(y, T);
+    const ox = Math.abs(H.x), t = Math.max(0, Math.min(1, (S.y - y)/Math.max(.01, S.y - H.y)));
+    const outer = Math.abs(S.x) + .035 + (ox + .055 - Math.abs(S.x) - .035)*t;
+    const inner = y > H.y ? Math.abs(T.x) - .045 - .005*t : ox - .05 - (wide - .09)*under*.7;
+    const bx = sx*(inner + (outer - inner)*f + side*.006*Math.sin(r*Math.PI)), bz = T.z - .025 - (long ? .25*(f - .18)*Math.min(1, r*2.2) : 0) - side*.014*Math.sin(Math.PI*Math.min(1, r*1.4)*.8) + .008*Math.sin(f*6.3 + r*2)*r;
+    // 混ぜて、揺れを足す
+    const m = r <= .5 ? r*2 : 1, dx = (w.o.x*(1 - r) + w.q.x*r)*r*m*k, dz = (w.o.z*(1 - r) + w.q.z*r)*r*m*k, flut = Math.sin(w.t*7 + f*3 + r*5)*Math.min(.02, Math.hypot(w.o.x, w.o.z)*.12)*r*r;
+    let x = ax + (bx - ax)*vert + dx; const yy = ay + (y - ay)*vert + (dx*dx + dz*dz)*1.3*r, z = az + (bz - az)*vert + dz + flut;
+    const lim = .14*Math.max(0, Math.min(1, (yTop - yy)/.35)); if(sx*x < lim) x = sx*lim;        // 体の中へは入らない
+    pos.setXYZ(l*(N+1)*(M+1) + j*(N+1) + i, x, yy - (l ? .004 : 0), z);
   }
   pos.needsUpdate = true; s.m.geometry.computeVertexNormals();
   if(s.kamon){ P.copy(S).lerp(E, .75); s.kamon.position.set(P.x + sx*.055, P.y - .03, P.z - .045); s.kamon.rotation.y = sx*2.1; }
