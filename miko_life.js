@@ -1,10 +1,8 @@
-// ===== 巫女: 神社に1〜3人。清めと賽銭をすませて、リンゴ15個か桃15個かニンジン20本を渡すと仲間になる（神弓で戦う）=====
-const MIKO_HP = 20, MIKO_VALID = 600, MIKO_SAISEN = 300, MIKO_SAISEN_STEP = 100;
-const mikos = [], _mkSlots = new Map(), _mk = {now:0, purify:-1e9, tickets:[], spawnT:0, el:null};
+// ===== 巫女: 神社に1〜3人。手を清めて、翡翠・フクロウの羽・鬼の角・真珠のどれか1つを渡すと仲間になる（神弓で戦う）=====
+const MIKO_HP = 20, MIKO_VALID = 600;
+const mikos = [], _mkSlots = new Map(), _mk = {now:0, purify:-1e9, spawnT:0, el:null};
 const _mkPurified = ()=> _mk.now - _mk.purify < MIKO_VALID;
-const _mkTickets = ()=> (_mk.tickets = _mk.tickets.filter(t=> _mk.now - t < MIKO_VALID)).length;      // 有効な賽銭（1口で1人）
 const _mkCompanions = ()=> mikos.filter(o=> o.companion && !o.dead && !o.gone);
-const _mkPrice = ()=> MIKO_SAISEN + MIKO_SAISEN_STEP*(_mkCompanions().length + _mkTickets());
 function _mkLocal(g, lx, lz){ const c = Math.cos(g.yaw), s = Math.sin(g.yaw); return {x:g.x + lx*c + lz*s, z:g.z - lx*s + lz*c}; }
 function _mkCount(g){ return 1 + (Math.abs(Math.round(g.x*7.3 + g.z*3.1)) % 3); }
 const _MK_SPOTS = [[2.6,12],[-2.6,6],[5,2],[-6,16],[10,9],[-9,7],[3,19],[-3,1.5],[8,-1],[-14,-3],[14,-10]];
@@ -305,25 +303,25 @@ function updateMikos(dt){
   for(let i=mikos.length-1;i>=0;i--){ const o = mikos[i]; if(o.gone){ mikos.splice(i,1); continue; } _mkOne(o, dt); }
   _mkWard();
 }
-// ---- 手水舎・賽銭箱・巫女に話しかける（F キー）----
+// ---- 手水舎・巫女に話しかける（F キー）----
 function _mkNear(){
   if(!playing || bagOpen || pstat.dead) return null;
   let best = null, bd = 3; for(const o of mikos){ if(o.dead || o.gone) continue; const d = Math.hypot(o.x - player.pos.x, o.z - player.pos.z); if(d < bd){ bd = d; best = o; } }
   return best;
 }
-const _MK_GIFTS = [['apple','リンゴ',15,'個'], ['peach','桃',15,'個'], ['carrot','ニンジン',20,'本']];      // 神社の備え: どれか一つ
+const _MK_GIFTS = [['jade','翡翠',1,'個'], ['owlFeather','フクロウの羽',1,'枚'], ['oniHorn','鬼の角',1,'本'], ['pearl','真珠',1,'個']];      // 神社の備え: どれか一つ
 const _mkGiftText = id=>{ const g = _MK_GIFTS.find(x=> x[0] === id); return g ? g[1] + g[2] + g[3] : ''; };
 function _mkShow(o, text){
   if(!_mk.el){ _mk.el = document.createElement('div'); _mk.el.style.cssText = 'position:fixed;left:50%;bottom:7%;transform:translateX(-50%);width:min(660px,92vw);background:rgba(26,19,10,.94);border:2px solid #b8893a;border-radius:12px;color:#f4e8d0;font:16px/1.7 sans-serif;padding:16px 22px;z-index:45'; document.body.appendChild(_mk.el); }
   const btn = 'margin:10px 10px 0 0;padding:8px 16px;font:15px sans-serif;border-radius:8px;border:1px solid #b8893a;background:#4a3418;color:#fff3d6;cursor:pointer';
-  const ready = _mkPurified() && _mkTickets() > 0;
+  const ready = _mkPurified();
   let html = `<div style="color:#ffd27a;font-weight:700;margin-bottom:2px">巫女</div><div>${text}</div>`;
   if(!o.companion) html += `<div style="margin-top:8px;opacity:.85">${_MK_GIFTS.map(([id, name])=> `${name} <b>${inv[id] || 0}</b>`).join('　')}</div>` + _MK_GIFTS.map(([id, name, n, unit])=> `<button id="mkGive_${id}" style="${btn}" ${ready && (inv[id] || 0) >= n ? '' : 'disabled'}>神社の備え: ${name}${n}${unit}を渡す</button>`).join('');
   html += `<br><button id="mkClose" style="${btn}">閉じる</button>`;
   _mk.el.innerHTML = html; _mk.el.style.display = 'block';
   for(const [id, , n] of _MK_GIFTS){ const give = document.getElementById('mkGive_' + id); if(give) give.onclick = ()=>{
-    if(!(_mkPurified() && _mkTickets() > 0 && (inv[id] || 0) >= n)) return;
-    inv[id] -= n; _mk.tickets.shift(); o.companion = true; o.gift = id; _mkBow(o); renderGear(); Snd.sfx('coin'); _mkShow(o, `「神社への備え、${_mkGiftText(id)}をたしかに受け取りました。この神弓とともに、お供いたします」`);
+    if(!(_mkPurified() && (inv[id] || 0) >= n)) return;
+    inv[id] -= n; o.companion = true; o.gift = id; _mkBow(o); renderGear(); Snd.sfx('coin'); _mkShow(o, `「神社への備え、${_mkGiftText(id)}をたしかに受け取りました。この神弓とともに、お供いたします」`);
   }; }
   document.getElementById('mkClose').onclick = ()=>{ _mk.el.style.display = 'none'; talkOpen = false; bagOpen = false; };
 }
@@ -331,15 +329,12 @@ function tryMiko(){
   if(!playing || bagOpen || pstat.dead) return false;
   const o = _mkNear();
   if(o){ talkOpen = true; bagOpen = true; for(const k in keys) keys[k] = false;
-    _mkShow(o, o.companion ? `「神社への備え${o.gift ? '（' + _mkGiftText(o.gift) + '）' : ''}は、たしかに受け取りました。どこまでもお供いたします」` : _mkPurified() && _mkTickets() > 0 ? '「ようこそお参りくださいました。神社の備えを分けていただけるのでしたら……」' : '「ようこそ。まずは手水で身を清め、神さまにお参りください」'); return true; }
+    _mkShow(o, o.companion ? `「神社への備え${o.gift ? '（' + _mkGiftText(o.gift) + '）' : ''}は、たしかに受け取りました。どこまでもお供いたします」` : _mkPurified() ? '「ようこそお参りくださいました。神さまへ捧げる、めずらしい品をお持ちでしたら……」' : '「ようこそ。まずは手水で身を清めてください」'); return true; }
   for(const g of cedarGroves(player.pos.x, player.pos.z)){
     const at = (lx, lz, r)=>{ const p = _mkLocal(g, lx, lz); return Math.hypot(player.pos.x - p.x, player.pos.z - p.z) < r; };
-    const temizu = at(-8, 18, 3.2), saisen = at(0, -1.6, 3.2);
-    if(!temizu && !saisen) continue;
+    if(!at(-8, 18, 3.2)) continue;
     if(tod > .73 || tod < .25){ toast('夜はお参りできない'); return true; }
-    if(temizu){ _mk.purify = _mk.now; Snd.sfx('squish', .5); toast('手を清めた（10分間）'); return true; }
-    const cost = _mkPrice(); if(inv.gold < cost){ toast(`金貨が足りない（賽銭 ${cost}枚）`); return true; }
-    inv.gold -= cost; _mk.tickets.push(_mk.now); renderGear(); Snd.sfx('coin'); toast(`金貨${cost}枚を賽銭箱に納めた（10分間）`); return true;
+    _mk.purify = _mk.now; Snd.sfx('squish', .5); toast('手を清めた（10分間）'); return true;
   }
   return false;
 }
