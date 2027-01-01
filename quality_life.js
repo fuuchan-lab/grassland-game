@@ -12,9 +12,19 @@ const _GQFIX = {low:1, mid:3, high:5};
 const _gqPhone = matchMedia('(pointer:coarse)').matches && !matchMedia('(any-pointer:fine)').matches;
 const _gq = {mode:'auto', lv:3, max:_gqPhone ? 3 : 5, sum:0, n:0, last:0, good:0, upAt:-1e9, from:-1, base:0, hold:false, skip:0, frame:0, gpu:'', cur:_GQL[3]};
 { let m = null; try{ m = localStorage.getItem('grass_quality'); }catch(e){} if(m in _GQFIX) _gq.mode = m; }
+// 拡大（指のピンチ・ブラウザの拡大）しているときは、拡大した分だけ細かく描く。1画面の画素数は約800万まで
+const _gqDpr0 = devicePixelRatio || 1;
+function _gqPinch(){ return window.visualViewport ? visualViewport.scale || 1 : 1; }
+function _gqPR(L){
+  const vs = _gqPinch(), z = Math.max(1, devicePixelRatio/_gqDpr0*vs), base = Math.min(devicePixelRatio, L.pr);
+  if(z < 1.02) return base;
+  return Math.max(base, Math.min(devicePixelRatio*vs, Math.max(L.pr, 1.25)*z, Math.sqrt(8e6/Math.max(1, innerWidth*innerHeight))));
+}
+{ let tm = 0; const re = ()=>{ clearTimeout(tm); tm = setTimeout(()=>{ if(typeof renderer === 'undefined') return; const p = _gqPR(_gq.cur); if(Math.abs(p - renderer.getPixelRatio()) > .02){ renderer.setPixelRatio(p); _gq.sum = _gq.n = 0; _gq.skip = 30; } }, 250); };
+  addEventListener('resize', re); if(window.visualViewport) visualViewport.addEventListener('resize', re); }
 function _gqApply(lv){
   _gq.lv = lv; const L = _gq.cur = _GQL[lv];
-  renderer.setPixelRatio(Math.min(devicePixelRatio, L.pr));
+  renderer.setPixelRatio(_gqPR(L));
   sun.castShadow = L.sh > 0;
   if(L.sh && sun.shadow.mapSize.x !== L.sh){ const s = Math.min(L.sh, renderer.capabilities.maxTextureSize); sun.shadow.mapSize.set(s, s); if(sun.shadow.map){ sun.shadow.map.dispose(); sun.shadow.map = null; } }
   renderer.shadowMap.autoUpdate = L.se === 1; renderer.shadowMap.needsUpdate = true;
@@ -34,7 +44,7 @@ function qualitySet(mode){
 function _gqTick(on){                                                       // 毎コマ呼ぶ
   _gq.frame++; if(_gq.cur.se > 1 && _gq.frame % _gq.cur.se === 0) renderer.shadowMap.needsUpdate = true;
   const now = performance.now(), ms = now - _gq.last; _gq.last = now;
-  if(_gq.mode !== 'auto' || !on || document.hidden || ms > 400){ _gq.sum = _gq.n = 0; return; }
+  if(_gq.mode !== 'auto' || !on || document.hidden || ms > 400 || _gqPinch() > 1.05){ _gq.sum = _gq.n = 0; return; }
   if(_gq.skip > 0){ _gq.skip--; return; }
   _gq.sum += ms; _gq.n++; if(_gq.sum < 2000) return;
   const avg = _gq.sum/_gq.n; _gq.sum = _gq.n = 0;
