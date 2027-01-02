@@ -1,5 +1,11 @@
 [
 [
+"2.5.2",
+"2027-01-02",
+"水しぶきの跳ね方を、歩く・走る・飛びこむ・跳ぶ・打つなどの動きごとに変え、水の音を作った。ヤマブキ戦のBGMを大きくした",
+"Water now splashes differently for each action (wading, running, diving, leaping, striking) with new water sounds. Louder Yamabuki battle music"
+],
+[
 "2.5.1",
 "2027-01-02",
 "イルカの姿を作り直し、ひとまわり大きくした。なついたイルカがついてこないことがあるのを直した",

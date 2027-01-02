@@ -212,7 +212,7 @@ function ybWorldTick(dt){
   if(inWin && !_ybDone && !deer.some(s=> s.boss && !s.dead && !s.gone) && ybSpawnTry()) _ybDone = true;
 }
 // ---------- ボス戦のBGM（gen_yb_bgm.html が書き出した録音。前奏のあと、本編をくり返す）----------
-const YB_LOOP_FROM = 12.05, YB_LOOP_LEN = 28*16*60/144/4;
+const YB_BGM_VOL = 1.35, YB_LOOP_FROM = 12.05, YB_LOOP_LEN = 28*16*60/144/4;
 const _ybm = {buf:null, asked:false, src:null, g:null, level:0, on:false};
 function ybBgmTick(dt, want){
   const s = Snd.ctxGet && Snd.ctxGet(); if(!s) return;
@@ -221,7 +221,7 @@ function ybBgmTick(dt, want){
   if(!_ybm.buf){ if(!_ybm.asked){ _ybm.asked = true; ASSETS.bytes(_YB_AAC).then(ab=> s.ctx.decodeAudioData(ab, b=>{ _ybm.buf = b; }, ()=>{})).catch(()=>{ _ybm.asked = false; }); } return; }
   if(!_ybm.g){ _ybm.g = s.ctx.createGain(); _ybm.g.gain.value = 0; _ybm.g.connect(s.master); }
   if(!_ybm.src && want && s.ctx.state !== 'suspended'){ const o = _ybm.src = s.ctx.createBufferSource(); o.buffer = _ybm.buf; o.loop = true; o.loopStart = YB_LOOP_FROM; o.loopEnd = YB_LOOP_FROM + YB_LOOP_LEN; o.connect(_ybm.g); o.start(); }
-  _ybm.g.gain.setTargetAtTime(_ybm.level*.7, s.ctx.currentTime, .06);
+  _ybm.g.gain.setTargetAtTime(_ybm.level*YB_BGM_VOL, s.ctx.currentTime, .06);
 }
 // ---------- ボスの体力バーとBGM ----------
 function ybBossTick(dt, active){
