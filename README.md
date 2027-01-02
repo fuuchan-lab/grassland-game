@@ -86,6 +86,8 @@ python3 site_src/build.py      （Windows は  py site_src/build.py）
 - **自動セーブと「戻る」**（`app_life.js`、patch192）: スマホ画面では、一時停止したときと別のアプリに移ったときに保存する。「戻る」は、開いている画面を閉じる → 一時停止 → 終了。`node tools/apptest.js` で確かめる
 - **Android アプリ**（`android/`）: 公開中のページを Chrome の機能で全画面に開く（TWA）。作り方と Play ストアに出す手順は `android/README.md`
 - **近くの木だけを調べる**（`near_life.js`、patch192）: 木の当たり判定は `trees` を回さず `_treesNear(x, z)` を使う。`tools/perf/walkeq.js` で、生き物の動きが旧版と同じかを確かめる
+- **使い終わった形を手放す**（`gc_life.js`、patch195）: 世界のどこにも使われなくなった形を、30秒ほどで GPU から手放す。生き物や家を消すときに、形を自分で dispose しなくてよい。`tools/perf/leak.js` で、歩き続けても増え続けないことを確かめる
+- **ドライブへの保存の確認**: `node tools/cloudtest.js`（偽のドライブで、F5・オフライン・ファイルの削除などを試す）
 
 ## ルール
 - バージョンは index.html 内の `GAME_VERSION`（patch が書き換える）。
