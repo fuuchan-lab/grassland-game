@@ -5,6 +5,4 @@ rep("function updateArrows(dt){", "function _updateArrows0(dt){");              
 rep("function makeBoar(x, z){", fs.readFileSync(path.join(__dirname, 'arrow_life.js'), 'utf8') + "function makeBoar(x, z){");
 rep("mesh = buildArrowObj(); mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), fw); scene.add(mesh);", "mesh = inv.holyBow ? buildHamaya() : buildArrowObj(); mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), fw); scene.add(mesh);");
 rep("fl.position.z = .36; fl.scale.z = 1.8; mesh.add(fl);", "fl.position.z = .36; fl.scale.z = 1.8; fl.userData.flame = true; mesh.add(fl);");
-// 神弓につがえる矢も破魔矢に
-rep("for(const B of [bowFP, bowTP]){ if(B.holy) continue; B.holy = true;", "for(const B of [bowFP, bowTP]){ if(B.holy) continue; B.holy = true;\n    { const h = buildHamaya(); h.traverse(m=>{ if(m.isMesh){ m.material = m.material.clone(); m.castShadow = false; } }); B.arrow.clear(); while(h.children.length) B.arrow.add(h.children[0]); if(B === bowFP && _bh) B.arrow.traverse(_bhFront); }");
 fs.writeFileSync(f, t); console.log('OK');

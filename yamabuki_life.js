@@ -236,11 +236,14 @@ function ybFireTick(dt, t){
 }
 // ---------- 神弓: 手に持つ弓を白木と朱と金にする ----------
 function ybBowLook(){
-  if(!inv.holyBow) return;
-  for(const B of [bowFP, bowTP]){ if(B.holy) continue; B.holy = true;
-    const white = new THREE.MeshLambertMaterial({color:0xf4eedc, emissive:0x3a3420}), gold = new THREE.MeshLambertMaterial({color:0xe0b23a, emissive:0x4a3406});
-    B.g.traverse(m=>{ if(!m.isMesh) return; if(m === B.limb) m.material = white; else if(m.geometry.type === 'SphereGeometry' && m.geometry.parameters.radius < .03) m.material = gold; });
-    if(B === bowFP) B.g.traverse(o=>{ if(o.material){ o.material.depthTest = false; o.renderOrder = 999; } }); }
+  const holy = !!inv.holyBow;
+  for(const B of [bowFP, bowTP]){ if(!!B.holy === holy) continue; B.holy = holy;
+    if(!holy){ for(const [m, mat] of B.plain.mats) m.material = mat; B.arrow.clear(); for(const o of B.plain.arrow) B.arrow.add(o); continue; }      // ふつうの弓へ戻す
+    const white = new THREE.MeshLambertMaterial({color:0xf4eedc, emissive:0x3a3420}), gold = new THREE.MeshLambertMaterial({color:0xe0b23a, emissive:0x4a3406}), keep = [];
+    B.g.traverse(m=>{ if(!m.isMesh) return; const to = m === B.limb ? white : m.geometry.type === 'SphereGeometry' && m.geometry.parameters.radius < .03 ? gold : null; if(to){ keep.push([m, m.material]); m.material = to; } });
+    B.plain = {mats:keep, arrow:B.arrow.children.slice()};
+    if(typeof buildHamaya === 'function'){ const h = buildHamaya(); h.traverse(m=>{ if(m.isMesh){ m.material = m.material.clone(); m.castShadow = false; } }); B.arrow.clear(); while(h.children.length) B.arrow.add(h.children[0]); }       // つがえる矢は破魔矢
+    if(B === bowFP){ if(_bh) B.g.traverse(_bhFront); else B.g.traverse(o=>{ if(o.material){ o.material.depthTest = false; o.renderOrder = 999; } }); } }
 }
 // ---------- マナの刀と火の刀 ----------
 // 武器の表は早い時点（起動時の表示）からも読まれるので、var と関数宣言で書く
