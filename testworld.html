@@ -24396,6 +24396,7 @@ setTimeout(()=> renderGear(), 600);                   // アイコンが描け�
 // ===== テストワールド（testworld.html にだけ入る。ゲーム本体の index.html には入らない）=====
 // 武器と生物を自由に試すための場。操作する側は襲われない（ダメージを受けない）。
 // 生物は「スポーンエッグ」で出す。画面左のパネルのエッグを押すか、X キーで、正面7mの地面に出る。
+const TW_HP = 100;
 const TW = {survival:false, see:false, deerN:0, sel:0, n:1, hidden:false, ready:false};
 function _twSkel(x, z){
   const {g, P} = buildSkeleton(); scene.add(g);
@@ -24563,6 +24564,7 @@ hurtPlayer = function(d, from, raw){ if(TW.survival) return _twHurt.call(this, d
 setInterval(()=>{
   if(!playing) return;
   if(!TW.ready){ TW.ready = true; twBuildUI(); inv.sword = inv.katana = inv.bow = true; inv.kind = 'sword'; inv.equipped = true; twStock(); }
+  if(pstat.maxHp < TW_HP){ pstat.maxHp = pstat.hp = TW_HP; renderHp(); }
   if(!TW.survival){ pstat.hp = pstat.maxHp; pstat.dead = false; pstat.inv = Math.max(pstat.inv, .3); renderHp(); }
   inv.arrow = Math.max(inv.arrow, 99);
   const sweep = (L)=>{ for(let i=L.length-1;i>=0;i--){ const m = L[i]; if(!m.tw && !m.dead){ if(m.g) scene.remove(m.g); m.gone = true; L.splice(i, 1); } } };      // ふだんの湧きは消す（出した生物だけを試す）
