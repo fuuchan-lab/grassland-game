@@ -12,4 +12,7 @@ rep("p.querySelector('#twClr').onclick = twClear;", `p.querySelector('#twClr').o
     p.querySelector('#twNote').textContent = TW.survival ? '生物はあなたに気づいて襲います。体力が減り、倒れます' : 'あなたは襲われず、生物はあなたに気づきません'; };
   sv.onclick = ()=>{ TW.survival = !TW.survival; TW.see = TW.survival; pstat.inv = 1; paint(); };
   se.onclick = e=>{ seeClick(e); if(!TW.see) TW.survival = false; paint(); };`);
+// テストワールドの体力は 100（本編は変えない）
+rep("  if(!TW.survival){ pstat.hp = pstat.maxHp;", "  if(pstat.maxHp < TW_HP){ pstat.maxHp = pstat.hp = TW_HP; renderHp(); }\n  if(!TW.survival){ pstat.hp = pstat.maxHp;");
+rep("const TW = {survival:false,", "const TW_HP = 100;\nconst TW = {survival:false,");
 fs.writeFileSync(f,t); console.log('OK');
