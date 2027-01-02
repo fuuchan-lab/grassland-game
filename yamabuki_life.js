@@ -1,0 +1,253 @@
+// ---------- 中ボス: 暁の鹿王ヤマブキ（testpatch2 が差し込む）----------
+// 雄ジカの形を白くし、角を大きくして、4倍にしたもの。体当たり（15）と、力を溜めて半径10mを撃つ「大地の怒り」（35）を使う。
+const YB_HP = 600, YB_SIZE = 4, YB_TACKLE = 15, YB_RAGE = 35, YB_RAGE_R = 10, YB_SEE = 22, SCORE_YAMABUKI = 800;
+let _ybT = null;
+function _ybWhite(tex){                                                               // 毛の絵を白くする（濃淡だけを薄く残す）
+  const src = tex.image, cv = document.createElement('canvas'); cv.width = src.width; cv.height = src.height;
+  const c = cv.getContext('2d'); c.drawImage(src, 0, 0);
+  const d = c.getImageData(0, 0, cv.width, cv.height), p = d.data;
+  for(let i=0;i<p.length;i+=4){ const l = p[i]*.3 + p[i+1]*.59 + p[i+2]*.11, v = Math.min(255, 196 + l*.25); p[i] = v; p[i+1] = v*.99; p[i+2] = v*.965; }
+  c.putImageData(d, 0, 0);
+  const t = tex.clone(); t.image = cv; t.needsUpdate = true; return t;
+}
+function _ybModel(){                                                                  // 形と白い材質は1回だけ作る
+  const A = DeerModel.make('stag'), maps = new Map(), mats = new Map(), seen = new Set();
+  if(!_ybT) _ybT = {maps, mats};
+  A.g.traverse(m=>{
+    if(!m.isMesh) return; const o = m.material; if(!o || seen.has(m)) return; seen.add(m);
+    if(o.vertexColors && !o.map){                                                       // 首・頭・脚は頂点の色で塗ってある
+      if(m.parent === A.head && Math.abs(m.scale.x - .74) < .01){ m.scale.multiplyScalar(1.3); return; }                // 角: 色はそのまま、比率を大きく
+      let geo = _ybT.maps.get(m.geometry); if(!geo){ geo = m.geometry.clone(); const c = geo.attributes.color = geo.attributes.color.clone();
+        for(let k=0;k<c.count;k++){ const v = Math.min(1, .76 + .28*(c.getX(k)*.3 + c.getY(k)*.59 + c.getZ(k)*.11)); c.setXYZ(k, v, v*.99, v*.965); } _ybT.maps.set(m.geometry, geo); }
+      m.geometry = geo; return; }
+    if(!o.map) return;
+    let w = _ybT.mats.get(o); if(!w){ let t = _ybT.maps.get(o.map); if(!t){ t = _ybWhite(o.map); _ybT.maps.set(o.map, t); }
+      w = o.clone(); w.map = t; w.vertexColors = false; w.color.set(0xffffff); w.emissive = new THREE.Color(0x2a2a30); _ybT.mats.set(o, w); }
+    m.material = w;
+  });
+  return A;
+}
+function makeYamabuki(x, z){
+  const A = _ybModel(), g = new THREE.Group(), inner = new THREE.Group();
+  inner.rotation.y = -Math.PI/2; inner.scale.setScalar(1.18*YB_SIZE); inner.add(A.g); g.add(inner); scene.add(g);
+  const s = {g, A, name:'暁の鹿王ヤマブキ', kind:'deer', boss:true, sex:'stag', herd:++_deerHerd, hp:YB_HP, maxHp:YB_HP, atk:YB_TACKLE, dead:false, deadT:0, x, z, y:heightAt(x, z), h:Math.atan2(player.pos.x - x, player.pos.z - z),
+    state:'stand', t:0, flash:0, kb:null, atkCd:1.5, rageCd:6, atkHit:false, angry:0, fx:null, baseScale:.9*YB_SIZE};
+  g.position.set(x, s.y, z); g.rotation.y = s.h; deer.push(s); return s;
+}
+// 大地の怒り: 届く範囲を地面に示し、溜め終わると衝撃が広がる
+function _ybRing(s){
+  const g = new THREE.Group(), mat = (c, o)=> new THREE.MeshBasicMaterial({color:c, transparent:true, opacity:o, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide});
+  const edge = new THREE.Mesh(new THREE.RingGeometry(YB_RAGE_R - .35, YB_RAGE_R, 64).rotateX(-Math.PI/2), mat(0xffb030, .9));
+  const fill = new THREE.Mesh(new THREE.CircleGeometry(YB_RAGE_R, 64).rotateX(-Math.PI/2), mat(0xff7a10, .28));
+  const wall = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 48, 1, true).translate(0, .5, 0), mat(0xffd070, 0));
+  g.add(edge, fill, wall); g.position.set(s.x, s.y + .25, s.z); scene.add(g); return {g, edge, fill, wall};
+}
+function _ybFxEnd(s){ if(s.fx){ scene.remove(s.fx.g); s.fx = null; } }
+function updateYamabuki(s, dt, t){
+  const A = s.A;
+  if(s.dead){
+    _ybFxEnd(s); s.deadT += dt; const u = Math.min(1, s.deadT/1.4);
+    s.g.rotation.z = u*1.45; s.g.position.set(s.x, s.y + u*.5 - Math.max(0, s.deadT - 5)*1.2, s.z);
+    if(s.deadT > 9 && !s.gone){ scene.remove(s.g); s.gone = true; }
+    return;
+  }
+  s.t += dt; s.atkCd -= dt; s.rageCd -= dt; s.flash = Math.max(0, s.flash - dt); s.angry = Math.max(0, s.angry - dt); s.kb = null;
+  const dx = player.pos.x - s.x, dz = player.pos.z - s.z, dp = Math.hypot(dx, dz), toP = Math.atan2(dx, dz);
+  let speed = 0, face = s.h, mode = 'stand';
+  switch(s.state){
+    case 'stand':
+      mode = 'stand'; if(!pstat.dead && dp < (s.angry > 0 ? 60 : YB_SEE*sneak())){ s.state = 'hunt'; s.t = 0; mobVoice(s.x, s.z, 'boar'); }
+      break;
+    case 'hunt':
+      face = toP;
+      if(pstat.dead || dp > 60){ s.state = 'stand'; s.t = 0; break; }
+      if(s.rageCd <= 0 && dp < YB_RAGE_R + 1){ s.state = 'charge'; s.t = 0; s.fx = _ybRing(s); Snd.sfx('rise'); }
+      else if(s.atkCd <= 0 && dp < 16){ s.state = 'ready'; s.t = 0; }
+      else if(dp > 3.6){ mode = 'walk'; speed = dp > 14 ? 6 : 3.2; }
+      break;
+    case 'ready':                                                                      // 体当たりの前ぶれ: 頭を下げて狙う
+      face = toP; if(s.t > .8){ s.state = 'tackle'; s.t = 0; s.atkHit = false; s.h = toP; s.g.rotation.y = toP; Snd.sfx('swing'); }
+      break;
+    case 'tackle':                                                                     // まっすぐ突進する（横へよければ当たらない）
+      face = s.h; mode = 'run'; speed = 13;
+      if(!s.atkHit && dp < 3.6 && Math.abs(player.pos.y - EYE - s.y) < 4){ s.atkHit = true; hurtPlayer(YB_TACKLE, s); }
+      if(s.t > 1.3){ s.state = 'hunt'; s.t = 0; s.atkCd = 3.5; }
+      break;
+    case 'charge': {                                                                   // 大地の怒り: 2.5秒溜める
+      const u = Math.min(1, s.t/2.5), f = s.fx; mode = 'stand';
+      f.fill.scale.setScalar(Math.max(.05, u)); f.edge.material.opacity = .55 + .4*Math.sin(s.t*14);
+      if(Math.random() < dt*14) burst(new THREE.Vector3(s.x + rndS(-4, 4), s.y + rndS(.2, 1), s.z + rndS(-4, 4)), 0xffb040, 3, 2.2);
+      if(s.t >= 2.5){ s.state = 'blast'; s.t = 0; Snd.sfx('slash'); Snd.sfx('rise');
+        if(dp <= YB_RAGE_R && player.pos.y - EYE - s.y < 4) hurtPlayer(YB_RAGE, s);
+        for(let i=0;i<40;i++){ const a = i/40*6.283, r = rndS(3, YB_RAGE_R), bx = s.x + Math.cos(a)*r, bz = s.z + Math.sin(a)*r; burst(new THREE.Vector3(bx, heightAt(bx, bz) + .3, bz), i%2 ? 0x8a6a40 : 0xffc050, 3, 5); } }
+      break; }
+    case 'blast': {
+      const u = Math.min(1, s.t/.7), f = s.fx; mode = 'stand';
+      if(f){ f.wall.scale.set(2 + (YB_RAGE_R - 2)*u, 3.5*(1 - u) + .1, 2 + (YB_RAGE_R - 2)*u); f.wall.material.opacity = .8*(1 - u); f.fill.material.opacity = .28*(1 - u); f.edge.material.opacity = 1 - u; }
+      if(s.t > 1.6){ _ybFxEnd(s); s.state = 'hunt'; s.t = 0; s.rageCd = 12; s.atkCd = 1; }
+      break; }
+    default: s.state = 'stand';
+  }
+  if(speed > 0){
+    const nx = s.x + Math.sin(face)*speed*dt, nz = s.z + Math.cos(face)*speed*dt;
+    if(!mobStep(s, nx, nz, .6, (a, b)=> wadeOK(s.x, s.z, a, b, true), s.state === 'hunt' ? player.pos : null)){ if(s.state === 'tackle'){ s.state = 'hunt'; s.t = 0; s.atkCd = 3; } } else if(s.state === 'hunt' && s._avA !== null) face = s._avA;
+  }
+  for(const tr of _treesNear(s.x, s.z)){ const ex = s.x - tr.x; if(ex > 4 || ex < -4) continue; const ez = s.z - tr.z, d = Math.hypot(ex, ez), m = tr.r + 1.1; if(d < m && d > 1e-3){ s.x = tr.x + ex/d*m; s.z = tr.z + ez/d*m; } }
+  const q = {x:s.x, z:s.z}; resolveRuin(q); s.x = q.x; s.z = q.z;
+  s.y = heightAt(s.x, s.z);
+  if(s.state !== 'tackle'){ let da = face - s.g.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); s.g.rotation.y += da*Math.min(1, dt*3); s.h = s.g.rotation.y; }
+  s.g.position.set(s.x, s.y, s.z); s.g.scale.setScalar(s.flash > 0 ? 1.02 : 1);
+  if(s.fx) s.fx.g.position.set(s.x, s.y + .25, s.z);
+  const dv = Math.hypot(camera.position.x - s.x, camera.position.z - s.z), near = dv < 45; if(s.near !== near){ s.near = near; for(const m of A.shags) m.visible = near; }
+  if(dv < 150){ DeerModel.time(t*.6); A.pose(mode, dt, s.state === 'tackle' ? 1.6 : speed > 4 ? 1.1 : .7);
+    if(s.state === 'ready' || s.state === 'tackle'){ const u = s.state === 'ready' ? Math.min(1, s.t/.5) : 1; A.neck.rotation.z -= 1.0*u; A.head.rotation.z -= .4*u; }
+    else if(s.state === 'charge'){ const u = Math.min(1, s.t/.8); A.neck.rotation.z += .35*u; A.head.rotation.z += .3*u; } }
+}
+// ---------- ヤマブキの落とし物: 干し肉50・金貨500・鎧・神弓・マナの刀 ----------
+const ybLoot = [];
+function _ybLootAdd(mesh, x, y, z, label, color, give){
+  const g = new THREE.Group(); g.add(mesh);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(.09, .09, 2, 10, 1, true).translate(0, 1, 0), new THREE.MeshBasicMaterial({color, transparent:true, opacity:.2, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide})); g.add(beam);
+  scene.add(g); ybLoot.push({g, mesh, x, z, y, vy:rndS(3, 5), air:true, label, give, t:0});
+}
+function ybDrop(s){
+  const at = (i, n, r)=>{ const a = i/n*6.283 + rndS(-.15, .15); return [s.x + Math.cos(a)*r, s.z + Math.sin(a)*r]; }, y = s.y + 2;
+  for(let i=0;i<10;i++){ const [x, z] = at(i, 10, 3.2), m = buildMeat(); m.scale.setScalar(2.2); _ybLootAdd(m, x, y, z, '干し肉 +5', 0xff9a60, ()=>{ inv.meat += 5; }); }
+  const coinG = new THREE.CylinderGeometry(.16, .16, .05, 14), coinM = new THREE.MeshPhongMaterial({color:0xffcc33, emissive:0x5a3c00, shininess:90});
+  for(let i=0;i<10;i++){ const [x, z] = at(i + .5, 10, 4.4), m = new THREE.Group(); for(let k=0;k<5;k++){ const c = new THREE.Mesh(coinG, coinM); c.position.set(rndS(-.08, .08), k*.055, rndS(-.08, .08)); m.add(c); } _ybLootAdd(m, x, y, z, '金貨 +50', 0xffd050, ()=>{ inv.gold += 50; }); }
+  { const [x, z] = at(0, 3, 1.8), m = new THREE.Group(), lac = new THREE.MeshPhongMaterial({color:0x8a1c14, shininess:60}), au = new THREE.MeshPhongMaterial({color:0xd8a832, emissive:0x3a2800});      // 鎧
+    const dou = new THREE.Mesh(new THREE.CylinderGeometry(.24, .2, .42, 14), lac); dou.position.y = .3; const kabuto = new THREE.Mesh(new THREE.SphereGeometry(.17, 16, 10, 0, 6.3, 0, 1.7), lac); kabuto.position.y = .58;
+    const crest = new THREE.Mesh(new THREE.TorusGeometry(.14, .018, 6, 18, Math.PI), au); crest.rotation.z = Math.PI; crest.position.set(0, .82, .14); m.add(dou, kabuto, crest);
+    for(const sg of [-1, 1]){ const sode = new THREE.Mesh(new THREE.BoxGeometry(.08, .22, .2), lac); sode.position.set(sg*.3, .36, 0); m.add(sode); }
+    _ybLootAdd(m, x, y, z, '鎧', 0xff6050, ()=>{ inv.yoroi = 1; inv.yoroiOn = 1; inv.yoroiDur = YOROI_DUR; armorTick(); }); }
+  { const [x, z] = at(1, 3, 1.8), holder = {g:new THREE.Group()}; _mkBow(holder); holder.g.position.y = .6; const m = new THREE.Group(); m.add(holder.g);
+    _ybLootAdd(m, x, y, z, '神弓', 0xfff0c0, ()=>{ inv.bow = true; inv.holyBow = 1; inv.arrow = Math.max(inv.arrow, 20); ybBowLook(); }); }
+  { const [x, z] = at(2, 3, 1.8), k = buildKatana(); k.rotation.z = .35; k.position.y = .35; ybGlow(k).set(1); const m = new THREE.Group(); m.add(k);
+    _ybLootAdd(m, x, y, z, 'マナの刀', 0x70d8ff, ()=>{ if(!inv.manaKatana) inv.katanaPlain = inv.katana ? 1 : 0; inv.katana = true; inv.manaKatana = 1; inv.manaOn = 1; if(!inv.bowEq){ inv.kind = 'katana'; inv.equipped = true; } }); }
+}
+function ybLootTick(dt, t){
+  for(let i=ybLoot.length-1;i>=0;i--){ const d = ybLoot[i]; d.t += dt; const fl = heightAt(d.x, d.z) + .15;
+    if(d.air){ d.vy -= 12*dt; d.y += d.vy*dt; if(d.y <= fl){ d.y = fl; d.air = false; } } else d.y = fl;
+    d.g.position.set(d.x, d.y, d.z); d.mesh.rotation.y += dt*1.2;
+    if(d.t > 1.2 && !pstat.dead && Math.hypot(player.pos.x - d.x, player.pos.z - d.z) < 1.8 && Math.abs(player.pos.y - EYE - d.y) < 3){
+      d.give(); renderGear(); if(bagOpen) renderBag(); popText(new THREE.Vector3(d.x, d.y + .9, d.z), d.label, '#ffe6a0'); Snd.sfx('coin'); scene.remove(d.g); ybLoot.splice(i, 1); }
+  }
+}
+function killYamabuki(s){
+  _ybFxEnd(s); for(let i=0;i<6;i++) burst(new THREE.Vector3(s.x + rndS(-2, 2), s.y + rndS(1, 4), s.z + rndS(-2, 2)), i%2 ? 0xffffff : 0xffd060, 14, 4); Snd.sfx('rise'); ybDrop(s);
+}
+// ---------- 炎の粒: ゆらぐ炎の舌と火の粉 ----------
+// 炎は1粒ごとにノイズで形が崩れる。生まれは白に近い黄、昇るにつれて橙、赤、暗い煙へ。剣が動くと、あとに尾を引く
+const _ybFireU = {uTime:{value:0}, uScale:{value:600}};
+const _ybNoise = 'float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); } float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); } float fbm(vec2 p){ return .55*n(p) + .3*n(p*2.1) + .15*n(p*4.3); }';
+function ybFireSystem(max, ember, overlay){
+  const geo = new THREE.BufferGeometry(), pos = new Float32Array(max*3), age = new Float32Array(max).fill(1), seed = new Float32Array(max), size = new Float32Array(max);
+  for(const [k, a, n] of [['position', pos, 3], ['aAge', age, 1], ['aSeed', seed, 1], ['aSize', size, 1]]) geo.setAttribute(k, new THREE.BufferAttribute(a, n));
+  const mat = new THREE.ShaderMaterial({uniforms:_ybFireU, transparent:true, depthWrite:false, depthTest:!overlay, blending:THREE.AdditiveBlending,
+    vertexShader:'attribute float aAge, aSeed, aSize; uniform float uScale; varying float vA, vS; void main(){ vec4 mv = modelViewMatrix*vec4(position,1.0); gl_Position = projectionMatrix*mv; vA = aAge; vS = aSeed; gl_PointSize = aAge >= 1. ? 0. : min(700., aSize*uScale/max(-mv.z, .15)); }',
+    fragmentShader: ember
+      ? 'varying float vA, vS; uniform float uTime; void main(){ float d = length(gl_PointCoord - .5)*2.; float a = pow(max(0., 1.-d), 1.6)*(1.-vA)*(.6 + .4*sin(uTime*23. + vS*40.)); if(a < .01) discard; vec3 c = mix(vec3(1.,.85,.45), vec3(1.,.25,.03), vA); gl_FragColor = vec4(c*1.6, a); }'
+      : 'varying float vA, vS; uniform float uTime; ' + _ybNoise + ' void main(){ if(vA >= 1.) discard; vec2 p = vec2(gl_PointCoord.x - .5, .5 - gl_PointCoord.y)*2.; float up = p.y*.5 + .5; vec2 q = p*2.1 + vec2(vS*17., vS*9. - uTime*3.4); p.x += (fbm(q) - .5)*1.1*(.35 + up); p.y += (fbm(q + 5.2) - .5)*.5; float wid = mix(.72, .08, smoothstep(.15, 1., up)); float d = length(vec2(p.x/max(wid,.05), (p.y + .2)/.95)); float body = 1. - smoothstep(.25, 1.05, d); body *= smoothstep(.12, .75, fbm(q*1.7 + 2.3) + .35 - vA*.35); float heat = clamp(body*(1.25 - vA*1.2) + (1.-vA)*.12 - up*.18, 0., 1.); vec3 c = mix(vec3(.35,.02,.0), vec3(1.,.2,.01), smoothstep(.05,.35,heat)); c = mix(c, vec3(1.,.55,.05), smoothstep(.35,.65,heat)); c = mix(c, vec3(1.,.93,.62), smoothstep(.68,.98,heat)); float a = body*(1. - smoothstep(.55, 1., vA))*smoothstep(0., .08, vA + .04); if(a < .01) discard; gl_FragColor = vec4(c, a*.8); }'});
+  const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; pts.renderOrder = overlay ? 1000 : 5;
+  const vel = new Float32Array(max*3), life = new Float32Array(max).fill(1), s0 = new Float32Array(max); let next = 0, alive = 0;
+  return {pts,
+    emit(x, y, z, vx, vy, vz, sz, lf){ const i = next; next = (next + 1) % max; pos[i*3] = x; pos[i*3+1] = y; pos[i*3+2] = z; vel[i*3] = vx; vel[i*3+1] = vy; vel[i*3+2] = vz; s0[i] = sz; size[i] = sz; life[i] = lf; age[i] = 0; seed[i] = Math.random(); alive = Math.max(alive, lf); },
+    tick(dt, up){ if(alive <= 0) return; alive -= dt; const ux = up ? up.x : 0, uy = up ? up.y : 1, uz = up ? up.z : 0;
+      for(let i=0;i<max;i++){ if(age[i] >= 1) continue; age[i] = Math.min(1, age[i] + dt/life[i]); const lift = (ember ? 1.1 : 2.2)*dt*(overlay ? .35 : 1), sway = ember ? Math.sin(_ybFireU.uTime.value*9 + seed[i]*30)*dt*.8 : 0;
+        vel[i*3] += ux*lift + sway; vel[i*3+1] += uy*lift; vel[i*3+2] += uz*lift; const k = Math.max(0, 1 - dt*(ember ? 1.2 : 2.6)); vel[i*3] *= k; vel[i*3+1] *= k; vel[i*3+2] *= k;
+        pos[i*3] += vel[i*3]*dt; pos[i*3+1] += vel[i*3+1]*dt; pos[i*3+2] += vel[i*3+2]*dt; size[i] = s0[i]*(ember ? 1 : (.65 + 1.5*age[i] - 1.25*age[i]*age[i])); }
+      for(const k of ['position', 'aAge', 'aSeed', 'aSize']) geo.attributes[k].needsUpdate = true; }};
+}
+let _ybF = null;
+function ybFires(){
+  if(!_ybF){ _ybF = {world:ybFireSystem(700, false), spark:ybFireSystem(260, true), fp:ybFireSystem(260, false, true), fpSpark:ybFireSystem(60, true, true)};
+    scene.add(_ybF.world.pts, _ybF.spark.pts); camera.add(_ybF.fp.pts, _ybF.fpSpark.pts); }
+  return _ybF;
+}
+// 刀身の各所から炎を出す。前のコマの位置との間にも置くので、振ると炎の帯になる
+const _ybBladeLast = {tp:null, fp:null};
+function ybBladeFire(obj, fp, dt){
+  const F = ybFires(), key = fp ? 'fp' : 'tp', pts = []; obj.updateWorldMatrix(true, false);
+  for(let i=0;i<9;i++){ const u = i/8, v = new THREE.Vector3(-.052*u*u, .09 + 1.02*u, 0).applyMatrix4(obj.matrixWorld); if(fp) camera.worldToLocal(v); pts.push(v); }
+  const prev = _ybBladeLast[key]; _ybBladeLast[key] = pts;
+  const sys = fp ? F.fp : F.world, spk = fp ? F.fpSpark : F.spark, sc = fp ? .42 : 1, want = dt*(fp ? 230 : 330);
+  let n = Math.floor(want) + (Math.random() < want % 1 ? 1 : 0);
+  while(n-- > 0){ const u = Math.random()*8, i = Math.min(7, Math.floor(u)), f = u - i, w = prev && prev[i].distanceTo(pts[i]) < 2.5 ? Math.random() : 1;
+    const p = pts[i].clone().lerp(pts[i+1], f); if(w < 1) p.lerp(prev[i].clone().lerp(prev[i+1], f), 1 - w);
+    const s = (.13 + .11*Math.random())*(1 - .35*u/8)*(fp ? .6 : 1);
+    sys.emit(p.x + rndS(-.012,.012), p.y + rndS(-.012,.012), p.z + rndS(-.012,.012), rndS(-.18,.18)*sc, rndS(-.05,.3)*sc, rndS(-.18,.18)*sc, s, rndS(.22,.42));
+    if(Math.random() < .07) spk.emit(p.x, p.y, p.z, rndS(-.7,.7)*sc, rndS(.2,1.1)*sc, rndS(-.7,.7)*sc, fp ? .011 : .035, rndS(.5,1.0)); }
+}
+function ybFireTick(dt, t){
+  const F = _ybF; if(!F) return;
+  _ybFireU.uTime.value = t; _ybFireU.uScale.value = renderer.domElement.height/(2*Math.tan(camera.fov*Math.PI/360));
+  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()).invert());
+  F.world.tick(dt); F.spark.tick(dt); F.fp.tick(dt, up); F.fpSpark.tick(dt, up);
+}
+// ---------- 神弓: 手に持つ弓を白木と朱と金にする ----------
+function ybBowLook(){
+  if(!inv.holyBow) return;
+  for(const B of [bowFP, bowTP]){ if(B.holy) continue; B.holy = true;
+    const white = new THREE.MeshLambertMaterial({color:0xf4eedc, emissive:0x3a3420}), gold = new THREE.MeshLambertMaterial({color:0xe0b23a, emissive:0x4a3406});
+    B.g.traverse(m=>{ if(!m.isMesh) return; if(m === B.limb) m.material = white; else if(m.geometry.type === 'SphereGeometry' && m.geometry.parameters.radius < .03) m.material = gold; });
+    if(B === bowFP) B.g.traverse(o=>{ if(o.material){ o.material.depthTest = false; o.renderOrder = 999; } }); }
+}
+// ---------- マナの刀と火の刀 ----------
+// 武器の表は早い時点（起動時の表示）からも読まれるので、var と関数宣言で書く
+var MANA_KATANA = {name:'マナの刀', atk:7, reach:.8, sp:WEAPONS.katana.sp};
+var FIRE_KATANA = {name:'火の刀', atk:7, reach:.8, sp:{name:'昇炎斬', cd:6, mult:2, range:8.5, arc:1.6}};
+var FIRE_KATANA_MANA = 100;
+function ybFireOn(){ return !!inv.manaOn && inv.mana >= FIRE_KATANA_MANA; }                   // 火のマナを100持っているあいだ、火の刀になる
+function katW(){ return inv.manaOn && MANA_KATANA ? (ybFireOn() ? FIRE_KATANA : MANA_KATANA) : WEAPONS.katana; }
+function ybGlow(k){                                                                   // 刀身にまとう光
+  const pts = []; for(let i=0;i<=12;i++){ const u = i/12; pts.push(new THREE.Vector3(-.052*u*u, .05 + 1.08*u, 0)); }
+  const c = new THREE.CatmullRomCurve3(pts), mat = o=> new THREE.MeshBasicMaterial({color:0x60d0ff, transparent:true, opacity:o, blending:THREE.AdditiveBlending, depthWrite:false});
+  const inner = new THREE.Mesh(new THREE.TubeGeometry(c, 20, .022, 8, false), mat(.45)), outer = new THREE.Mesh(new THREE.TubeGeometry(c, 20, .048, 8, false), mat(.18));
+  k.add(inner, outer);
+  return {set(state, t){                                                               // 0: ふつう、1: マナ、2: 火
+    inner.visible = outer.visible = state > 0; if(!state) return;
+    inner.material.opacity = state === 2 ? .22 : .35; inner.material.color.set(state === 2 ? 0xff8a20 : 0x90e4ff); outer.material.color.set(state === 2 ? 0xff4a08 : 0x2a8cff);
+    outer.material.opacity = state === 2 ? .13 + .05*Math.sin((t || 0)*19) + .03*Math.sin((t || 0)*31) : .18;
+  }};
+}
+let _ybHeld = null, _ybRigG = new WeakMap(), _ybWas = 0;
+function ybKatanaTick(dt, t){
+  const state = inv.manaOn && inv.kind === 'katana' ? (ybFireOn() ? 2 : 1) : 0;
+  if(!_ybHeld){ _ybHeld = ybGlow(heldKatana); heldKatana.traverse(o=>{ if(o.material){ o.material.depthTest = false; o.renderOrder = 999; } }); }
+  _ybHeld.set(state, t);
+  const km = playerRig && playerRig.by && playerRig.by.katMesh; if(km){ let G = _ybRigG.get(km); if(!G){ G = ybGlow(km); _ybRigG.set(km, G); } G.set(state, t); }
+  ybBowLook();
+  if(state === 2 && !pstat.dead){ if(heldKatana.visible) ybBladeFire(heldKatana, true, dt); else _ybBladeLast.fp = null;
+    if(km && viewMode !== 0 && km.visible) ybBladeFire(km, false, dt); else _ybBladeLast.tp = null; } else _ybBladeLast.fp = _ybBladeLast.tp = null;
+  ybFireTick(dt, t);
+  if(state !== _ybWas){ _ybWas = state; renderGear(); if(state === 2){ Snd.sfx('rise'); } }
+}
+// 周りのマナを引き寄せる（マナの刀を手にしているあいだ）
+const YB_PULL_R = 14, YB_PULL_V = 9;
+function ybPull(x, y, z, dt){                                                          // 引き寄せたあとの位置を返す。遠ければ null
+  if(!inv.manaOn || !inv.equipped || inv.kind !== 'katana' || pstat.dead) return null;
+  const dx = player.pos.x - x, dy = player.pos.y - EYE*.5 - y, dz = player.pos.z - z, d = Math.hypot(dx, dz);
+  if(d > YB_PULL_R || d < .01) return null;
+  const k = Math.min(1, YB_PULL_V*dt/Math.hypot(dx, dy, dz)); return [x + dx*k, y + dy*k, z + dz*k];
+}
+// 引き寄せた火のマナを取ったときは、丸い粒ではなく火の粉を散らす
+function ybSparks(p){ const F = ybFires(); for(let i=0;i<14;i++) F.spark.emit(p.x, p.y, p.z, rndS(-1.4,1.4), rndS(.2,2), rndS(-1.4,1.4), rndS(.03,.06), rndS(.4,.9)); }
+// 昇炎斬: 足元から頭上へ、炎の弧が斬り上がる
+let ybFlame = null;
+function ybRiseFx(){
+  ybFires(); const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw), y = player.pos.y - EYE;
+  ybFlame = {t:0, x:player.pos.x, z:player.pos.z, y, fx, fz};
+  for(let i=0;i<50;i++){ const a = Math.random()*6.283, r = rndS(.2, 1.4); _ybF.world.emit(player.pos.x + fx*1.2 + Math.cos(a)*r, y + .15, player.pos.z + fz*1.2 + Math.sin(a)*r, Math.cos(a)*1.8, rndS(.2,1.4), Math.sin(a)*1.8, rndS(.35,.7), rndS(.3,.6)); }
+}
+function ybFlameTick(dt){
+  const F = ybFlame; if(!F) return; const before = F.t; F.t += dt; const DUR = .38;
+  if(before >= DUR){ if(F.t > DUR + .5) ybFlame = null; return; }
+  const u0 = before/DUR, u1 = Math.min(1, F.t/DUR), sx = F.fz, sz = -F.fx;                 // 足元の前 → 前方へふくらみ → 頭の上へ
+  const at = (u, R)=>{ const a = -1.35 + 2.9*u; return [Math.cos(a)*R, 1.35 + Math.sin(a)*R*.82]; };
+  const steps = 14;
+  for(let k=0;k<steps;k++){ const u = u0 + (u1 - u0)*(k + Math.random())/steps, a = -1.35 + 2.9*u;
+    for(let j=0;j<4;j++){ const R = rndS(2.5, 3.5), p = at(u, R), fwd = F.t*3.5, tan = [-Math.sin(a), Math.cos(a)*.82], v = rndS(1.2, 3.4), side = rndS(-.09,.09);
+      const x = F.x + F.fx*(p[0] + fwd) + sx*side, y = F.y + Math.max(.1, p[1]), z = F.z + F.fz*(p[0] + fwd) + sz*side;
+      _ybF.world.emit(x, y, z, F.fx*(tan[0]*v + 1.5) + sx*rndS(-.5,.5), tan[1]*v, F.fz*(tan[0]*v + 1.5) + sz*rndS(-.5,.5), rndS(.26,.6)*(R/3), rndS(.2,.46));
+      if(Math.random() < .12) _ybF.spark.emit(x, y, z, F.fx*(tan[0]*3 + rndS(-1,3)) + sx*rndS(-2,2), tan[1]*3 + rndS(0,2.5), F.fz*(tan[0]*3 + rndS(-1,3)) + sz*rndS(-2,2), rndS(.035,.07), rndS(.6,1.3)); } }
+}
