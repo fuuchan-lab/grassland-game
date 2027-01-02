@@ -1,0 +1,28 @@
+<div id="twLock" style="position:fixed;inset:0;z-index:2147483647;background:#10151f;color:#eef;display:flex;align-items:center;justify-content:center;font:16px/1.6 sans-serif">
+<form style="display:flex;flex-direction:column;gap:12px;align-items:center;padding:24px">
+<b>🔒 テストワールド</b>
+<input type="password" inputmode="numeric" autocomplete="off" aria-label="パスコード" placeholder="パスコード" style="font-size:20px;text-align:center;padding:8px;width:220px;border-radius:8px;border:1px solid #567;background:#1c2432;color:#eef">
+<button type="submit" style="font-size:16px;padding:8px 28px;border-radius:8px;border:1px solid #9cf;background:#3d6a9a;color:#fff;cursor:pointer">開く</button>
+<span style="color:#f99;height:1.6em"></span>
+</form>
+</div>
+<script>
+// 簡易ロック: ページの中身を直接読む人は防げない。番号はそのまま書かず、変換した値で照合する。同じタブの再読み込みでは聞き直さない
+(function(){
+  var HASH = '461419bb353ac3bcdd1214c58a56065813421ecaa67d4206abeb4998cc2035c8', box = document.getElementById('twLock');
+  try{ if(sessionStorage.getItem('tw_unlock') === HASH){ box.remove(); return; } }catch(e){}
+  var input = box.querySelector('input'), msg = box.querySelector('span'), types = ['keydown','keyup','keypress','mousedown','mouseup','click','contextmenu','pointerdown','touchstart','touchend'];
+  function block(e){ if(!box.contains(e.target)){ e.stopImmediatePropagation(); e.preventDefault(); input.focus(); } }   // 鍵がかかっている間は、ゲームに操作を渡さない
+  types.forEach(function(t){ addEventListener(t, block, true); box.addEventListener(t, function(e){ e.stopPropagation(); }); });
+  box.querySelector('form').addEventListener('submit', function(e){
+    e.preventDefault();
+    crypto.subtle.digest('SHA-256', new TextEncoder().encode('reimei-testworld:' + input.value.trim())).then(function(buf){
+      var h = Array.from(new Uint8Array(buf), function(b){ return b.toString(16).padStart(2, '0'); }).join('');
+      if(h !== HASH){ msg.textContent = 'パスコードが違います'; input.value = ''; input.focus(); return; }
+      try{ sessionStorage.setItem('tw_unlock', HASH); }catch(err){}
+      types.forEach(function(t){ removeEventListener(t, block, true); }); box.remove();
+    });
+  });
+  input.focus();
+})();
+</script>

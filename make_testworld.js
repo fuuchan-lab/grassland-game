@@ -7,6 +7,9 @@ rep("function hbName(id){", mod + "\nfunction hbName(id){");
 rep("<h1>⚔ レイメイ紡険譚</h1>", "<h1>🧪 テストワールド</h1>");
 h = h.replace(/(const GAME_VERSION = ')([^']+)(';)/, (m, a, v, c) => a + v + ' テスト' + c);
 h = h.replace(/<title>[^<]*<\/title>/, '<title>テストワールド</title>\n<meta name="robots" content="noindex">');      // 題名が変わっても動くように
+// パスコードの鍵（testworld_lock.html）。ゲームより先に読ませて、開くまで操作を渡さない
+if(!/<body[^>]*>/.test(h)) throw new Error('body がない');
+h = h.replace(/<body[^>]*>/, m=> m + '\n' + fs.readFileSync(path.join(__dirname, 'testworld_lock.html'), 'utf8'));
 fs.writeFileSync(path.join(__dirname, 'testworld.html'), h);
 // テストワールドだけの新要素: testpatch<番号>.js（patch と同じ書き方）を番号順に当てる。ゴーサインが出たら patch<番号>.js に名前を変えると本編に入る
 const tests = fs.readdirSync(__dirname).filter(n=> /^testpatch\d+\.js$/.test(n)).sort((a, b)=> parseInt(a.slice(9)) - parseInt(b.slice(9)));
