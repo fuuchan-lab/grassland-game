@@ -179,6 +179,32 @@
     "tip": {"ja": "村長の依頼の「人食い熊」は体力160・攻撃20。鎧なしでは一撃で倒れる。", "en": "The \"Man-eating bear\" from the village chief's quest has 160 HP and 20 attack. Without armor, one hit will finish you."}
    },
    {
+    "image": "deer.jpg",
+    "danger": 1,
+    "name": {"ja": "シカ", "en": "Deer"},
+    "hp": "15",
+    "attack": {"ja": "雄のみ4（角）", "en": "4 (stags only, antlers)"},
+    "score": "50",
+    "text": {"ja": "群れで暮らし、人を見ると群れごと逃げる。雄は傷つけると角で向かってくる。", "en": "Lives in herds that flee as soon as one spots you. A stag that is hurt charges with its antlers."},
+    "place": {"ja": "森と針葉樹の森", "en": "Forests and conifer forests"},
+    "time": {"ja": "いつでも", "en": "Any time"},
+    "drop": {"ja": "干し肉 2〜6、獣皮 1〜4", "en": "2\u20136 dried meat, 1\u20134 hides"},
+    "tip": {"ja": "しゃがむ（Ctrl）と、気づかれる距離が半分になる。", "en": "Crouch (Ctrl) and they notice you only at half the distance."}
+   },
+   {
+    "image": "yamabuki.jpg",
+    "danger": 5,
+    "name": {"ja": "暁の鹿王ヤマブキ", "en": "Yamabuki, Stag King of Dawn"},
+    "hp": "400",
+    "attack": {"ja": "体当たり15 ／ 大地の怒り35", "en": "Tackle 15 / Wrath of the Earth 35"},
+    "score": "800",
+    "text": {"ja": "白い体と金の角をもつ、巨大な鹿の王。力をためると、まわり10mを大地の怒りで打つ。", "en": "A giant white stag with golden antlers. It gathers power, then strikes everything within 10 m."},
+    "place": {"ja": "針葉樹の森", "en": "Conifer forests"},
+    "time": {"ja": "朝4時〜8時（気づかれた後は消えない）", "en": "4:00\u20138:00 (stays once it has noticed you)"},
+    "drop": {"ja": "干し肉50、金貨500、鎧・神弓・マナの刀のどれか1つ", "en": "50 dried meat, 500 gold, and one of armor, Sacred Bow or Mana Katana"},
+    "tip": {"ja": "力をため始めたら、すぐに10mより外へ離れる。体力を強化してから挑もう。", "en": "When it starts gathering power, get more than 10 m away at once. Raise your max HP before you try."}
+   },
+   {
     "image": "horse.jpg",
     "danger": 0,
     "name": {"ja": "馬", "en": "Horse"},

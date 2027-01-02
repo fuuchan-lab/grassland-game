@@ -1,5 +1,11 @@
 [
 [
+"2.5",
+"2027-01-02",
+"シカの群れと中ボス「暁の鹿王ヤマブキ」を追加。ヤマブキからは鎧・神弓・マナの刀が手に入り、マナの刀は火の刀か水の刀に変えられる。Ctrlでしゃがめる。矢が生き物やプレイヤーに刺さり、落ちた矢は拾える。弓を引く手と水しぶきを作り直した",
+"Added deer herds and a mid-boss, Yamabuki the Stag King of Dawn. Yamabuki drops armor, the Sacred Bow or the Mana Katana, which can become a Fire or Water Katana. Press Ctrl to crouch. Arrows stick into creatures and you, and fallen arrows can be picked up. New bow hands and water splashes"
+],
+[
 "2.4.5",
 "2027-01-02",
 "クマ・イノシシ・ウサギの姿を、毛並みのある本物らしいものに作り直した。クマの胸の月の輪が毛皮から浮いて見えたのを直した",
