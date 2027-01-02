@@ -22,6 +22,7 @@ Three.js (r128) で作った、1ファイル完結の3Dブラウザゲームで�
 - `*_life.js`（村人・鬼・睡眠・クモなど）は、patch が index.html にそのまま取り込む機能ごとのモジュールです。
 - 村人・鬼などのモデル（`man.glb` `wom.glb`）は patch42 が base64 で埋め込みます。
 - 新しい更新は `patchNN.js` を足し、`build.ps1` の範囲（最終番号）を上げます。
+- 新要素は、まず `testpatchNN.js` に書きます（`testworld.html` にだけ入ります）。公開の許可が出たら `patchNN.js` に名前を変えます。
 
 ## Google ログインとドライブへの保存（v7.1〜）
 タイトル画面とキャラクター作成の画面の「Google でログインして保存」から、Google アカウントでログインします（`cloud_life.js`、patch119 が取り込む）。
