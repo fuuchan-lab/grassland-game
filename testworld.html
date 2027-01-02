@@ -24490,7 +24490,9 @@ function twBuildUI(){
   st.textContent = '#twp{margin-top:10px;background:rgba(14,18,26,.55);color:#eef;border:1px solid #567;border-radius:8px;padding:8px;font:12px/1.4 sans-serif;user-select:none}'
     + '#twp h4{margin:6px 0 4px;font-size:12px;color:#9cf}#twp .row{display:flex;flex-wrap:wrap;gap:4px}#twp button{background:#2a3446;color:#eef;border:1px solid #567;border-radius:5px;padding:3px 6px;cursor:pointer;font-size:12px}'
     + '#twp button.on{background:#3d6a9a;border-color:#9cf}#twp .egg{display:flex;flex-direction:column;align-items:center;width:62px;padding:4px 2px}#twp .egg i{display:block;width:22px;height:28px;border-radius:50% 50% 50% 50%/62% 62% 38% 38%;box-shadow:inset -4px -4px 0 rgba(0,0,0,.2),inset 3px 3px 0 rgba(255,255,255,.35);margin-bottom:3px}'
-    + '#twp .egg span{font-size:10px;text-align:center;line-height:1.1}#twp small{color:#9ab;display:block;margin-top:6px}';
+    + '#twp .egg span{font-size:10px;text-align:center;line-height:1.1}#twp small{color:#9ab;display:block;margin-top:6px}'
+    // 道具の欄は画面より長いので、欄の中でスクロールする。幅の狭い画面では、バッグの下に並べる
+    + '#twp{box-sizing:border-box;max-height:94vh;overflow-y:auto;overscroll-behavior:contain}@media (max-width:700px){#bag.open{flex-direction:column}#bag .panel{max-height:50vh;flex:none}#twp{width:96vw;max-height:44vh;flex:none}}';
   document.head.appendChild(st);
   const p = document.createElement('div'); p.id = 'twp';
   p.innerHTML = '<b>🧪 テストワールド</b><small>あなたは襲われず、生物はあなたに気づきません</small><h4>武器</h4><div class="row" id="twW"><button data-w="fist">素手</button><button data-w="sword">剣</button><button data-w="katana">刀</button><button data-w="bow">弓</button><button data-w="holybow">神弓</button><button data-w="mana">マナの刀</button><button data-w="fire">火の刀</button><button data-w="water">水の刀</button></div><h4>防具</h4><div class="row"><button id="twYoroi">鎧を着る</button><button id="twYoroiOff">鎧を脱ぐ</button></div>'
