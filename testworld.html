@@ -11034,6 +11034,15 @@ function areaSpore(s, gy, dt){
   for(const c of targetsList().slice()) if(!c.dead && !c.gone && c.kind !== 'matango' && c.kind !== 'rock' && c.kind !== 'web' && c !== ride.horse && c.x !== undefined && inside(c.x, c.z, c.y) && ready(c)) areaDamage(c, MATANGO_ATK, s);
   for(const v of villagers.concat(mikos)) if(!v.dead && !v.gone && v.mode !== 'inside' && inside(v.x, v.z, heightAt(v.x, v.z)) && ready(v)) _vilHurt(v, MATANGO_ATK, {x:s.x, z:s.z});
 }
+// ---------- 仲間の巫女は、プレイヤーを攻撃した相手を敵とみなす ----------
+// 攻撃の出どころ（生き物そのもの、または弾を撃った場所）から相手を割り出して、しるしを付ける
+function _mkAvenge(from){
+  if(!from) return;
+  let c = from.src || (from.kind ? from : null);
+  if(!c){ let bd = 6; for(const k of targetsList()){ if(k.kind !== 'witch' && k.kind !== 'matango') continue; const d = Math.hypot(k.x - from.x, k.z - from.z); if(d < bd){ bd = d; c = k; } } }
+  if(!c || !c.kind || c === ride.horse || c.kind === 'rock' || c.kind === 'web') return;
+  c.hitPlayer = true;
+}
 function makeBoar(x, z){
   const {g, P} = _look.boar(), sc = rndS(.95,1.2); scene.add(g);
   const b = {g, P, name:'イノシシ', kind:'boar', hp:12, maxHp:12, atk:BOAR_BASE_ATK, dead:false, deadT:0, x, z, y:heightAt(x,z), h:rndS(0,6.28), state:'wander', t:0, gph:rndS(0,6), flash:0, kb:null, baseScale:sc,
@@ -15649,7 +15658,7 @@ function _wiShoot(o, big){
   o.staff.updateMatrixWorld(true); const from = o.orb.getWorldPosition(new THREE.Vector3());
   const to = new THREE.Vector3(player.pos.x, player.pos.y - .5, player.pos.z), spd = big ? 13 : 19;
   const m = _wiGlow(big ? 0xff3aa0 : 0x60c8ff, big ? .2 : .085); m.position.copy(from); scene.add(m);
-  witchShots.push({m, v:to.sub(from).normalize().multiplyScalar(spd), spd, t:0, big, dmg:big ? WITCH_SPELL : WITCH_ATK, from:{x:o.x, z:o.z}});
+  witchShots.push({m, v:to.sub(from).normalize().multiplyScalar(spd), spd, t:0, big, dmg:big ? WITCH_SPELL : WITCH_ATK, from:{x:o.x, z:o.z, src:o}});
   Snd.sfx(big ? 'spell' : 'bolt', Math.max(0, 1 - Math.hypot(o.x - player.pos.x, o.z - player.pos.z)/55));
 }
 function _wiShotTick(dt){
@@ -16703,7 +16712,7 @@ function makeMiko(shrine, slot){
   o.g.rotation.order = 'YXZ'; o.g.position.set(o.x, heightAt(o.x, o.z), o.z); scene.add(o.g); mikos.push(o);
   return o;
 }
-const _mkHostile = c=> !!c && !c.dead && ((c.kind === 'deer' && c.boss) || c.kind === 'oni' || c.kind === 'witch' || c.kind === 'goblin' || c.kind === 'spider' || (c.kind === 'skel' && c.state !== 'rise') || (c.kind === 'owl' && (tod > .73 || tod < .25)) || ((c.kind === 'bear' || c.kind === 'boar') && !!c.provoked));
+const _mkHostile = c=> !!c && !c.dead && (!!c.hitPlayer || c.kind === 'slime' || c.kind === 'flower' || c.kind === 'matango' || (c.kind === 'deer' && c.boss) || c.kind === 'oni' || c.kind === 'witch' || c.kind === 'goblin' || c.kind === 'spider' || (c.kind === 'skel' && c.state !== 'rise') || (c.kind === 'owl' && (tod > .73 || tod < .25)) || ((c.kind === 'bear' || c.kind === 'boar') && !!c.provoked));
 function _mkTarget(o){
   let best = null, bd = 20;
   for(const c of targetsList()){ if(!_mkHostile(c)) continue; const d = Math.hypot(c.x - o.x, c.z - o.z); if(d < bd && Math.hypot(c.x - player.pos.x, c.z - player.pos.z) < 30){ best = c; bd = d; } }
@@ -19182,6 +19191,7 @@ function mobStep(o, nx, nz, rad, ok, goal){                                     
 }
 function wadeOK(x, z, nx, nz, chasing){ const h = heightAt(nx, nz); return h > (chasing ? WATER - 1.1 : WATER + .25) || (h >= heightAt(x, z) && h > WATER - 2.5); }      // 水に残ったときは岸へ戻れる
 function hurtPlayer(dmg, from, raw){
+  if(!pstat.dead) _mkAvenge(from);
   if(ybInvul > 0) return;
   if(pstat.dead || pstat.inv > 0) return;
   if(!raw){ const part = _noWear ? 'legs' : hitPart(from); dmg = armorCut(dmg, part); armorWear(part); } pstat.hp = Math.max(0, +(pstat.hp - dmg).toFixed(1)); pstat.inv = .9; renderHp(); hurtFace = 1.1; if(from) moodFight(5);
@@ -25348,7 +25358,7 @@ function updateSpores(dt){
     s.seed.forEach((q, k)=>{ const a = q.a + s.t*.35*q.w; P.setXYZ(k, s.x + Math.cos(a)*q.r*spread, (u < 1 ? s.y + (q.y - .8)*spread*.6 : gy + q.y + Math.sin(s.t*1.6*q.w + q.p)*.18), s.z + Math.sin(a)*q.r*spread); });
     P.needsUpdate = true;
     const left = SPORE_FLY + SPORE_STAY - s.t; s.pts.material.opacity = .9*Math.min(1, Math.max(0, left/1.2));
-    if(u > .6 && left > .5 && s.cd <= 0 && !pstat.dead && Math.hypot(player.pos.x - s.x, player.pos.z - s.z) < SPORE_R + .15 && Math.abs(player.pos.y - EYE - gy) < 2.2){ s.cd = 1.3; hurtPlayer(MATANGO_ATK); }
+    if(u > .6 && left > .5 && s.cd <= 0 && !pstat.dead && Math.hypot(player.pos.x - s.x, player.pos.z - s.z) < SPORE_R + .15 && Math.abs(player.pos.y - EYE - gy) < 2.2){ s.cd = 1.3; hurtPlayer(MATANGO_ATK); _mkAvenge(s.from); }
     if(u > .6 && left > .5) areaSpore(s, gy, dt);
     if(false){ s.fcd -= dt; if(u > .6 && left > .5 && s.fcd <= 0 && !s.foe.dead && !s.foe.gone && Math.hypot(s.foe.x - s.x, s.foe.z - s.z) < SPORE_R + .3){ s.fcd = 1.3; _vilHurt(s.foe, MATANGO_ATK, {x:s.x, z:s.z}); } }
     if(left <= 0){ scene.remove(s.pts); s.pts.geometry.dispose(); s.pts.material.dispose(); spores.splice(i,1); }
