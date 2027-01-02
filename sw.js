@@ -12,7 +12,8 @@ self.addEventListener('fetch', e => {
   const key = PAGES[u.pathname]; if(q.mode !== 'navigate' || !key) return;
   e.respondWith((async () => {
     const have = await caches.match(key, {ignoreVary:true});
-    if(have && !u.searchParams.has('v')) return have;
+    // テストワールドは中身だけが何度も変わるので、つながるときは毎回サーバーから取り直す（保存した分は、つながらないとき用）
+    if(have && !u.searchParams.has('v') && key !== '/testworld.html') return have;
     try{ const r = await fetch(u.pathname + u.search, {cache:'reload'}); if(!r.ok && have) return have; return await put(key, r); }
     catch(err){ if(have) return have; throw err; }
   })());
