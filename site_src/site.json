@@ -5,13 +5,13 @@
  "ja": {
   "name": "レイメイ紡険譚", "play": "ゲームを始める", "other": "en", "toc": "目次", "skip": "本文へ",
   "nav": {"index": "ゲーム紹介", "guide": "遊び方", "zukan": "生物図鑑", "privacy": "プライバシーポリシー", "terms": "利用規約"},
-  "credit": "制作：DoItMyself　お問い合わせ：<a href=\"mailto:support@doitmyself.net\">support@doitmyself.net</a><br>音声：VOICEVOX:後鬼",
+  "credit": "制作：Zukkicraft　お問い合わせ：<a href=\"mailto:support@doitmyself.net\">support@doitmyself.net</a><br>音声：VOICEVOX:後鬼",
   "zukan": {"count": "{n}種", "danger": "危険度", "safe": "おそってこない", "hp": "体力", "attack": "攻撃", "score": "スコア", "place": "いる場所", "time": "時間", "drop": "落とす物", "tip": "コツ", "only_safe": "おそってこないもの", "only_danger": "危ないもの（★3以上）"}
  },
  "en": {
   "name": "Reimei Chronicle", "play": "Play", "other": "ja", "toc": "Contents", "skip": "Skip to content",
   "nav": {"index": "The Game", "guide": "How to Play", "zukan": "Bestiary", "privacy": "Privacy Policy", "terms": "Terms of Use"},
-  "credit": "Made by DoItMyself. Contact: <a href=\"mailto:support@doitmyself.net\">support@doitmyself.net</a><br>Voice: VOICEVOX:後鬼 (Goki)",
+  "credit": "Made by Zukkicraft. Contact: <a href=\"mailto:support@doitmyself.net\">support@doitmyself.net</a><br>Voice: VOICEVOX:後鬼 (Goki)",
   "zukan": {"count": "{n} kinds", "danger": "Danger", "safe": "Harmless", "hp": "HP", "attack": "Attack", "score": "Score", "place": "Habitat", "time": "Time", "drop": "Drops", "tip": "Tip", "only_safe": "Harmless", "only_danger": "Dangerous (★3 or more)"}
  }
 }

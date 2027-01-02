@@ -50,7 +50,8 @@ def history_data():
     game, cache = SRC.parent/'index.html', SRC/'history.json'
     if game.exists():
         m = re.search(r'var HISTORY\s*=\s*\[(.*?)\];', game.read_text('utf-8'), re.S)
-        rows = re.findall(r"\[\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'\s*\]", m.group(1)) if m else []
+        s = r"'((?:[^'\\]|\\.)*)'"                                                     # 文の中の \' も読む
+        rows = [[re.sub(r'\\(.)', r'\1', c) for c in row] for row in re.findall(r'\[\s*' + r'\s*,\s*'.join([s]*4) + r'\s*\]', m.group(1))] if m else []
         if not rows: sys.exit('index.html から更新履歴を読めません')
         text = json.dumps(rows, ensure_ascii=False, indent=0) + '\n'
         if not cache.exists() or cache.read_text('utf-8') != text: cache.write_text(text, 'utf-8')
@@ -79,7 +80,7 @@ for lang in ('ja', 'en'):
         meta, body = load(lang, k); kind = meta['kind']
         if '{{history}}' in body: body = body.replace('{{history}}', history(lang))
         if '{{english}}' in body:   # 日本語の規約類の下に、英語ページの本文をそのまま載せる
-            em, eb = load('en', k); eb = re.sub(r'<h2 id="qr">.*?</figure>|<h2>Contact</h2>\s*<p>DoItMyself.*?</p>$' if k == 'terms' else r'<h2 id="qr">.*?</figure>', '', eb, flags=re.S).strip()
+            em, eb = load('en', k); eb = re.sub(r'<h2 id="qr">.*?</figure>|<h2>Contact</h2>\s*<p>Zukkicraft.*?</p>$' if k == 'terms' else r'<h2 id="qr">.*?</figure>', '', eb, flags=re.S).strip()
             eb = re.sub(r'<h2[^>]*>(.*?)</h2>', r'<h3>\1</h3>', eb)
             body = body.replace('{{english}}', f'<div lang="en"><h2 id="en" data-toc="English version">{em["heading"]} ({C["en"]["name"]})</h2>\n{eb}</div>')
         if kind == 'zukan': body = '<main id="main" class="zk">\n' + body.replace('{{zukan}}', zukan(lang)) + '\n</main>'
