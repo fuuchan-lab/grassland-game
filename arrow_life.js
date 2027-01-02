@@ -31,7 +31,29 @@ function _arStick(a, c, dir, p0, p1, hd){                                       
   return true;
 }
 function _arRemove(i){ const a = BW.arrows[i]; if(a.mesh.parent) a.mesh.parent.remove(a.mesh); BW.arrows.splice(i, 1); }
+// ---------- プレイヤーに刺さる矢（ゴブリンの矢）----------
+let _arMe = null; const _arOnMe = [], AR_ME_CAP = 6;
+function arStickPlayer(from, vel){
+  if(!_arMe){ _arMe = new THREE.Group(); scene.add(_arMe); }
+  while(_arOnMe.length >= AR_ME_CAP) _arMeRemove(0);
+  const feet = player.pos.y - EYE, dir = vel.clone().normalize(), flat = new THREE.Vector3(dir.x, 0, dir.z).normalize();
+  const h = Math.max(.4, Math.min(EYE*.86, from.y - feet)), tip = new THREE.Vector3(player.pos.x, feet + h, player.pos.z).addScaledVector(flat, -.07);   // 体の手前の面に、先がうまる
+  _arMePlace(); const body = buildArrowObj(); body.position.copy(tip).addScaledVector(dir, -.84); body.quaternion.setFromUnitVectors(_arZ, dir); body.userData.arrow = true; body.updateMatrixWorld(true); _arMe.attach(body);
+  // 一人称では、前から受けた矢が画面の下に突き立って見える
+  let view = null; const d = dir.clone().applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()).invert());
+  if(d.z > .25){ const c = new THREE.Vector3(Math.max(-.4, Math.min(.4, d.x)), -.38, .84).normalize(), at = new THREE.Vector3((Math.random() - .5)*.34, -.36 - Math.random()*.06, -.42);
+    view = buildArrowObj(); view.position.copy(at).addScaledVector(c, -.6); view.scale.setScalar(.72); view.quaternion.setFromUnitVectors(_arZ, c); view.userData.arrow = true;
+    view.traverse(o=>{ if(o.isMesh){ o.material = o.material.clone(); o.material.depthTest = false; o.renderOrder = 998; o.frustumCulled = false; } }); camera.add(view); }
+  _arOnMe.push({body, view, ttl:AR_STAY});
+}
+function _arMeRemove(i){ const a = _arOnMe[i]; _arMe.remove(a.body); if(a.view) camera.remove(a.view); _arOnMe.splice(i, 1); }
+function _arMePlace(){ _arMe.position.set(player.pos.x, player.pos.y - EYE, player.pos.z); _arMe.rotation.y = player.yaw; _arMe.updateMatrixWorld(true); }
+function _arMeTick(dt){
+  if(!_arMe) return; _arMePlace(); _arMe.visible = viewMode !== 0;
+  for(let i=_arOnMe.length-1;i>=0;i--){ const a = _arOnMe[i]; a.ttl -= dt; if(a.view) a.view.visible = viewMode === 0; if(a.ttl <= 0 || pstat.dead) _arMeRemove(i); }
+}
 function updateArrows(dt){
+  _arMeTick(dt);
   let still = 0;
   for(let i=BW.arrows.length-1;i>=0;i--){
     const a = BW.arrows[i]; a.age = (a.age || 0) + dt;

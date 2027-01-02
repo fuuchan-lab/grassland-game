@@ -5,4 +5,6 @@ rep("function updateArrows(dt){", "function _updateArrows0(dt){");              
 rep("function makeBoar(x, z){", fs.readFileSync(path.join(__dirname, 'arrow_life.js'), 'utf8') + "function makeBoar(x, z){");
 rep("mesh = buildArrowObj(); mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), fw); scene.add(mesh);", "mesh = inv.holyBow ? buildHamaya() : buildArrowObj(); mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), fw); scene.add(mesh);");
 rep("fl.position.z = .36; fl.scale.z = 1.8; mesh.add(fl);", "fl.position.z = .36; fl.scale.z = 1.8; fl.userData.flame = true; mesh.add(fl);");
+// ゴブリンの矢は、当たるとプレイヤーに刺さる（水の守りの間は刺さらない）
+rep("hurtPlayer(GOB_ARROW_ATK, a.from); gone = true; break;", "hurtPlayer(GOB_ARROW_ATK, a.from); if(!(ybInvul > 0)) arStickPlayer(p, a.vel); gone = true; break;");
 fs.writeFileSync(f, t); console.log('OK');
