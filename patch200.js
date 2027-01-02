@@ -1,6 +1,6 @@
-// テストワールドだけ: 矢が生き物に刺さる・落ちた矢は拾える・神弓は破魔矢を射る（arrow_life.js）。testpatch2・3 の後に当てる
+// v2.5: 矢が生き物とプレイヤーに刺さる・落ちた矢は拾える・神弓は破魔矢を射る（arrow_life.js）
 const fs=require('fs'), path=require('path'); const f=process.argv[2]; let t=fs.readFileSync(f,'utf8');
-function rep(a,b){ const c = t.split(a).length - 1; if(c !== 1) throw new Error('FAIL testpatch4 anchor count ' + c + ' ' + a.slice(0,90)); t = t.split(a).join(b); }
+function rep(a,b){ const c = t.split(a).length - 1; if(c !== 1) throw new Error('FAIL patch200 anchor count ' + c + ' ' + a.slice(0,90)); t = t.split(a).join(b); }
 rep("function updateArrows(dt){", "function _updateArrows0(dt){");                       // 前の処理は使わない
 rep("function makeBoar(x, z){", fs.readFileSync(path.join(__dirname, 'arrow_life.js'), 'utf8') + "function makeBoar(x, z){");
 rep("mesh = buildArrowObj(); mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), fw); scene.add(mesh);", "mesh = inv.holyBow ? buildHamaya() : buildArrowObj(); mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), fw); scene.add(mesh);");
