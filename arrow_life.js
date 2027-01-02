@@ -21,7 +21,7 @@ function _arDrop(a){                                                            
 }
 function _arStick(a, c, dir, p0, p1, hd){                                             // 当たった生き物に矢を立てる。できなければ false
   const root = c.g || c.mesh; if(!root || !root.parent || !root.visible || c.gone) return false;
-  const meshes = []; (function walk(o){ if(o.userData.arrow || !o.visible) return; if(o.isMesh && o.material && !(o.material.transparent && o.material.opacity < .6)) meshes.push(o); for(const k of o.children) walk(k); })(root);
+  const meshes = []; (function walk(o){ if(o.userData.arrow || o.userData.hair || !o.visible) return; if(o.isMesh && o.material && !(o.material.transparent && o.material.opacity < .6)) meshes.push(o); for(const k of o.children) walk(k); })(root);
   root.updateMatrixWorld(true); const back = radiusOf(c)*2 + 1; _arRay.set(p0.clone().addScaledVector(dir, -back), dir); _arRay.far = back + p0.distanceTo(p1) + radiusOf(c)*2;   // 矢がもう体の中まで進んでいても、手前の面を拾う
   let tip = null; try{ const h = _arRay.intersectObjects(meshes, false)[0]; if(h) tip = h.point.clone().addScaledVector(dir, .1); }catch(e){}
   if(!tip){ const q = centerOf(c), on = p0.clone().lerp(p1, hd); tip = q.clone().lerp(on, .45); }        // 形のすき間を抜けたときは、中心寄りに立てる

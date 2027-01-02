@@ -10,13 +10,65 @@ function _ybWhite(tex){                                                         
   c.putImageData(d, 0, 0);
   const t = tex.clone(); t.image = cv; t.needsUpdate = true; return t;
 }
+// 角: 赤鹿の大角にならう。太い幹から、眉枝・第二枝・中枝を前へ張り出し、先は枝分かれした王冠にする（片側9本）。根元は濃い茶、中ほどは象牙色、先は金
+let _ybAnt = null, _ybHairG = null;
+function _ybAntler(){
+  if(_ybAnt) return _ybAnt;
+  const pos = [], col = [], idx = [], c = new THREE.Color(), V = a=> new THREE.Vector3(a[0], a[1], a[2]);
+  const horn = (pts, r0, r1, t0)=>{ const q = new THREE.CatmullRomCurve3(pts.map(V)), n = 24, m = 9, g = new THREE.TubeGeometry(q, n, 1, m), p = g.attributes.position, o = new THREE.Vector3(), base = pos.length/3;
+    for(let i=0;i<=n;i++){ const t = i/n; q.getPointAt(t, o); const r = (r0 + (r1 - r0)*Math.pow(t, .8))*(i === n ? .12 : 1);
+      for(let j=0;j<=m;j++){ const e = i*(m + 1) + j, k = r*(1 + .16*Math.sin(j*2.36 + i*.3)*(1 - t)); pos.push(o.x + (p.getX(e) - o.x)*k, o.y + (p.getY(e) - o.y)*k, o.z + (p.getZ(e) - o.z)*k);
+        const w = t0 + (1 - t0)*t, d = .9 + .1*Math.sin(j*2.36 + i*.7); if(w < .6) c.setRGB(.22 + .62*(w/.6), .13 + .58*(w/.6), .07 + .42*(w/.6)); else { const u = (w - .6)/.4; c.setRGB(.84 + .16*u, .71 + .05*u, .49 - .33*u); } col.push(c.r*d, c.g*d, c.b*d); } }
+    for(let i=0;i<g.index.count;i++) idx.push(g.index.getX(i) + base); g.dispose(); };
+  for(const s of [-1, 1]){
+    const P = a=> a.map(p=> [p[0], p[1], p[2]*s]);
+    horn(P([[-.028,.082,.027],[-.065,.16,.085],[-.125,.27,.18],[-.17,.4,.27],[-.165,.54,.32],[-.11,.66,.33]]), .031, .017, 0);        // 幹
+    horn(P([[-.035,.11,.042],[.05,.13,.085],[.125,.19,.11],[.15,.29,.105]]), .019, .002, .15);                                        // 眉枝
+    horn(P([[-.07,.17,.095],[.005,.22,.155],[.055,.3,.19],[.06,.4,.19]]), .017, .002, .2);                                            // 第二枝
+    horn(P([[-.135,.29,.19],[-.055,.36,.255],[.0,.45,.285],[.005,.57,.27]]), .017, .002, .2);                                         // 中枝
+    horn(P([[-.172,.43,.285],[-.265,.5,.31],[-.31,.6,.3],[-.31,.7,.27]]), .015, .002, .3);                                            // 後ろ枝
+    horn(P([[-.11,.655,.33],[-.04,.74,.335],[.0,.85,.3],[.0,.94,.25]]), .017, .002, .35);                                             // 王冠
+    horn(P([[-.11,.66,.33],[-.12,.77,.39],[-.11,.88,.43],[-.07,.97,.42]]), .016, .002, .35);
+    horn(P([[-.115,.65,.33],[-.19,.75,.34],[-.235,.86,.31],[-.235,.95,.25]]), .016, .002, .35);
+    horn(P([[-.105,.66,.325],[-.07,.72,.25],[-.055,.8,.19],[-.06,.87,.16]]), .013, .002, .45);
+    horn(P([[-.026,.075,.025],[-.036,.1,.037]]), .044, .036, 0);                                                                      // 根元のこぶ（角座）
+  }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+  return _ybAnt = {geo, mat:new THREE.MeshPhongMaterial({vertexColors:true, shininess:90, specular:0x8a7440, emissive:0x241a04})};
+}
+// 首のたてがみ: 秋冬の雄鹿の、のどから胸へ垂れる長い毛。首の面のあちこちから、下へ流れる毛束を生やす
+function _ybMane(A){
+  if(!_ybHairG){
+    const src = A.neck.children.find(o=> o.isMesh && o.geometry.attributes.uv); if(!src) return;
+    const G = src.geometry, P = G.attributes.position, N = G.attributes.normal, I = G.index, tri = [], pos = [], col = [], nor = []; let total = 0;
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3(), tmp = new THREE.Vector3();
+    for(let i=0;i<I.count;i+=3){ a.fromBufferAttribute(P, I.getX(i)); b.fromBufferAttribute(P, I.getX(i+1)); c.fromBufferAttribute(P, I.getX(i+2)); const area = tmp.subVectors(b, a).cross(n.subVectors(c, a)).length()/2; if(area > 0){ total += area; tri.push([i, total]); } }
+    const box = new THREE.Box3().setFromBufferAttribute(P), R = (x, y)=> x + Math.random()*(y - x);
+    for(let k=0;k<6500;k++){
+      const want = Math.random()*total; let lo = 0, hi = tri.length - 1; while(lo < hi){ const m = (lo + hi) >> 1; if(tri[m][1] < want) lo = m + 1; else hi = m; }
+      const i = tri[lo][0]; let u = Math.random(), v = Math.random(); if(u + v > 1){ u = 1 - u; v = 1 - v; }
+      const at = (attr, out)=>{ out.set(0, 0, 0); for(const [j, w] of [[0, 1 - u - v], [1, u], [2, v]]){ const e = I.getX(i + j); out.x += attr.getX(e)*w; out.y += attr.getY(e)*w; out.z += attr.getZ(e)*w; } return out; };
+      const root = at(P, new THREE.Vector3()), nm = at(N, new THREE.Vector3()).normalize(), hy = (root.y - box.min.y)/(box.max.y - box.min.y);
+      const front = Math.max(0, nm.x), len = (.045 + .085*front + .03*(1 - Math.abs(nm.z)))*(1.15 - .6*Math.max(0, hy - .55)/.45)*R(.65, 1.25);     // のどと胸の側ほど長い
+      if(hy > .93) continue;
+      const dir = nm.clone().multiplyScalar(.5).add(tmp.set(R(-.25, .25) - .15, -1, R(-.25, .25))).normalize(), side = new THREE.Vector3().crossVectors(dir, nm).normalize().multiplyScalar(R(.0028, .0052));
+      const p0 = root.clone().addScaledVector(nm, -.002), p1 = root.clone().addScaledVector(nm, len*.3).addScaledVector(dir, len*.45), p2 = p1.clone().addScaledVector(dir, len*.55).add(tmp.set(0, -len*.18, 0));
+      const q = [p0.clone().add(side), p0.clone().sub(side), p1.clone().addScaledVector(side, .7), p1.clone().addScaledVector(side, -.7), p2], s0 = R(.8, .9), s1 = R(.93, 1), s = [s0, s0, s1*.97, s1*.97, 1];
+      for(const j of [0,1,2, 2,1,3, 2,3,4]){ pos.push(q[j].x, q[j].y, q[j].z); nor.push(nm.x, nm.y, nm.z); col.push(s[j], s[j]*.985, s[j]*.94); }
+    }
+    _ybHairG = new THREE.BufferGeometry(); for(const [k, arr] of [['position', pos], ['normal', nor], ['color', col]]) _ybHairG.setAttribute(k, new THREE.Float32BufferAttribute(arr, 3));
+  }
+  const m = new THREE.Mesh(_ybHairG, _ybHairM || (_ybHairM = new THREE.MeshLambertMaterial({vertexColors:true, side:THREE.DoubleSide, emissive:0x2c2c30})));
+  m.userData.hair = true; m.castShadow = false; A.neck.add(m); A.shags.push(m);
+}
+let _ybHairM = null;
 function _ybModel(){                                                                  // 形と白い材質は1回だけ作る
   const A = DeerModel.make('stag'), maps = new Map(), mats = new Map(), seen = new Set();
   if(!_ybT) _ybT = {maps, mats};
   A.g.traverse(m=>{
     if(!m.isMesh) return; const o = m.material; if(!o || seen.has(m)) return; seen.add(m);
     if(o.vertexColors && !o.map){                                                       // 首・頭・脚は頂点の色で塗ってある
-      if(m.parent === A.head && Math.abs(m.scale.x - .74) < .01){ m.scale.multiplyScalar(1.3); return; }                // 角: 色はそのまま、比率を大きく
+      if(m.parent === A.head && Math.abs(m.scale.x - .74) < .01){ const h = _ybAntler(); m.geometry = h.geo; m.material = h.mat; m.position.set(0, 0, 0); m.scale.setScalar(1); return; }   // 角: 王冠の形の大角に取りかえる
       let geo = _ybT.maps.get(m.geometry); if(!geo){ geo = m.geometry.clone(); const c = geo.attributes.color = geo.attributes.color.clone();
         for(let k=0;k<c.count;k++){ const v = Math.min(1, .76 + .28*(c.getX(k)*.3 + c.getY(k)*.59 + c.getZ(k)*.11)); c.setXYZ(k, v, v*.99, v*.965); } _ybT.maps.set(m.geometry, geo); }
       m.geometry = geo; return; }
@@ -25,6 +77,7 @@ function _ybModel(){                                                            
       w = o.clone(); w.map = t; w.vertexColors = false; w.color.set(0xffffff); w.emissive = new THREE.Color(0x2a2a30); _ybT.mats.set(o, w); }
     m.material = w;
   });
+  _ybMane(A);
   return A;
 }
 function makeYamabuki(x, z){
