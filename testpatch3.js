@@ -4,5 +4,5 @@ function rep(a,b){ const c = t.split(a).length - 1; if(c !== 1) throw new Error(
 rep("function makeBoar(x, z){", fs.readFileSync(path.join(__dirname, 'bowhand_life.js'), 'utf8') + "function makeBoar(x, z){");
 rep("const bowFP = buildBowObj(), bowTP = buildBowObj(); bowFP.g.add(buildFist()); bowTP.g.add(buildFist());", "const bowFP = buildBowObj(), bowTP = buildBowObj();");      // 輪を重ねた仮の握りこぶしはやめる
 rep("    strandPlace(fpArmR, new THREE.Vector3(.38, -.62, hz + .3), fpHandR.position.clone());\n", "    strandPlace(fpArmR, new THREE.Vector3(.38, -.62, hz + .3), fpHandR.position.clone());\n    bhFirstPerson(nz, tremble);\n");
-rep("gripApply(playerRig, armed); gripRun(playerRig);", "gripApply(playerRig, armed); gripRun(playerRig); bhThirdPerson(playerRig);");
+rep("gripApply(playerRig, armed); gripRun(playerRig);", "gripApply(playerRig, armed); gripRun(playerRig); bhThirdPerson(playerRig); ybSpinTurn(playerRig);");
 fs.writeFileSync(f, t); console.log('OK');

@@ -302,24 +302,31 @@ function ybBowLook(){
 // 武器の表は早い時点（起動時の表示）からも読まれるので、var と関数宣言で書く
 var MANA_KATANA = {name:'マナの刀', atk:7, reach:.8, sp:WEAPONS.katana.sp};
 var FIRE_KATANA = {name:'火の刀', atk:7, reach:.8, sp:{name:'昇炎斬', cd:6, mult:2, range:8.5, arc:1.6}};
-var FIRE_KATANA_MANA = 100;
+var FIRE_KATANA_MANA = 200;
+var WATER_KATANA = {name:'水の刀', atk:11, reach:.8, sp:{name:'渦潮斬', cd:12, mult:2, range:7, arc:6.3}};     // 素手の2を足して、攻撃力13
+var WATER_KATANA_MANA = 200, YB_WATER_INVUL = 5, ybInvul = 0;
+function ybWaterOn(){ return !!inv.manaOn && !!inv.waterKatana; }
 function ybFireOn(){ return !!inv.manaOn && !!inv.fireKatana; }                              // 火のマナ100を使って変化させた火の刀（元には戻らない）
-function ybForge(){ if(!inv.manaKatana || inv.fireKatana || !(inv.mana >= FIRE_KATANA_MANA)) return false; inv.mana -= FIRE_KATANA_MANA; inv.fireKatana = 1; Snd.sfx('rise'); renderGear(); if(bagOpen) renderBag(); return true; }
-function katW(){ return inv.manaOn && MANA_KATANA ? (ybFireOn() ? FIRE_KATANA : MANA_KATANA) : WEAPONS.katana; }
+// マナの刀は、火か水のどちらか一方に、一度だけ変えられる
+function ybForge(kind){ const water = kind === 'water', need = water ? WATER_KATANA_MANA : FIRE_KATANA_MANA, have = (water ? inv.wmana : inv.mana) || 0;
+  if(!inv.manaKatana || inv.fireKatana || inv.waterKatana || have < need) return false;
+  if(water){ inv.wmana -= need; inv.waterKatana = 1; } else { inv.mana -= need; inv.fireKatana = 1; } Snd.sfx('rise'); renderGear(); if(bagOpen) renderBag(); return true; }
+function katW(){ return inv.manaOn && MANA_KATANA ? (ybFireOn() ? FIRE_KATANA : ybWaterOn() && WATER_KATANA ? WATER_KATANA : MANA_KATANA) : WEAPONS.katana; }
 function ybGlow(k){                                                                   // 刀身にまとう光
   const pts = []; for(let i=0;i<=12;i++){ const u = i/12; pts.push(new THREE.Vector3(-.052*u*u, .05 + 1.08*u, 0)); }
   const c = new THREE.CatmullRomCurve3(pts), mat = o=> new THREE.MeshBasicMaterial({color:0x60d0ff, transparent:true, opacity:o, blending:THREE.AdditiveBlending, depthWrite:false});
   const inner = new THREE.Mesh(new THREE.TubeGeometry(c, 20, .022, 8, false), mat(.45)), outer = new THREE.Mesh(new THREE.TubeGeometry(c, 20, .048, 8, false), mat(.18));
   k.add(inner, outer);
-  return {set(state, t){                                                               // 0: ふつう、1: マナ、2: 火
+  return {set(state, t){                                                               // 0: ふつう、1: マナ、2: 火、3: 水
     inner.visible = outer.visible = state > 0; if(!state) return;
+    if(state === 3){ inner.material.opacity = .4; inner.material.color.set(0x3aa8ff); outer.material.color.set(0x0a48d8); outer.material.opacity = .24 + .06*Math.sin((t || 0)*7); return; }
     inner.material.opacity = state === 2 ? .22 : .35; inner.material.color.set(state === 2 ? 0xff8a20 : 0x90e4ff); outer.material.color.set(state === 2 ? 0xff4a08 : 0x2a8cff);
     outer.material.opacity = state === 2 ? .13 + .05*Math.sin((t || 0)*19) + .03*Math.sin((t || 0)*31) : .18;
   }};
 }
 let _ybHeld = null, _ybRigG = new WeakMap(), _ybWas = 0;
 function ybKatanaTick(dt, t){
-  const state = inv.manaOn && inv.kind === 'katana' ? (ybFireOn() ? 2 : 1) : 0;
+  const state = inv.manaOn && inv.kind === 'katana' ? (ybFireOn() ? 2 : ybWaterOn() ? 3 : 1) : 0;
   if(!_ybHeld){ _ybHeld = ybGlow(heldKatana); heldKatana.traverse(o=>{ if(o.material){ o.material.depthTest = false; o.renderOrder = 999; } }); }
   _ybHeld.set(state, t);
   const km = playerRig && playerRig.by && playerRig.by.katMesh; if(km){ let G = _ybRigG.get(km); if(!G){ G = ybGlow(km); _ybRigG.set(km, G); } G.set(state, t); }
@@ -327,7 +334,49 @@ function ybKatanaTick(dt, t){
   if(state === 2 && !pstat.dead){ if(heldKatana.visible) ybBladeFire(heldKatana, true, dt); else _ybBladeLast.fp = null;
     if(km && viewMode !== 0 && km.visible) ybBladeFire(km, false, dt); else _ybBladeLast.tp = null; } else _ybBladeLast.fp = _ybBladeLast.tp = null;
   ybFireTick(dt, t);
+  if(state === 3 && !pstat.dead){ if(heldKatana.visible) ybBladeDrip(heldKatana, true, dt); if(km && viewMode !== 0 && km.visible) ybBladeDrip(km, false, dt); }
+  ybWaterTick(dt, t);
   if(state !== _ybWas){ _ybWas = state; renderGear(); if(state === 2){ Snd.sfx('rise'); } }
+}
+// ---------- 水の刀: しずく、旋回斬り、水の守り ----------
+let _ybW = null, _ybSp = null, _ybVeil = null;
+function ybDrops(max, overlay){                                                       // 水のしずく（丸い粒。重力で落ちる）
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d'), g = c.createRadialGradient(28, 26, 2, 32, 32, 30); g.addColorStop(0, '#ffffff'); g.addColorStop(.35, '#a8e4ff'); g.addColorStop(.75, 'rgba(40,140,255,.75)'); g.addColorStop(1, 'rgba(20,90,220,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64);
+  const geo = new THREE.BufferGeometry(), pos = new Float32Array(max*3).fill(-9999), vel = new Float32Array(max*3), life = new Float32Array(max); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({map:new THREE.CanvasTexture(cv), size:overlay ? .016 : .12, transparent:true, depthWrite:false, depthTest:!overlay})); pts.frustumCulled = false; pts.renderOrder = overlay ? 1000 : 6;
+  let next = 0, alive = 0;
+  return {pts,
+    emit(x, y, z, vx, vy, vz, lf){ const i = next; next = (next + 1) % max; pos[i*3] = x; pos[i*3+1] = y; pos[i*3+2] = z; vel[i*3] = vx; vel[i*3+1] = vy; vel[i*3+2] = vz; life[i] = lf; alive = Math.max(alive, lf); },
+    tick(dt, down){ if(alive <= 0) return; alive -= dt; for(let i=0;i<max;i++){ if(life[i] <= 0) continue; life[i] -= dt; if(life[i] <= 0){ pos[i*3+1] = -9999; continue; } vel[i*3] += down.x*dt; vel[i*3+1] += down.y*dt; vel[i*3+2] += down.z*dt; for(let k=0;k<3;k++) pos[i*3+k] += vel[i*3+k]*dt; } geo.attributes.position.needsUpdate = true; }};
+}
+function ybWater(){ if(!_ybW){ _ybW = {world:ybDrops(700, false), fp:ybDrops(120, true)}; scene.add(_ybW.world.pts); camera.add(_ybW.fp.pts); } return _ybW; }
+function ybBladeDrip(obj, fp, dt){
+  const W = ybWater(), sys = fp ? W.fp : W.world; obj.updateWorldMatrix(true, false); const want = dt*(fp ? 26 : 40); let n = Math.floor(want) + (Math.random() < want % 1 ? 1 : 0);
+  while(n-- > 0){ const u = Math.random(), v = new THREE.Vector3(-.052*u*u + rndS(-.02,.02), .09 + 1.02*u, rndS(-.02,.02)).applyMatrix4(obj.matrixWorld); if(fp) camera.worldToLocal(v); sys.emit(v.x, v.y, v.z, rndS(-.1,.1)*(fp ? .3 : 1), 0, rndS(-.1,.1)*(fp ? .3 : 1), rndS(.25,.55)); }
+}
+const YB_SPIN = .8;
+function _ybArc(r0, r1, color, op, len){ return new THREE.Mesh(new THREE.RingGeometry(r0, r1, 48, 1, 0, len).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({color, transparent:true, opacity:op, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide})); }
+// 渦潮斬: 体を2回転して周りをなぎ払い、水の渦が広がる。そのあと5秒間はダメージを受けない
+function ybSpinStart(){
+  ybWater(); const grp = new THREE.Group(), arcs = [];
+  for(let i=0;i<9;i++){ const R = 2.2 + i*.55, a = _ybArc(R, R + rndS(.18, .5), i % 3 === 2 ? 0xdff6ff : i % 2 ? 0x2f8cff : 0x58c4ff, .7, rndS(1.6, 3.6)); a.position.y = .5 + (i % 4)*.3; a.userData = {rot:rndS(0, 6.28), v:rndS(11, 17)}; grp.add(a); arcs.push(a); }
+  grp.position.set(player.pos.x, player.pos.y - EYE, player.pos.z); scene.add(grp);
+  if(_ybSp) scene.remove(_ybSp.grp); _ybSp = {t:0, grp, arcs}; ybInvul = YB_WATER_INVUL;
+}
+function ybSpinTurn(rig){ if(_ybSp && rig && rig.root){ const u = Math.min(1, _ybSp.t/YB_SPIN); if(u < 1) rig.root.rotation.y += Math.PI*4*(u*u*(3 - 2*u)); } }
+function ybWaterTick(dt, t){
+  ybInvul = Math.max(0, ybInvul - dt); if(pstat.dead) ybInvul = 0;
+  if(_ybSp){ const S = _ybSp; S.t += dt; const u = Math.min(1, S.t/1.1); S.grp.position.set(player.pos.x, player.pos.y - EYE, player.pos.z);
+    for(const a of S.arcs){ a.userData.rot += a.userData.v*dt; a.rotation.y = a.userData.rot; a.scale.setScalar(.45 + .75*Math.min(1, u*1.6)); a.material.opacity = .7*(1 - u*u); }
+    if(S.t < YB_SPIN) for(let i=0;i<14;i++){ const a = rndS(0, 6.283), r = rndS(2, 6.5); _ybW.world.emit(S.grp.position.x + Math.cos(a)*r, S.grp.position.y + rndS(.4, 1.6), S.grp.position.z + Math.sin(a)*r, -Math.sin(a)*rndS(3, 7), rndS(.5, 3), Math.cos(a)*rndS(3, 7), rndS(.4, .9)); }
+    if(S.t >= 1.1){ scene.remove(S.grp); _ybSp = null; } }
+  // 水の守り: 足元の水の輪と、画面のふちの青。切れる前の1秒は点滅する
+  const on = ybInvul > 0, blink = ybInvul > 1 || Math.sin(t*18) > 0;
+  if(on && !_ybVeil){ const grp = new THREE.Group(); for(let i=0;i<3;i++){ const a = _ybArc(.75 + i*.08, .83 + i*.08, i === 1 ? 0xdff6ff : 0x48b0ff, .65, 4.2); a.position.y = .15 + i*.55; grp.add(a); } scene.add(grp);
+    const e = document.createElement('div'); e.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:1;box-shadow:inset 0 0 90px 18px rgba(60,170,255,.55)'; document.body.appendChild(e); _ybVeil = {grp, e}; }
+  if(_ybVeil){ const V = _ybVeil; if(!on){ scene.remove(V.grp); V.e.remove(); _ybVeil = null; } else { V.grp.position.set(player.pos.x, player.pos.y - EYE, player.pos.z); V.grp.children.forEach((a, i)=>{ a.rotation.y = t*(i % 2 ? -5 : 4) + i*2; }); V.grp.visible = blink; V.e.style.opacity = blink ? 1 : .25;
+    if(Math.random() < dt*30){ const a = rndS(0, 6.283); ybWater().world.emit(player.pos.x + Math.cos(a)*.85, player.pos.y - EYE + rndS(.1, 1.5), player.pos.z + Math.sin(a)*.85, -Math.sin(a)*1.5, rndS(0, .8), Math.cos(a)*1.5, .5); } } }
+  if(_ybW){ _ybW.world.tick(dt, {x:0, y:-7, z:0}); const d = new THREE.Vector3(0, -1.4, 0).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()).invert()); _ybW.fp.tick(dt, d); }
 }
 // 周りのマナを引き寄せる（マナの刀を手にしているあいだ）
 const YB_PULL_R = 14, YB_PULL_V = 9;
