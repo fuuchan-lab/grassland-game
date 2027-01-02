@@ -9,9 +9,9 @@
   const SCOPE = DRIVE_SCOPE + ' https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email';
   const FOLDER = 'レイメイ紡険譚', OLD_FOLDERS = ['レイメイ紡\u9a13譚', '異世界冒険譚'], FILE = 'isekai-save.json';   // OLD_FOLDERS: 改名・表記修正の前のフォルダー名（新しい順）。中のセーブを引き継ぐ
   const SAVE_KEYS = ['grass_avatar', 'grass_avatar_slots', 'grass_designs', 'grass_skin', 'grass_eye', 'grass_bust', 'grass_best', 'grass_save'];   // ← ゲームの保存キー（変更しない）。grass_save は F5 のセーブ（つづきから）
-  const SESS = 'grass_cloud_sess', TS = 'grass_cloud_ts', DIRTY = 'grass_cloud_dirty', ACCT = 'grass_cloud_acct';
+  const SESS = 'grass_cloud_sess', TS = 'grass_cloud_ts', DIRTY = 'grass_cloud_dirty', ACCT = 'grass_cloud_acct', SENT = 'grass_cloud_sent';   // SENT: 最後に送り始めた時刻。F5 で結果を聞く前に読み直しても、ドライブにあるのが自分の送ったものだと分かる
   const S = {token:null, exp:0, email:null, name:null, picture:null, folder:null, fileId:null, busy:false, msg:'', err:false, last:0, stale:false};
-  let applying = false, pushTimer = 0, again = false;
+  let applying = false, pushTimer = 0, again = false, rev = 0;                // rev: 保存が変わった回数
 
   const _get = Storage.prototype.getItem, _set = Storage.prototype.setItem, _rm = Storage.prototype.removeItem;
   const lget = k=>{ try{ return _get.call(localStorage, k); }catch(e){ return null; } };
@@ -22,12 +22,12 @@
   Storage.prototype.setItem = function(k, v){
     const watch = this === localStorage && SAVE_KEYS.indexOf(k) >= 0 && !applying, old = watch ? _get.call(this, k) : null;
     _set.call(this, k, v);
-    if(watch && old !== String(v)){ lset(DIRTY)('1'); if(S.token){ if(k === 'grass_save') flush(); else schedulePush(); } }
+    if(watch && old !== String(v)){ rev++; lset(DIRTY)('1'); if(S.token){ if(k === 'grass_save') flush(); else schedulePush(); } }
   };
   Storage.prototype.removeItem = function(k){                          // 「はじめから」「やられた」でセーブを消したことも、クラウドへ伝える
     const watch = this === localStorage && SAVE_KEYS.indexOf(k) >= 0 && !applying, had = watch && _get.call(this, k) !== null;
     _rm.call(this, k);
-    if(had){ lset(DIRTY)('1'); if(S.token) flush(); }
+    if(had){ rev++; lset(DIRTY)('1'); if(S.token) flush(); }
   };
 
   const say = (msg, err)=>{ S.msg = msg; S.err = !!err; render(); };
@@ -58,7 +58,7 @@
     return (S.folder = id);
   }
   async function findFile(folder){
-    const r = await (await api('https://www.googleapis.com/drive/v3/files?fields=files(id)&q=' + q("name='" + FILE + "' and '" + folder + "' in parents and trashed=false"))).json();
+    const r = await (await api('https://www.googleapis.com/drive/v3/files?orderBy=modifiedTime%20desc&fields=files(id)&q=' + q("name='" + FILE + "' and '" + folder + "' in parents and trashed=false"))).json();
     return (S.fileId = (r.files && r.files[0]) ? r.files[0].id : null);
   }
   async function readRemote(){
@@ -67,17 +67,21 @@
     return d && d.data && typeof d.savedAt === 'number' ? d : null;
   }
   async function push(keep){
+    try{ await push1(keep); }
+    catch(e){ if(!e || e.status !== 404) throw e; S.folder = S.fileId = null; await push1(keep); }   // ドライブ側でファイルやフォルダーが消されていたら、探し直して（なければ作って）送る
+  }
+  async function push1(keep){
     const folder = await ensureFolder(); if(!S.fileId) await findFile(folder);
-    const savedAt = Date.now(), data = {}; SAVE_KEYS.forEach(k=>{ data[k] = lget(k); });
-    const body = JSON.stringify({game:'isekai', version:GAME_VERSION, savedAt, data});
-    if(S.fileId) await api('https://www.googleapis.com/upload/drive/v3/files/' + S.fileId + '?uploadType=media', {method:'PATCH', headers:{'Content-Type':'application/json'}, body, keepalive:!!keep && body.length < 60000});
+    const savedAt = Date.now(), data = {}, at = rev; SAVE_KEYS.forEach(k=>{ data[k] = lget(k); });
+    const body = JSON.stringify({game:'isekai', version:GAME_VERSION, savedAt, data}); lset(SENT)(String(savedAt));
+    if(S.fileId) await api('https://www.googleapis.com/upload/drive/v3/files/' + S.fileId + '?uploadType=media', {method:'PATCH', headers:{'Content-Type':'application/json'}, body, keepalive:!!keep && new Blob([body]).size < 60000});
     else {
       const bd = 'isekai' + savedAt, meta = JSON.stringify({name:FILE, parents:[folder], mimeType:'application/json'});
       const mp = '--' + bd + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + meta + '\r\n--' + bd + '\r\nContent-Type: application/json\r\n\r\n' + body + '\r\n--' + bd + '--';
       const c = await (await api('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {method:'POST', headers:{'Content-Type':'multipart/related; boundary=' + bd}, body:mp})).json();
       S.fileId = c.id;
     }
-    lset(TS)(String(savedAt)); ldel(DIRTY); S.last = savedAt;
+    lset(TS)(String(savedAt)); if(rev === at) ldel(DIRTY); S.last = savedAt;      // 送っている間に新しい保存があったら、「未保存」のまま残す
   }
 
   // ---- 大きなデータの予備の置き場所（asset_life.js から使う）。同じ「レイメイ紡険譚」フォルダーの cache_… というファイル ----
@@ -110,7 +114,9 @@
   async function sync(){
     if(S.busy) return; S.busy = true; say('同期中…');
     try{
-      const remote = await readRemote(), localTs = +lget(TS) || 0, dirty = lget(DIRTY) === '1';
+      const remote = await readRemote();
+      if(remote && String(remote.savedAt) === lget(SENT)){ lset(TS)(lget(SENT)); if(SAVE_KEYS.every(k=> (remote.data[k] ?? null) === lget(k))) ldel(DIRTY); }      // ドライブにあるのは、この端末が送ったもの
+      const localTs = +lget(TS) || 0, dirty = lget(DIRTY) === '1';
       if(!remote){ await push(); say('ドライブに保存しました'); }
       else if(remote.savedAt > localTs){
         let useCloud = true;
@@ -125,7 +131,7 @@
   function flush(){                                                    // F5 のセーブはこの直後に画面が読み込み直されるので、待たずに送る（keepalive で、読み込み直しても送信が続く）
     clearTimeout(pushTimer); if(!S.token) return;
     if(S.busy){ again = true; return; }                                // 同期中なら、終わってから送る
-    S.busy = true; push(true).then(()=> say('ドライブに保存しました')).catch(fail).finally(()=>{ S.busy = false; render(); });
+    S.busy = true; push(true).then(()=> say('ドライブに保存しました')).catch(fail).finally(()=>{ S.busy = false; if(again){ again = false; schedulePush(); } render(); });
   }
   function schedulePush(){
     clearTimeout(pushTimer);
@@ -155,7 +161,7 @@
         if(google.accounts.oauth2.hasGrantedAllScopes && !google.accounts.oauth2.hasGrantedAllScopes(resp, DRIVE_SCOPE)){ say('Google ドライブへのアクセスが許可されていません。ログインし直して、チェックを入れてください', true); return; }
         S.token = resp.access_token; S.exp = Date.now() + (+resp.expires_in || 3600)*1000; S.stale = false;
         try{ const u = await (await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {headers:{Authorization:'Bearer ' + S.token}})).json(); S.email = u.email || S.email; S.name = u.name || u.email || S.name; S.picture = u.picture || null; }catch(e){}
-        const prev = lget(ACCT); if(S.email && prev && prev !== S.email){ ldel(TS); lset(DIRTY)('1'); }   // 別のアカウントに切り替えたら、前のアカウントとの同期の記録は使わない（この端末のデータは「未保存」として扱う）
+        const prev = lget(ACCT); if(S.email && prev && prev !== S.email){ ldel(TS); ldel(SENT); lset(DIRTY)('1'); }   // 別のアカウントに切り替えたら、前のアカウントとの同期の記録は使わない（この端末のデータは「未保存」として扱う）
         if(S.email) lset(ACCT)(S.email);
         saveSess();
         S.folder = S.fileId = null; sync();
@@ -207,7 +213,13 @@
     });
     document.body.appendChild(d); d.querySelector('[data-g=no]').focus();
   }
-  addEventListener('online', ()=> render()); addEventListener('offline', ()=> render());
+  addEventListener('online', ()=>{ render(); if(S.token && lget(DIRTY) === '1') schedulePush(); });                       // つながっていない間の保存を送る
+  addEventListener('offline', ()=> render());
+  let hidAt = 0;
+  document.addEventListener('visibilitychange', ()=>{                  // タイトル画面のまま置いていた端末に戻ったら、別の端末で進めた続きがないか確かめる（古い続きから始めて、新しいほうを上書きしないように）
+    if(document.visibilityState === 'hidden'){ hidAt = Date.now(); return; }
+    if(hidAt && Date.now() - hidAt > 60000 && S.token && !S.busy && !t0 && !creatorOpen) sync();
+  });
 
   // ---- 画面（タイトル画面と、キャラクター作成の画面）----
   function render(){
@@ -235,7 +247,7 @@
         e.stopPropagation(); const b = e.target.closest('button'); if(!b || b.disabled) return;
         if(b.dataset.a === 'in') login(S.stale ? '' : 'select_account');
         else if(b.dataset.a === 'acct') askLogout();
-        else if(b.dataset.a === 'sync'){ if(S.busy) return; clearTimeout(pushTimer); S.busy = true; say('保存中…'); push().then(()=> say('ドライブに保存しました')).catch(fail).finally(()=>{ S.busy = false; render(); }); }
+        else if(b.dataset.a === 'sync'){ if(S.busy) return; clearTimeout(pushTimer); S.busy = true; say('保存中…'); push().then(()=> say('ドライブに保存しました')).catch(fail).finally(()=>{ S.busy = false; if(again){ again = false; schedulePush(); } render(); }); }
       });
     }
   }
