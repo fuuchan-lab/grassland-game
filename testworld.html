@@ -10594,12 +10594,14 @@ function ybFireTick(dt, t){
 }
 // ---------- 神弓: 手に持つ弓を白木と朱と金にする ----------
 function ybBowLook(){
-  if(!inv.holyBow) return;
-  for(const B of [bowFP, bowTP]){ if(B.holy) continue; B.holy = true;
-    { const h = buildHamaya(); h.traverse(m=>{ if(m.isMesh){ m.material = m.material.clone(); m.castShadow = false; } }); B.arrow.clear(); while(h.children.length) B.arrow.add(h.children[0]); if(B === bowFP && _bh) B.arrow.traverse(_bhFront); }
-    const white = new THREE.MeshLambertMaterial({color:0xf4eedc, emissive:0x3a3420}), gold = new THREE.MeshLambertMaterial({color:0xe0b23a, emissive:0x4a3406});
-    B.g.traverse(m=>{ if(!m.isMesh) return; if(m === B.limb) m.material = white; else if(m.geometry.type === 'SphereGeometry' && m.geometry.parameters.radius < .03) m.material = gold; });
-    if(B === bowFP) B.g.traverse(o=>{ if(o.material){ o.material.depthTest = false; o.renderOrder = 999; } }); }
+  const holy = !!inv.holyBow;
+  for(const B of [bowFP, bowTP]){ if(!!B.holy === holy) continue; B.holy = holy;
+    if(!holy){ for(const [m, mat] of B.plain.mats) m.material = mat; B.arrow.clear(); for(const o of B.plain.arrow) B.arrow.add(o); continue; }      // ふつうの弓へ戻す
+    const white = new THREE.MeshLambertMaterial({color:0xf4eedc, emissive:0x3a3420}), gold = new THREE.MeshLambertMaterial({color:0xe0b23a, emissive:0x4a3406}), keep = [];
+    B.g.traverse(m=>{ if(!m.isMesh) return; const to = m === B.limb ? white : m.geometry.type === 'SphereGeometry' && m.geometry.parameters.radius < .03 ? gold : null; if(to){ keep.push([m, m.material]); m.material = to; } });
+    B.plain = {mats:keep, arrow:B.arrow.children.slice()};
+    if(typeof buildHamaya === 'function'){ const h = buildHamaya(); h.traverse(m=>{ if(m.isMesh){ m.material = m.material.clone(); m.castShadow = false; } }); B.arrow.clear(); while(h.children.length) B.arrow.add(h.children[0]); }       // つがえる矢は破魔矢
+    if(B === bowFP){ if(_bh) B.g.traverse(_bhFront); else B.g.traverse(o=>{ if(o.material){ o.material.depthTest = false; o.renderOrder = 999; } }); } }
 }
 // ---------- マナの刀と火の刀 ----------
 // 武器の表は早い時点（起動時の表示）からも読まれるので、var と関数宣言で書く
@@ -24372,6 +24374,8 @@ function twClear(){
   for(let i=horses.length-1;i>=0;i--){ const h = horses[i]; if(h.tw && h !== ride.horse){ scene.remove(h.g); h.gone = true; horses.splice(i, 1); } }
 }
 function twWeapon(k){
+  if(k === 'holybow'){ inv.holyBow = 1; inv.arrow = Math.max(inv.arrow, 30); k = 'bow'; } else if(k === 'bow') inv.holyBow = 0;
+  if(k === 'mana' || k === 'fire'){ Object.assign(inv, {manaKatana:1, katanaPlain:1, katana:true, manaOn:1, fireKatana:k === 'fire' ? 1 : 0, kind:'katana', equipped:true, bowEq:false}); bowCancel(); pstat.spCd = 0; renderGear(); return; }
   if(k === 'fist'){ inv.equipped = false; inv.bowEq = false; }
   else if(k === 'bow'){ inv.bow = true; inv.bowEq = true; inv.equipped = false; }
   else { if(k === 'katana') inv.manaOn = 0; inv.kind = k; inv.equipped = true; inv.bowEq = false; bowCancel(); pstat.spCd = 0; }
@@ -24385,12 +24389,12 @@ function twBuildUI(){
     + '#twp .egg span{font-size:10px;text-align:center;line-height:1.1}#twp small{color:#9ab;display:block;margin-top:6px}';
   document.head.appendChild(st);
   const p = document.createElement('div'); p.id = 'twp';
-  p.innerHTML = '<b>🧪 テストワールド</b><small>あなたは襲われず、生物はあなたに気づきません</small><h4>武器</h4><div class="row" id="twW"><button data-w="fist">素手</button><button data-w="sword">剣</button><button data-w="katana">刀</button><button data-w="bow">弓</button></div>'
+  p.innerHTML = '<b>🧪 テストワールド</b><small>あなたは襲われず、生物はあなたに気づきません</small><h4>武器</h4><div class="row" id="twW"><button data-w="fist">素手</button><button data-w="sword">剣</button><button data-w="katana">刀</button><button data-w="bow">弓</button><button data-w="holybow">神弓</button><button data-w="mana">マナの刀</button><button data-w="fire">火の刀</button></div><h4>防具</h4><div class="row"><button id="twYoroi">鎧を着る</button><button id="twYoroiOff">鎧を脱ぐ</button></div>'
     + '<h4>スポーンエッグ（押すと正面に出る）</h4><div class="row" id="twE"></div><h4>個数</h4><div class="row" id="twN"><button data-n="1" class="on">1</button><button data-n="3">3</button><button data-n="5">5</button><button data-n="10">10</button></div>'
     + '<h4>場所の移動</h4><div class="row" id="twP"></div>'
     + '<h4>持ち物</h4><div class="row"><button id="twStk">持ち物を補充（本・鉄20・リンゴ50など）</button><button id="twBook">本を手放す（遺跡で再入手を試す）</button></div>'
     + '<h4>魔女の声</h4><div class="row"><button data-l="spot">出会い</button><button data-l="cast">詠唱</button><button data-l="aha">アハハッ</button><button data-l="hurt">被ダメ</button><button data-l="death">最期</button></div>'
-    + '<h4>そのほか</h4><div class="row"><button id="twYbMorn">ヤマブキの朝（森で4時）</button><button id="twMana">火のマナ100</button><button id="twMana0">火のマナ0</button><button id="twKat">マナの刀を持つ</button><button id="twSee">生物が気づく: OFF</button><button id="twClr">生物を全部消す</button><button id="twDay">昼</button><button id="twNight">夜</button></div>'
+    + '<h4>そのほか</h4><div class="row"><button id="twYbMorn">ヤマブキの朝（森で4時）</button><button id="twMana">火のマナ100</button><button id="twMana0">火のマナ0</button><button id="twSee">生物が気づく: OFF</button><button id="twClr">生物を全部消す</button><button id="twDay">昼</button><button id="twNight">夜</button></div>'
     + '<small>バッグを閉じていても、X: 選んだエッグを出す／Z・C: エッグ切替／T: 剣と弓の持ちかえ</small>';
   const E = p.querySelector('#twE');
   TW_EGGS.forEach((e, i)=>{ const b = document.createElement('button'); b.className = 'egg' + (i === TW.sel ? ' on' : ''); b.innerHTML = '<i style="background:' + e.c + '"></i><span>' + e.name + '</span>'; b.onclick = ()=>{ TW.sel = i; twMark(); twSpawn(); toggleBag(false); }; E.appendChild(b); });
@@ -24401,8 +24405,8 @@ function twBuildUI(){
   p.querySelectorAll('[data-l]').forEach(b=> b.onclick = ()=> witchLaugh(b.dataset.l, 1));
   p.querySelector('#twSee').onclick = e=>{ TW.see = !TW.see; e.target.textContent = '生物が気づく: ' + (TW.see ? 'ON' : 'OFF'); e.target.classList.toggle('on', TW.see); };
   p.querySelector('#twYbMorn').onclick = ()=>{ twGo('cedar'); tod = YB_FROM + .002; _ybDone = false; _ybSpT = 0; }; p.querySelector('#twMana').onclick = ()=>{ inv.mana = 100; renderGear(); }; p.querySelector('#twMana0').onclick = ()=>{ inv.mana = 0; renderGear(); };
-  p.querySelector('#twKat').onclick = ()=>{ inv.fireKatana = 0; inv.manaKatana = 1; inv.katanaPlain = 1; inv.katana = true; inv.manaOn = 1; twWeapon('katana'); };
-  p.querySelector('#twClr').onclick = twClear; p.querySelector('#twDay').onclick = ()=>{ tod = .5; }; p.querySelector('#twNight').onclick = ()=>{ tod = .85; };
+  p.querySelector('#twClr').onclick = twClear;
+  p.querySelector('#twYoroi').onclick = ()=>{ Object.assign(inv, {yoroi:1, yoroiOn:1, yoroiDur:YOROI_DUR}); armorTick(); renderGear(); renderBag(); }; p.querySelector('#twYoroiOff').onclick = ()=>{ inv.yoroiOn = 0; armorTick(); renderBag(); }; p.querySelector('#twDay').onclick = ()=>{ tod = .5; }; p.querySelector('#twNight').onclick = ()=>{ tod = .85; };
   for(const ev of ['mousedown', 'mouseup', 'click', 'pointerdown', 'contextmenu', 'wheel', 'dblclick']) p.addEventListener(ev, e=> e.stopPropagation());
   bagEl.appendChild(p); TW.panel = p;
 }
