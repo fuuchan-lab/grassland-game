@@ -1,6 +1,6 @@
 // ---------- ニホンジカの群れ（testpatch1 が差し込む）----------
 // 森と針葉樹の森に群れで暮らす。プレイヤーを見つけると群れごと逃げる。雄は攻撃されると角で突き返す。
-const SCORE_DEER = 50, DEER_HP = 15, DEER_ATK = 4, DEER_SEE = 18;
+const SCORE_DEER = 50, DEER_HP = 15, DEER_ATK = 4, DEER_SEE = 12;
 const deer = [];
 let _deerSp = 3, _deerHerd = 0;
 const deerHome = (x, z)=>{ const y = heightAt(x, z); return (forestAt(x, z) > .25 || cedarAt(x, z) > .1) && y > WATER + .6 && y < 34 && seaD(x, z) < -SAND_W && bambooAt(x, z) <= 0 && !inVillage(x, z, 30); };
@@ -78,8 +78,8 @@ function updateDeer(s, dt, t){
   s.y = heightAt(s.x, s.z);
   let da = face - s.g.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); s.g.rotation.y += da*Math.min(1, dt*(speed > 4 ? 9 : 4)); s.h = s.g.rotation.y;
   s.g.position.set(s.x, s.y, s.z); s.g.scale.setScalar(s.flash > 0 ? 1.05 : 1);
-  const far = dp > 70;                                                                 // 遠くは脚を動かさず、毛の重ねは近くだけ描く
-  const near = dp < 16; if(s.near !== near){ s.near = near; for(const m of A.shags) m.visible = near; }
+  const dv = Math.hypot(camera.position.x - s.x, camera.position.z - s.z);               // 遠くは脚を動かさず、毛の重ねは近くだけ描く（見ている位置から測る）
+  const far = dv > 70, near = dv < 16; if(s.near !== near){ s.near = near; for(const m of A.shags) m.visible = near; }
   if(!far){ DeerModel.time(t); A.pose(mode, dt, speed > 4 ? 2.4 : 1.3);
     if(s.state === 'gore'){ const u = Math.sin(Math.min(1, s.t/.6)*Math.PI); A.neck.rotation.z -= 1.2*u; A.head.rotation.z -= .5*u; } }
 }
