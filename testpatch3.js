@@ -1,4 +1,4 @@
-// テストワールドだけ: 範囲攻撃（ヤマブキの大地の怒り、鬼の叩きつけと薙ぎ払い、マタンゴの胞子）がプレイヤー以外にも当たる。巫女はヤマブキもモンスターとみなす
+// テストワールドだけ: 範囲攻撃（ヤマブキの大地の怒り、鬼の叩きつけと薙ぎ払い、マタンゴの胞子）がプレイヤー以外にも当たる。巫女はヤマブキもモンスターとみなし、仲間の巫女はプレイヤーを攻撃した相手も敵とみなす
 const fs=require('fs'); const f=process.argv[2]; let t=fs.readFileSync(f,'utf8');
 function rep(a,b){ const c = t.split(a).length - 1; if(c !== 1) throw new Error('FAIL testpatch3 anchor count ' + c + ' ' + a.slice(0,90)); t = t.split(a).join(b); }
 rep("function makeBoar(x, z){", `// ---------- 生物の範囲攻撃の巻き込み ----------
@@ -29,6 +29,15 @@ function areaSpore(s, gy, dt){
   for(const c of targetsList().slice()) if(!c.dead && !c.gone && c.kind !== 'matango' && c.kind !== 'rock' && c.kind !== 'web' && c !== ride.horse && c.x !== undefined && inside(c.x, c.z, c.y) && ready(c)) areaDamage(c, MATANGO_ATK, s);
   for(const v of villagers.concat(mikos)) if(!v.dead && !v.gone && v.mode !== 'inside' && inside(v.x, v.z, heightAt(v.x, v.z)) && ready(v)) _vilHurt(v, MATANGO_ATK, {x:s.x, z:s.z});
 }
+// ---------- 仲間の巫女は、プレイヤーを攻撃した相手を敵とみなす ----------
+// 攻撃の出どころ（生き物そのもの、または弾を撃った場所）から相手を割り出して、しるしを付ける
+function _mkAvenge(from){
+  if(!from) return;
+  let c = from.src || (from.kind ? from : null);
+  if(!c){ let bd = 6; for(const k of targetsList()){ if(k.kind !== 'witch' && k.kind !== 'matango') continue; const d = Math.hypot(k.x - from.x, k.z - from.z); if(d < bd){ bd = d; c = k; } } }
+  if(!c || !c.kind || c === ride.horse || c.kind === 'rock' || c.kind === 'web') return;
+  c.hitPlayer = true;
+}
 function makeBoar(x, z){`);
 // ヤマブキ: 大地の怒り
 rep("if(dp <= YB_RAGE_R && player.pos.y - EYE - s.y < 4) hurtPlayer(YB_RAGE, s);", "if(dp <= YB_RAGE_R && player.pos.y - EYE - s.y < 4) hurtPlayer(YB_RAGE, s);\n        areaHurt(s, c=> Math.hypot(c.x - s.x, c.z - s.z) <= YB_RAGE_R && centerOf(c).y - s.y < 5, YB_RAGE);\n        areaHurtPeople((x, z, y)=> Math.hypot(x - s.x, z - s.z) <= YB_RAGE_R && y - s.y < 4, YB_RAGE, s);");
@@ -39,4 +48,8 @@ rep("for(const e of list){ const dx = e.x - o.x, dz = e.z - o.z, d = Math.hypot(
 rep("if(s.foe){ s.fcd -= dt;", "if(u > .6 && left > .5) areaSpore(s, gy, dt);\n    if(false){ s.fcd -= dt;");
 // 巫女: ヤマブキもモンスター
 rep("const _mkHostile = c=> !!c && !c.dead && (", "const _mkHostile = c=> !!c && !c.dead && ((c.kind === 'deer' && c.boss) || ");
+rep("const _mkHostile = c=> !!c && !c.dead && (", "const _mkHostile = c=> !!c && !c.dead && (!!c.hitPlayer || c.kind === 'slime' || c.kind === 'flower' || c.kind === 'matango' || ");
+rep("function hurtPlayer(dmg, from, raw){\n  if(ybInvul > 0) return;\n  if(pstat.dead || pstat.inv > 0) return;", "function hurtPlayer(dmg, from, raw){\n  if(!pstat.dead) _mkAvenge(from);\n  if(ybInvul > 0) return;\n  if(pstat.dead || pstat.inv > 0) return;");
+rep("from:{x:o.x, z:o.z}});", "from:{x:o.x, z:o.z, src:o}});");
+rep("hurtPlayer(MATANGO_ATK);", "hurtPlayer(MATANGO_ATK); _mkAvenge(s.from);");
 fs.writeFileSync(f, t); console.log('OK');
