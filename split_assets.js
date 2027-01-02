@@ -21,6 +21,7 @@ function split(file){
   for(const id of ['vrm_man', 'vrm_wom']) once(new RegExp(`<script type="text/plain" id="${id}">([^<]+)</script>`), (m, s)=> `<script type="text/plain" id="${id}" data-src="${save(id, 'glb', Buffer.from(s.trim(), 'base64'))}"></script>`);
   once(/^var GYM_TEX = (\{.*?\});/, (m, s)=> 'var GYM_TEX = ' + each(JSON.parse(s), (k, v)=> pic('gym_' + k, v)) + ';');
   once(/^const _WV = (\{.*?\});/, (m, s)=> 'const _WV = ' + each(JSON.parse(s), (k, v)=> v.map((x, i)=> save('voice_' + k + i, 'wav', Buffer.from(x, 'base64')))) + ';');
+  if(h.includes('\nconst _YB_AAC = "')) once(/^const _YB_AAC = "([^"]+)";/, (m, s)=> 'const _YB_AAC = "' + save('music_yamabuki', 'aac', Buffer.from(s, 'base64')) + '";');
   once(/^const PLAYER_VRM_TEX = (\{.*?\});/, (m, s)=> 'const PLAYER_VRM_TEX = ' + each(JSON.parse(s), (k, v)=> pic('skin_' + k, v)) + ';');
   let core; once(/^const PLAYER_SKINS = \{.*\};?[^\n]*$/, m=>{ core = save('body', 'js', Buffer.from(m + '\n')); return ''; });
   once(/<script type="text\/plain" id="vrm_man"/, m=> `<script src="${core}"></script>\n` + m);

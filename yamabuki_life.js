@@ -1,6 +1,6 @@
 // ---------- 中ボス: 暁の鹿王ヤマブキ（testpatch2 が差し込む）----------
-// 雄ジカの形を白くし、角を大きくして、4倍にしたもの。体当たり（15）と、力を溜めて半径10mを撃つ「大地の怒り」（35）を使う。
-const YB_HP = 600, YB_SIZE = 4, YB_TACKLE = 15, YB_RAGE = 35, YB_RAGE_R = 10, YB_SEE = 22, SCORE_YAMABUKI = 800;
+// 雄ジカの形を白くし、角を大きくして、3倍にしたもの。体当たり（15）と、力を溜めて半径10mを撃つ「大地の怒り」（35）を使う。
+const YB_HP = 600, YB_SIZE = 3, YB_TACKLE = 15, YB_RAGE = 35, YB_RAGE_R = 10, YB_SEE = 22, SCORE_YAMABUKI = 800;
 let _ybT = null;
 function _ybWhite(tex){                                                               // 毛の絵を白くする（濃淡だけを薄く残す）
   const src = tex.image, cv = document.createElement('canvas'); cv.width = src.width; cv.height = src.height;
@@ -31,7 +31,7 @@ function makeYamabuki(x, z){
   const A = _ybModel(), g = new THREE.Group(), inner = new THREE.Group();
   inner.rotation.y = -Math.PI/2; inner.scale.setScalar(1.18*YB_SIZE); inner.add(A.g); g.add(inner); scene.add(g);
   const s = {g, A, name:'暁の鹿王ヤマブキ', kind:'deer', boss:true, sex:'stag', herd:++_deerHerd, hp:YB_HP, maxHp:YB_HP, atk:YB_TACKLE, dead:false, deadT:0, x, z, y:heightAt(x, z), h:Math.atan2(player.pos.x - x, player.pos.z - z),
-    state:'stand', t:0, flash:0, kb:null, atkCd:1.5, rageCd:6, atkHit:false, angry:0, fx:null, baseScale:.9*YB_SIZE};
+    state:'stand', t:0, flash:0, kb:null, atkCd:1.5, rageCd:6, seen:false, wt:0, tx:x, tz:z, atkHit:false, angry:0, fx:null, baseScale:.9*YB_SIZE};
   g.position.set(x, s.y, z); g.rotation.y = s.h; deer.push(s); return s;
 }
 // 大地の怒り: 届く範囲を地面に示し、溜め終わると衝撃が広がる
@@ -56,21 +56,24 @@ function updateYamabuki(s, dt, t){
   let speed = 0, face = s.h, mode = 'stand';
   switch(s.state){
     case 'stand':
-      mode = 'stand'; if(!pstat.dead && dp < (s.angry > 0 ? 60 : YB_SEE*sneak())){ s.state = 'hunt'; s.t = 0; mobVoice(s.x, s.z, 'boar'); }
+      if(!pstat.dead && dp < (s.angry > 0 ? 60 : YB_SEE*sneak())){ s.state = 'hunt'; s.t = 0; s.seen = true; mobVoice(s.x, s.z, 'boar'); break; }
+      s.wt -= dt;                                                                          // 気づくまでは、針葉樹の森をゆっくり歩き回る
+      if(s.wt <= 0){ s.wt = rndS(7, 13); for(let i=0;i<12;i++){ const a = rndS(0, 6.283), r = rndS(6, 20), x = s.x + Math.cos(a)*r, z = s.z + Math.sin(a)*r; if(cedarAt(x, z) > .5){ s.tx = x; s.tz = z; break; } } }
+      if(s.wt > 3 && Math.hypot(s.tx - s.x, s.tz - s.z) > 1.5){ face = Math.atan2(s.tx - s.x, s.tz - s.z); mode = 'walk'; speed = 1.4; }
       break;
     case 'hunt':
       face = toP;
       if(pstat.dead || dp > 60){ s.state = 'stand'; s.t = 0; break; }
       if(s.rageCd <= 0 && dp < YB_RAGE_R + 1){ s.state = 'charge'; s.t = 0; s.fx = _ybRing(s); Snd.sfx('rise'); }
       else if(s.atkCd <= 0 && dp < 16){ s.state = 'ready'; s.t = 0; }
-      else if(dp > 3.6){ mode = 'walk'; speed = dp > 14 ? 6 : 3.2; }
+      else if(dp > 2.8){ mode = 'walk'; speed = dp > 14 ? 6 : 3.2; }
       break;
     case 'ready':                                                                      // 体当たりの前ぶれ: 頭を下げて狙う
       face = toP; if(s.t > .8){ s.state = 'tackle'; s.t = 0; s.atkHit = false; s.h = toP; s.g.rotation.y = toP; Snd.sfx('swing'); }
       break;
     case 'tackle':                                                                     // まっすぐ突進する（横へよければ当たらない）
       face = s.h; mode = 'run'; speed = 13;
-      if(!s.atkHit && dp < 3.6 && Math.abs(player.pos.y - EYE - s.y) < 4){ s.atkHit = true; hurtPlayer(YB_TACKLE, s); }
+      if(!s.atkHit && dp < 2.8 && Math.abs(player.pos.y - EYE - s.y) < 4){ s.atkHit = true; hurtPlayer(YB_TACKLE, s); }
       if(s.t > 1.3){ s.state = 'hunt'; s.t = 0; s.atkCd = 3.5; }
       break;
     case 'charge': {                                                                   // 大地の怒り: 2.5秒溜める
@@ -90,9 +93,9 @@ function updateYamabuki(s, dt, t){
   }
   if(speed > 0){
     const nx = s.x + Math.sin(face)*speed*dt, nz = s.z + Math.cos(face)*speed*dt;
-    if(!mobStep(s, nx, nz, .6, (a, b)=> wadeOK(s.x, s.z, a, b, true), s.state === 'hunt' ? player.pos : null)){ if(s.state === 'tackle'){ s.state = 'hunt'; s.t = 0; s.atkCd = 3; } } else if(s.state === 'hunt' && s._avA !== null) face = s._avA;
+    if(!mobStep(s, nx, nz, .5, (a, b)=> wadeOK(s.x, s.z, a, b, true), s.state === 'hunt' ? player.pos : null)){ if(s.state === 'tackle'){ s.state = 'hunt'; s.t = 0; s.atkCd = 3; } } else if(s.state === 'hunt' && s._avA !== null) face = s._avA;
   }
-  for(const tr of _treesNear(s.x, s.z)){ const ex = s.x - tr.x; if(ex > 4 || ex < -4) continue; const ez = s.z - tr.z, d = Math.hypot(ex, ez), m = tr.r + 1.1; if(d < m && d > 1e-3){ s.x = tr.x + ex/d*m; s.z = tr.z + ez/d*m; } }
+  for(const tr of _treesNear(s.x, s.z)){ const ex = s.x - tr.x; if(ex > 4 || ex < -4) continue; const ez = s.z - tr.z, d = Math.hypot(ex, ez), m = tr.r + .8; if(d < m && d > 1e-3){ s.x = tr.x + ex/d*m; s.z = tr.z + ez/d*m; } }
   const q = {x:s.x, z:s.z}; resolveRuin(q); s.x = q.x; s.z = q.z;
   s.y = heightAt(s.x, s.z);
   if(s.state !== 'tackle'){ let da = face - s.g.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); s.g.rotation.y += da*Math.min(1, dt*3); s.h = s.g.rotation.y; }
@@ -115,14 +118,15 @@ function ybDrop(s){
   for(let i=0;i<10;i++){ const [x, z] = at(i, 10, 3.2), m = buildMeat(); m.scale.setScalar(2.2); _ybLootAdd(m, x, y, z, '干し肉 +5', 0xff9a60, ()=>{ inv.meat += 5; }); }
   const coinG = new THREE.CylinderGeometry(.16, .16, .05, 14), coinM = new THREE.MeshPhongMaterial({color:0xffcc33, emissive:0x5a3c00, shininess:90});
   for(let i=0;i<10;i++){ const [x, z] = at(i + .5, 10, 4.4), m = new THREE.Group(); for(let k=0;k<5;k++){ const c = new THREE.Mesh(coinG, coinM); c.position.set(rndS(-.08, .08), k*.055, rndS(-.08, .08)); m.add(c); } _ybLootAdd(m, x, y, z, '金貨 +50', 0xffd050, ()=>{ inv.gold += 50; }); }
-  { const [x, z] = at(0, 3, 1.8), m = new THREE.Group(), lac = new THREE.MeshPhongMaterial({color:0x8a1c14, shininess:60}), au = new THREE.MeshPhongMaterial({color:0xd8a832, emissive:0x3a2800});      // 鎧
+  const own = [inv.yoroi, inv.holyBow, inv.manaKatana], left = [0, 1, 2].filter(i=> !own[i]), pool = left.length ? left : [0, 1, 2], rare = pool[Math.floor(Math.random()*pool.length)];      // 持っていないものから1つ
+  if(rare === 0){ const [x, z] = at(0, 3, 1.8), m = new THREE.Group(), lac = new THREE.MeshPhongMaterial({color:0x8a1c14, shininess:60}), au = new THREE.MeshPhongMaterial({color:0xd8a832, emissive:0x3a2800});      // 鎧
     const dou = new THREE.Mesh(new THREE.CylinderGeometry(.24, .2, .42, 14), lac); dou.position.y = .3; const kabuto = new THREE.Mesh(new THREE.SphereGeometry(.17, 16, 10, 0, 6.3, 0, 1.7), lac); kabuto.position.y = .58;
     const crest = new THREE.Mesh(new THREE.TorusGeometry(.14, .018, 6, 18, Math.PI), au); crest.rotation.z = Math.PI; crest.position.set(0, .82, .14); m.add(dou, kabuto, crest);
     for(const sg of [-1, 1]){ const sode = new THREE.Mesh(new THREE.BoxGeometry(.08, .22, .2), lac); sode.position.set(sg*.3, .36, 0); m.add(sode); }
     _ybLootAdd(m, x, y, z, '鎧', 0xff6050, ()=>{ inv.yoroi = 1; inv.yoroiOn = 1; inv.yoroiDur = YOROI_DUR; armorTick(); }); }
-  { const [x, z] = at(1, 3, 1.8), holder = {g:new THREE.Group()}; _mkBow(holder); holder.g.position.y = .6; const m = new THREE.Group(); m.add(holder.g);
+  if(rare === 1){ const [x, z] = at(1, 3, 1.8), holder = {g:new THREE.Group()}; _mkBow(holder); holder.g.position.y = .6; const m = new THREE.Group(); m.add(holder.g);
     _ybLootAdd(m, x, y, z, '神弓', 0xfff0c0, ()=>{ inv.bow = true; inv.holyBow = 1; inv.arrow = Math.max(inv.arrow, 20); ybBowLook(); }); }
-  { const [x, z] = at(2, 3, 1.8), k = buildKatana(); k.rotation.z = .35; k.position.y = .35; ybGlow(k).set(1); const m = new THREE.Group(); m.add(k);
+  if(rare === 2){ const [x, z] = at(2, 3, 1.8), k = buildKatana(); k.rotation.z = .35; k.position.y = .35; ybGlow(k).set(1); const m = new THREE.Group(); m.add(k);
     _ybLootAdd(m, x, y, z, 'マナの刀', 0x70d8ff, ()=>{ if(!inv.manaKatana) inv.katanaPlain = inv.katana ? 1 : 0; inv.katana = true; inv.manaKatana = 1; inv.manaOn = 1; if(!inv.bowEq){ inv.kind = 'katana'; inv.equipped = true; } }); }
 }
 function ybLootTick(dt, t){
@@ -135,6 +139,52 @@ function ybLootTick(dt, t){
 }
 function killYamabuki(s){
   _ybFxEnd(s); for(let i=0;i<6;i++) burst(new THREE.Vector3(s.x + rndS(-2, 2), s.y + rndS(1, 4), s.z + rndS(-2, 2)), i%2 ? 0xffffff : 0xffd060, 14, 4); Snd.sfx('rise'); ybDrop(s);
+}
+// ---------- 出現: 朝4時〜8時、針葉樹の森に1体。気づかれていなければ8時を過ぎると去る ----------
+const YB_FROM = 4/24, YB_TO = 8/24;
+let _ybDone = false, _ybSpT = 0, _ybBarEl = null;
+function ybSpawnTry(){
+  for(const g of cedarGroves(player.pos.x, player.pos.z)){
+    if(Math.hypot(player.pos.x - g.x, player.pos.z - g.z) > g.r + 120) continue;
+    for(let i=0;i<60;i++){ const a = rndS(0, 6.283), r = g.r*rndS(.3, .85), x = g.x + Math.cos(a)*r, z = g.z + Math.sin(a)*r, d = Math.hypot(x - player.pos.x, z - player.pos.z);
+      if(d > 28 && d < 150 && cedarAt(x, z) > .6 && !shrineClear(x, z, 2) && heightAt(x, z) > WATER + .5 && houseDist(x, z) > 8) return makeYamabuki(x, z); }
+  }
+  return null;
+}
+function ybWorldTick(dt){
+  const inWin = tod >= YB_FROM && tod < YB_TO;
+  if(!inWin){ _ybDone = false;
+    for(const s of deer) if(s.boss && !s.dead && !s.gone && !s.seen && !s.tw){ for(let i=0;i<5;i++) burst(new THREE.Vector3(s.x + rndS(-1.5, 1.5), s.y + rndS(.5, 3), s.z + rndS(-1.5, 1.5)), 0xfff2d0, 10, 2.5); _ybFxEnd(s); scene.remove(s.g); s.gone = true; } }
+  _ybSpT -= dt; if(_ybSpT > 0) return; _ybSpT = 2;
+  if(inWin && !_ybDone && !deer.some(s=> s.boss && !s.dead && !s.gone) && ybSpawnTry()) _ybDone = true;
+}
+// ---------- ボス戦のBGM（gen_yb_bgm.html が書き出した録音。前奏のあと、本編をくり返す）----------
+const YB_LOOP_FROM = 12.05, YB_LOOP_LEN = 28*16*60/144/4;
+const _ybm = {buf:null, asked:false, src:null, g:null, level:0, on:false};
+function ybBgmTick(dt, want){
+  const s = Snd.ctxGet && Snd.ctxGet(); if(!s) return;
+  _ybm.on = want; _ybm.level += ((want ? 1 : 0) - _ybm.level)*Math.min(1, dt*(want ? 1.6 : .6));
+  if(_ybm.level < .01 && !want){ if(_ybm.src){ _ybm.src.stop(); _ybm.src.disconnect(); _ybm.src = null; } return; }
+  if(!_ybm.buf){ if(!_ybm.asked){ _ybm.asked = true; ASSETS.bytes(_YB_AAC).then(ab=> s.ctx.decodeAudioData(ab, b=>{ _ybm.buf = b; }, ()=>{})).catch(()=>{ _ybm.asked = false; }); } return; }
+  if(!_ybm.g){ _ybm.g = s.ctx.createGain(); _ybm.g.gain.value = 0; _ybm.g.connect(s.master); }
+  if(!_ybm.src && want && s.ctx.state !== 'suspended'){ const o = _ybm.src = s.ctx.createBufferSource(); o.buffer = _ybm.buf; o.loop = true; o.loopStart = YB_LOOP_FROM; o.loopEnd = YB_LOOP_FROM + YB_LOOP_LEN; o.connect(_ybm.g); o.start(); }
+  _ybm.g.gain.setTargetAtTime(_ybm.level*.7, s.ctx.currentTime, .06);
+}
+// ---------- ボスの体力バーとBGM ----------
+function ybBossTick(dt, active){
+  let boss = null, bd = 1e9;
+  for(const s of deer) if(s.boss && !s.dead && !s.gone){ const d = Math.hypot(s.x - player.pos.x, s.z - player.pos.z); if(d < bd){ bd = d; boss = s; } }
+  const fight = !!boss && active && !pstat.dead && boss.state !== 'stand';
+  ybBgmTick(dt, fight);
+  const show = !!boss && active && (fight ? bd < 90 : bd < 40);
+  if(!_ybBarEl){ const e = _ybBarEl = document.createElement('div'); e.id = 'ybbar';
+    e.style.cssText = 'position:fixed;left:50%;top:52px;transform:translateX(-50%);width:min(560px,62vw);z-index:5;pointer-events:none;display:none;text-align:center;font:700 16px/1.3 serif;color:#fff6dc;text-shadow:0 1px 3px #000,0 0 8px #000';
+    e.innerHTML = '<div class="n"></div><div style="margin-top:3px;height:12px;border:1px solid #d9b45a;border-radius:3px;background:rgba(20,8,6,.7);box-shadow:0 0 8px rgba(0,0,0,.6);position:relative;overflow:hidden"><i class="lag" style="position:absolute;left:0;top:0;bottom:0;background:#e8c36a;transition:width .8s .25s"></i><i class="hp" style="position:absolute;left:0;top:0;bottom:0;background:linear-gradient(#ff6a4a,#a8170c)"></i></div>';
+    document.body.appendChild(e); }
+  _ybBarEl.style.display = show ? 'block' : 'none';
+  if(!show) return;
+  const n = _ybBarEl.querySelector('.n'), name = _mt(boss.name); if(n.textContent !== name) n.textContent = name;
+  const w = (100*boss.hp/boss.maxHp).toFixed(1) + '%'; _ybBarEl.querySelector('.hp').style.width = w; _ybBarEl.querySelector('.lag').style.width = w;
 }
 // ---------- 炎の粒: ゆらぐ炎の舌と火の粉 ----------
 // 炎は1粒ごとにノイズで形が崩れる。生まれは白に近い黄、昇るにつれて橙、赤、暗い煙へ。剣が動くと、あとに尾を引く
@@ -197,7 +247,8 @@ function ybBowLook(){
 var MANA_KATANA = {name:'マナの刀', atk:7, reach:.8, sp:WEAPONS.katana.sp};
 var FIRE_KATANA = {name:'火の刀', atk:7, reach:.8, sp:{name:'昇炎斬', cd:6, mult:2, range:8.5, arc:1.6}};
 var FIRE_KATANA_MANA = 100;
-function ybFireOn(){ return !!inv.manaOn && inv.mana >= FIRE_KATANA_MANA; }                   // 火のマナを100持っているあいだ、火の刀になる
+function ybFireOn(){ return !!inv.manaOn && !!inv.fireKatana; }                              // 火のマナ100を使って変化させた火の刀（元には戻らない）
+function ybForge(){ if(!inv.manaKatana || inv.fireKatana || !(inv.mana >= FIRE_KATANA_MANA)) return false; inv.mana -= FIRE_KATANA_MANA; inv.fireKatana = 1; Snd.sfx('rise'); renderGear(); if(bagOpen) renderBag(); return true; }
 function katW(){ return inv.manaOn && MANA_KATANA ? (ybFireOn() ? FIRE_KATANA : MANA_KATANA) : WEAPONS.katana; }
 function ybGlow(k){                                                                   // 刀身にまとう光
   const pts = []; for(let i=0;i<=12;i++){ const u = i/12; pts.push(new THREE.Vector3(-.052*u*u, .05 + 1.08*u, 0)); }

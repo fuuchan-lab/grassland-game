@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><body>ヤマブキ戦のBGMを書き出す<script src="yb_bgm.js"></script><script>
+// yb_bgm.js の譜面を AAC にして yamabuki_bgm.aac に保存する。ローカルのサーバー（POST /save/yb.aac を受けるもの）で開き、コンソールで render() を呼ぶ
+window.render = async function(){
+  const SR = 44100, T = YB_STEP, extra = 32, dur = (YB_INTRO + YB_LOOP + extra)*T + .3;      // 余分の2小節は、くり返しのつなぎ目に前の響きを残すため
+  const oc = new OfflineAudioContext(2, Math.ceil(SR*dur), SR), A = ybAudio(oc, oc.destination);
+  for(let i=0;i<YB_INTRO+YB_LOOP+extra;i++) ybScoreStep(A, i, .05 + i*T);
+  const buf = await oc.startRendering(), L = buf.getChannelData(0), R = buf.getChannelData(1); let pk = 0; for(let i=0;i<L.length;i++) pk = Math.max(pk, Math.abs(L[i]), Math.abs(R[i]));
+  const g = .89/pk, n = L.length, chunks = [];
+  const enc = new AudioEncoder({output:c=>{ const b = new Uint8Array(c.byteLength); c.copyTo(b); chunks.push(b); }, error:e=>{ window.encErr = e.message; }});
+  enc.configure({codec:'mp4a.40.2', sampleRate:SR, numberOfChannels:2, bitrate:96000, aac:{format:'adts'}});
+  for(let o=0;o<n;o+=4096){ const m = Math.min(4096, n - o), d = new Float32Array(m*2); for(let i=0;i<m;i++){ d[i] = L[o+i]*g; d[m+i] = R[o+i]*g; }
+    enc.encode(new AudioData({format:'f32-planar', sampleRate:SR, numberOfFrames:m, numberOfChannels:2, timestamp:Math.round(o/SR*1e6), data:d})); }
+  await enc.flush(); const blob = new Blob(chunks), res = await fetch('/save/yb.aac', {method:'POST', body:blob});
+  return window.result = {status:res.status, bytes:blob.size, sec:+dur.toFixed(2), loopStart:+(.05 + YB_INTRO*T + 2).toFixed(3), loopLen:+(YB_LOOP*T).toFixed(3)};
+};
+</script>
